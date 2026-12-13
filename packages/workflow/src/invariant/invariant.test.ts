@@ -1,18 +1,18 @@
 /**
  * How `invariant` asserts what only a bug can break: it returns on a truthy
  * condition, panics around the expected behavior on a falsy one, is
- * recognized by `isInvariantPanic`, and narrows the condition it checked.
+ * read by `invariantInfo`, and narrows the condition it checked.
  */
 
-import { Issue, readIssue } from "@sekhmet/issue/issue";
-import type * as mini from "@sekhmet/issue/issue/mini";
+import type { Option } from "@sekhmet/enum/option";
+import { readIssue } from "@sekhmet/issue/issue";
 import { definePanicRuntime, Panic } from "@sekhmet/panic";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import {
 	type InvariantInfo,
 	invariant,
-	isInvariantPanic,
+	invariantInfo,
 } from "@/src/invariant/invariant.ts";
 
 /** The expected behavior every check in this file states. */
@@ -63,10 +63,10 @@ Deno.test("invariant panics around the expected behavior", () => {
 		"the message should state the expected behavior, then where to file an issue",
 	);
 
-	assert(isInvariantPanic(thrown), "isInvariantPanic should recognize it");
+	assert(invariantInfo(thrown).isSome(), "invariantInfo should recognize it");
 
 	assertEquals(
-		Issue.fromMini(thrown.cause).value(),
+		invariantInfo(thrown).unwrap(),
 		{
 			check: { kind: "condition", condition: 0 },
 			expectedBehavior: EXPECTED,
@@ -129,7 +129,7 @@ Deno.test("invariant panics with a workflow/Invariant issue as the cause", () =>
 	);
 });
 
-Deno.test("isInvariantPanic accepts only an invariant panic", () => {
+Deno.test("invariantInfo accepts only an invariant panic", () => {
 	// Given: an invariant panic
 	const real = assertThrows(() => {
 		invariant(false, { expectedBehavior: EXPECTED });
@@ -146,14 +146,16 @@ Deno.test("isInvariantPanic accepts only an invariant panic", () => {
 		},
 	});
 
-	// When: the guard checks each
-	const verdicts = [real, unissued, "Invariant"].map(isInvariantPanic);
+	// When: reading the info of each
+	const verdicts = [real, unissued, "Invariant"].map((value) => {
+		return invariantInfo(value).isSome();
+	});
 
-	// Then: only the real one passes
+	// Then: only the real one has it
 	assertEquals(
 		verdicts,
 		[true, false, false],
-		"the guard should accept the panic invariant threw, and no panic without an issue cause",
+		"invariantInfo should find the info of the panic invariant threw, and none in a panic without an issue cause",
 	);
 });
 
@@ -182,9 +184,9 @@ Deno.test("a runtime's hook and catchUnwind see an invariant panic", () => {
 	const runtime = definePanicRuntime();
 	const broken: string[] = [];
 	runtime.setHook(({ payload }) => {
-		if (isInvariantPanic(payload)) {
-			broken.push(Issue.fromMini(payload.cause).value().expectedBehavior);
-		}
+		invariantInfo(payload).inspect(({ expectedBehavior }) => {
+			broken.push(expectedBehavior);
+		});
 	});
 
 	// When: an invariant breaks inside the boundary
@@ -211,12 +213,12 @@ Deno.test("invariant narrows its condition", () => {
 	// When: invariant asserts it is defined
 	invariant(first !== undefined, { expectedBehavior: EXPECTED });
 
-	// Then: it is narrowed to string, and the guard narrows to the cause
+	// Then: it is narrowed to string, and the info accessor hands out a main
+	// Option of the info
 	assertType<IsExact<typeof first, string>>(true);
-	const value: unknown = first;
-	if (isInvariantPanic(value)) {
-		assertType<IsExact<typeof value, Panic<mini.Issue<InvariantInfo>>>>(true);
-	}
+	assertType<IsExact<ReturnType<typeof invariantInfo>, Option<InvariantInfo>>>(
+		true,
+	);
 
 	assertEquals(first, ITEM, "the narrowed value should be the cart's item");
 });
@@ -227,8 +229,9 @@ Deno.test("an invariant cause narrows on the check that failed", () => {
 		invariant("", { expectedBehavior: EXPECTED });
 	}, "invariant should panic on an empty string");
 
-	assert(isInvariantPanic(thrown), "invariant should panic as an invariant");
-	const { check } = Issue.fromMini(thrown.cause).value();
+	const { check } = invariantInfo(thrown).expect(
+		"invariant should panic as an invariant",
+	);
 
 	// When: narrowing on the check's kind
 	assert(
@@ -264,32 +267,5 @@ Deno.test("invariant requires an expected behavior and nothing else", () => {
 		typeof neverRun,
 		"function",
 		"the rejected calls should exist only to be type-checked",
-	);
-});
-
-Deno.test("an invariant panic widens to a Panic of unknown, never the reverse", () => {
-	// Given: a narrowed invariant panic
-	const narrow = assertThrows(() => {
-		invariant(false, { expectedBehavior: EXPECTED });
-	}, "invariant should panic on false");
-
-	assert(
-		isInvariantPanic(narrow),
-		"invariant's panic should narrow to an invariant panic",
-	);
-
-	// Given: a Panic of unknown cause
-	const wide = new Panic<unknown>({ message: "", cause: 1 });
-
-	// When: assigning between them both ways
-	const widened: Panic<unknown> = narrow;
-	// @ts-expect-error a Panic of unknown cause is not an invariant panic
-	const narrowed: Panic<mini.Issue<InvariantInfo>> = wide;
-
-	// Then: only widening compiles
-	assertEquals(
-		[widened, narrowed],
-		[narrow, wide],
-		"both assignments should still run as plain assignments",
 	);
 });

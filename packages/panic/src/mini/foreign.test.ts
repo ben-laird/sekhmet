@@ -4,8 +4,8 @@
  * the wrapper once, and settles `Panicked` with it. A `Panic` passes through
  * unwrapped.
  */
+import { expect, isSome } from "@sekhmet/enum/option/mini";
 import { expectReady } from "@sekhmet/enum/poll/mini";
-import { value } from "@sekhmet/issue/issue/mini/accessors";
 import { poll } from "@sekhmet/vow/mini/accessors";
 import type { Vow } from "@sekhmet/vow/mini/core";
 import { map, wait } from "@sekhmet/vow/mini/impl";
@@ -23,7 +23,7 @@ import { Panic, type PanicSource } from "@/src/mini/core.ts";
 import { asPanic } from "@/src/mini/foreign.ts";
 import {
 	definePanicRuntime,
-	isPanicHookFailure,
+	hookFailureInfo,
 	type PanicHookInfo,
 	type PanicRuntime,
 } from "@/src/mini/runtime.ts";
@@ -1053,10 +1053,10 @@ Deno.test("a double fault's cause holds the wrapper the hook was reporting", () 
 
 	// Then: the hook failure is thrown as itself, holding the wrapper
 	assert(
-		isPanicHookFailure(thrown),
+		isSome(hookFailureInfo(thrown)),
 		"the double fault should be a hook failure",
 	);
-	const failure = value(thrown.cause);
+	const failure = expect(hookFailureInfo(thrown), "a hook failure");
 
 	assertInstanceOf(
 		failure.payload,

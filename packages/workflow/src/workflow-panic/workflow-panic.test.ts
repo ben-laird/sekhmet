@@ -1,35 +1,33 @@
 /**
- * How a workflow panic is recognized: each `is…Panic` guard accepts a `Panic`
+ * How a workflow panic is recognized: each `…Info` accessor returns `Some` for a `Panic`
  * whose cause is an issue with its helper's code, from this copy of the
  * packages or another, and never throws, however hostile the value; and how
  * a message is assembled from lines.
  */
 
+import { None, type Option, Some } from "@sekhmet/enum/option";
 import { issue } from "@sekhmet/issue/issue";
 import { Panic } from "@sekhmet/panic";
 import { assertEquals, assertThrows } from "@std/assert";
-import { invariant, isInvariantPanic } from "@/src/invariant/invariant.ts";
+import { invariant, invariantInfo } from "@/src/invariant/invariant.ts";
 import {
-	isTodoPanic,
-	isUnimplementedPanic,
 	todo,
+	todoInfo,
 	unimplemented,
+	unimplementedInfo,
 } from "@/src/todo/todo.ts";
-import {
-	isUnreachablePanic,
-	unreachable,
-} from "@/src/unreachable/unreachable.ts";
+import { unreachable, unreachableInfo } from "@/src/unreachable/unreachable.ts";
 import {
 	issueLine,
 	messageLines,
 } from "@/src/workflow-panic/workflow-panic.ts";
 
-/** Every guard, in the order the verdicts list them. */
-const GUARDS: readonly ((value: unknown) => boolean)[] = [
-	isTodoPanic,
-	isUnimplementedPanic,
-	isUnreachablePanic,
-	isInvariantPanic,
+/** Every accessor, in the order the verdicts list them. */
+const ACCESSORS: readonly ((thrown: unknown) => Option<unknown>)[] = [
+	todoInfo,
+	unimplementedInfo,
+	unreachableInfo,
+	invariantInfo,
 ];
 
 /** The key every copy of primordials stores a struct's params under. */
@@ -40,9 +38,9 @@ const boom = (): never => {
 	throw new Error("caller code ran");
 };
 
-/** What each guard says about `value`, in {@linkcode GUARDS}' order. */
+/** Whether each accessor finds its info in `value`, in {@linkcode ACCESSORS}' order. */
 function verdictsOf(value: unknown): readonly boolean[] {
-	return GUARDS.map((guard) => guard(value));
+	return ACCESSORS.map((accessor) => accessor(value).isSome());
 }
 
 /** A `Panic` whose cause is `cause`. */
@@ -50,7 +48,7 @@ function panicWith(cause: unknown): Panic<unknown> {
 	return new Panic({ message: "", cause });
 }
 
-Deno.test("each guard accepts its own helper's panic and no other kind's", () => {
+Deno.test("each accessor accepts its own helper's panic and no other kind's", () => {
 	// Given: one panic from each helper
 	const panics = [
 		assertThrows(() => todo(), "todo should panic"),
@@ -61,7 +59,7 @@ Deno.test("each guard accepts its own helper's panic and no other kind's", () =>
 		}, "invariant should panic"),
 	];
 
-	// When: asking every guard about every panic
+	// When: asking every accessor about every panic
 	const verdicts = panics.map(verdictsOf);
 
 	// Then: only the diagonal holds
@@ -73,11 +71,11 @@ Deno.test("each guard accepts its own helper's panic and no other kind's", () =>
 			[false, false, true, false],
 			[false, false, false, true],
 		],
-		"each guard should accept its own helper's panic and reject the others'",
+		"each accessor should accept its own helper's panic and reject the others'",
 	);
 });
 
-Deno.test("a guard accepts a panic whose cause is another copy's issue", () => {
+Deno.test("an accessor accepts a panic whose cause is another copy's issue", () => {
 	// Given: a Panic whose cause has an issue's shape under the shared struct
 	// key, as an issue built by a second copy of @sekhmet/issue does
 	const otherCopys = panicWith({
@@ -88,18 +86,49 @@ Deno.test("a guard accepts a panic whose cause is another copy's issue", () => {
 		},
 	});
 
-	// When: asking every guard about it
+	// When: asking every accessor about it
 	const verdicts = verdictsOf(otherCopys);
 
-	// Then: the todo guard accepts it
+	// Then: todoInfo finds its info in it
 	assertEquals(
 		verdicts,
 		[true, false, false, false],
-		"isTodoPanic should accept a panic whose cause is another copy's workflow/Todo issue",
+		"todoInfo should accept a panic whose cause is another copy's workflow/Todo issue",
 	);
 });
 
-Deno.test("a guard accepts a hand-built panic with its code and info", () => {
+Deno.test("an accessor hands out the issue's value itself, as a main Some", () => {
+	/** The info a second copy of the packages put in its issue. */
+	const INFO = {
+		description: "retry on timeout",
+		subtasks: [],
+		trackingUrl: undefined,
+	};
+
+	// Given: a Panic whose cause is another copy's workflow/Todo issue
+	const otherCopys = panicWith({
+		[STRUCT_KEY]: { code: "workflow/Todo", message: "", value: INFO },
+	});
+
+	// When: reading its todo info, and its unimplemented info
+	const todo = todoInfo(otherCopys);
+	const unimplemented = unimplementedInfo(otherCopys);
+
+	// Then: the todo info is Some of that very record, and the other None
+	assertEquals(
+		[todo, unimplemented],
+		[Some(INFO), None()],
+		"todoInfo should hand out the issue's value, and unimplementedInfo None",
+	);
+
+	assertEquals(
+		todo.unwrap() === INFO,
+		true,
+		"the info should be the issue's value object, not a copy",
+	);
+});
+
+Deno.test("an accessor accepts a hand-built panic with its code and info", () => {
 	// Given: a Panic built by hand, whose cause is an issue with invariant's
 	// code and an info record's keys
 	const handBuilt = panicWith(
@@ -114,19 +143,19 @@ Deno.test("a guard accepts a hand-built panic with its code and info", () => {
 		}),
 	);
 
-	// When: asking every guard about it
+	// When: asking every accessor about it
 	const verdicts = verdictsOf(handBuilt);
 
-	// Then: the invariant guard accepts it, since code and keys are all it reads
+	// Then: invariantInfo finds its info, since code and keys are all it reads
 	assertEquals(
 		verdicts,
 		[false, false, false, true],
-		"isInvariantPanic should accept any Panic whose cause issue has its code and an info's keys",
+		"invariantInfo should accept any Panic whose cause issue has its code and an info's keys",
 	);
 });
 
-Deno.test("a guard rejects a panic with its code whose value isn't its info", () => {
-	/** The code `isTodoPanic` looks for. */
+Deno.test("an accessor rejects a panic with its code whose value isn't its info", () => {
+	/** The code `todoInfo` looks for. */
 	const TODO_CODE = "workflow/Todo";
 
 	// Given: panics whose cause is a workflow/Todo issue, but whose value is
@@ -141,18 +170,18 @@ Deno.test("a guard rejects a panic with its code whose value isn't its info", ()
 		withValue(new Proxy({}, { has: boom })),
 	];
 
-	// When: asking isTodoPanic about each
-	const verdicts = values.map(isTodoPanic);
+	// When: asking todoInfo about each
+	const verdicts = values.map((value) => todoInfo(value).isSome());
 
 	// Then: it rejects every one, so a caller never reads a field that isn't there
 	assertEquals(
 		verdicts,
 		[false, false, false, false],
-		"isTodoPanic should reject a workflow/Todo panic whose value lacks TodoInfo's keys",
+		"todoInfo should reject a workflow/Todo panic whose value lacks TodoInfo's keys",
 	);
 });
 
-Deno.test("a guard rejects a panic whose info has a field of the wrong type", () => {
+Deno.test("an accessor rejects a panic whose info has a field of the wrong type", () => {
 	/** Where a hand-built info says to file an issue. */
 	const ISSUE_URL = new URL("https://example.com/issues");
 
@@ -170,7 +199,7 @@ Deno.test("a guard rejects a panic whose info has a field of the wrong type", ()
 		issueUrl: ISSUE_URL,
 	};
 
-	// Given: a panic with each guard's code whose info has every key, but one
+	// Given: a panic with each accessor's code whose info has every key, but one
 	// field of the wrong type
 	const withInfo = ({
 		code,
@@ -181,14 +210,18 @@ Deno.test("a guard rejects a panic whose info has a field of the wrong type", ()
 	}): Panic<unknown> => {
 		return panicWith(issue({ code, message: "", value }));
 	};
-	const cases: [string, Panic<unknown>, (value: unknown) => boolean][] = [
+	const cases: [
+		string,
+		Panic<unknown>,
+		(thrown: unknown) => Option<unknown>,
+	][] = [
 		[
 			"subtasks: null",
 			withInfo({
 				code: "workflow/Todo",
 				value: { ...TODO_INFO, subtasks: null },
 			}),
-			isTodoPanic,
+			todoInfo,
 		],
 		[
 			"a subtask without a string description",
@@ -196,7 +229,7 @@ Deno.test("a guard rejects a panic whose info has a field of the wrong type", ()
 				code: "workflow/Todo",
 				value: { ...TODO_INFO, subtasks: [{ description: 1 }] },
 			}),
-			isTodoPanic,
+			todoInfo,
 		],
 		[
 			"description: 1",
@@ -204,7 +237,7 @@ Deno.test("a guard rejects a panic whose info has a field of the wrong type", ()
 				code: "workflow/Unimplemented",
 				value: { ...TODO_INFO, description: 1 },
 			}),
-			isUnimplementedPanic,
+			unimplementedInfo,
 		],
 		[
 			"a string trackingUrl",
@@ -212,7 +245,7 @@ Deno.test("a guard rejects a panic whose info has a field of the wrong type", ()
 				code: "workflow/Todo",
 				value: { ...TODO_INFO, trackingUrl: ISSUE_URL.href },
 			}),
-			isTodoPanic,
+			todoInfo,
 		],
 		[
 			"a string issueUrl",
@@ -220,7 +253,7 @@ Deno.test("a guard rejects a panic whose info has a field of the wrong type", ()
 				code: "workflow/Unreachable",
 				value: { issueUrl: ISSUE_URL.href },
 			}),
-			isUnreachablePanic,
+			unreachableInfo,
 		],
 		[
 			"check: null",
@@ -228,7 +261,7 @@ Deno.test("a guard rejects a panic whose info has a field of the wrong type", ()
 				code: "workflow/Invariant",
 				value: { ...INVARIANT_INFO, check: null },
 			}),
-			isInvariantPanic,
+			invariantInfo,
 		],
 		[
 			"a check of an unknown kind",
@@ -236,7 +269,7 @@ Deno.test("a guard rejects a panic whose info has a field of the wrong type", ()
 				code: "workflow/Invariant",
 				value: { ...INVARIANT_INFO, check: { kind: "vibes" } },
 			}),
-			isInvariantPanic,
+			invariantInfo,
 		],
 		[
 			"a defined check with an unknown absent mode",
@@ -247,7 +280,7 @@ Deno.test("a guard rejects a panic whose info has a field of the wrong type", ()
 					check: { kind: "defined", absent: "falsy", value: null },
 				},
 			}),
-			isInvariantPanic,
+			invariantInfo,
 		],
 		[
 			"expectedBehavior: undefined",
@@ -255,23 +288,25 @@ Deno.test("a guard rejects a panic whose info has a field of the wrong type", ()
 				code: "workflow/Invariant",
 				value: { ...INVARIANT_INFO, expectedBehavior: undefined },
 			}),
-			isInvariantPanic,
+			invariantInfo,
 		],
 	];
 
-	// When: asking each case's guard about its panic
-	const verdicts = cases.map(([label, panic, guard]) => [label, guard(panic)]);
+	// When: asking each case's accessor about its panic
+	const verdicts = cases.map(([label, panic, accessor]) => {
+		return [label, accessor(panic).isSome()];
+	});
 
-	// Then: every guard rejects its case, so its narrowing stays honest
+	// Then: every accessor rejects its case, so a caller never reads a field of the wrong type
 	assertEquals(
 		verdicts,
 		cases.map(([label]) => [label, false]),
-		"each guard should reject an info with a field of the wrong type",
+		"each accessor should reject an info with a field of the wrong type",
 	);
 });
 
-Deno.test("the guards reject what is no workflow panic, and never throw", () => {
-	/** The code `isTodoPanic` looks for. */
+Deno.test("the accessors reject what is no workflow panic, and never throw", () => {
+	/** The code `todoInfo` looks for. */
 	const TODO_CODE = "workflow/Todo";
 
 	// Given: values that are no workflow panic, some of them hostile: an issue
@@ -304,14 +339,14 @@ Deno.test("the guards reject what is no workflow panic, and never throw", () => 
 		),
 	];
 
-	// When: asking every guard about every value
+	// When: asking every accessor about every value
 	const verdicts = values.map(verdictsOf);
 
-	// Then: every guard rejects every one, and none threw
+	// Then: every accessor rejects every one, and none threw
 	assertEquals(
 		verdicts,
 		values.map(() => [false, false, false, false]),
-		"every guard should reject each value without throwing",
+		"every accessor should reject each value without throwing",
 	);
 });
 

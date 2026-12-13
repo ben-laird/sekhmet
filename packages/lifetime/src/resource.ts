@@ -7,10 +7,11 @@
  */
 
 import { union } from "@sekhmet/enum/core/mini";
+import { None, type Option, Some } from "@sekhmet/enum/option";
 import { isReady } from "@sekhmet/enum/poll/mini";
 import { isErr, unwrapErr } from "@sekhmet/enum/result/mini";
 import { code, value as issueValue } from "@sekhmet/issue/issue/mini/accessors";
-import { type Issue, issue } from "@sekhmet/issue/issue/mini/core";
+import { issue } from "@sekhmet/issue/issue/mini/core";
 import { toPanic } from "@sekhmet/issue/issue/mini/raise";
 import { readIssue } from "@sekhmet/issue/issue/mini/read";
 import {
@@ -136,7 +137,7 @@ export class Resource<I, T, C> {
 	 * whose cause is an issue of that code, whose value, a
 	 * {@linkcode SetupTeardownFailedInfo}, holds `init`'s panic and
 	 * each of setup's cleanup panics. Read it with
-	 * {@linkcode isSetupTeardownPanic}.
+	 * {@linkcode setupTeardownFailedInfo}.
 	 *
 	 * A double fault in `init` (the hook throwing while it reports `init`'s
 	 * throw) follows `Lifetime.end`'s rule: in a synchronous `init`, setup
@@ -329,9 +330,8 @@ function throwingInitFailed<T>(
  *
  * @example
  * ```ts
- * import { value } from "@sekhmet/issue/issue/mini";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { isSetupTeardownPanic, Resource } from "@sekhmet/lifetime";
+ * import { Resource, setupTeardownFailedInfo } from "@sekhmet/lifetime";
  * import { assert, assertEquals } from "@std/assert";
  *
  * const panics = definePanicRuntime();
@@ -352,9 +352,9 @@ function throwingInitFailed<T>(
  * 	.expectReady("a sync init settles at once");
  * // {}
  * assert(result.isPanicked());
- * const failure = result.unwrapPanicked();
- * assert(isSetupTeardownPanic(failure));
- * const { init, teardown } = value(failure.cause);
+ * const { init, teardown } = setupTeardownFailedInfo(
+ * 	result.unwrapPanicked(),
+ * ).expect("a setup teardown failure");
  * assertEquals(init.message, "Error: handshake failed");
  * assertEquals(
  * 	teardown.map((panic) => panic.message),
@@ -377,28 +377,25 @@ const SETUP_TEARDOWN_FAILED_MESSAGE =
 	"A resource's init panicked, and tearing its setup down failed too.";
 
 /**
- * Whether `value` is the panic `start` settles as `Panicked` when `init`
- * panicked and tearing its `setup` down failed too: a `Panic`, from any
- * copy, whose cause is an issue of code `lifetime/SetupTeardownFailed`
- * whose value is a {@linkcode SetupTeardownFailedInfo} (`init` a `Panic`, and
- * `teardown` an array of them). A `Panic` built by hand with such a cause
- * passes too. It reads the cause once and never throws: a getter or Proxy
- * trap that throws makes it `false`.
+ * The {@linkcode SetupTeardownFailedInfo} of the panic `start` settles as
+ * `Panicked` when `init` panicked and tearing its `setup` down failed too:
+ * `Some` of it when `thrown` is a `Panic`, from any copy, whose cause is an
+ * issue of code `lifetime/SetupTeardownFailed` whose value is a
+ * {@linkcode SetupTeardownFailedInfo} (`init` a `Panic`, and `teardown` an
+ * array of them), and `None` for anything else. A `Panic` built by hand with
+ * such a cause passes too. It reads the cause once and never throws: a
+ * getter or Proxy trap that throws makes it `None`.
  *
- * It narrows to the mini `Issue`, since another copy's issue has no
- * methods: read it with `value(payload.cause)` from
- * `@sekhmet/issue/issue/mini`, or `Issue.fromMini(payload.cause).value()`.
- *
- * @param value Any value, usually the payload of `start`'s `Panicked`
- * @returns True if `value` is such a panic, narrowing it to
- *   `Panic<Issue<SetupTeardownFailedInfo>>`
+ * @param thrown Any value, usually the payload of `start`'s `Panicked`
+ * @returns `Some` of the panic's info if `thrown` is such a panic, otherwise
+ *   `None`
  *
  * @example
  * ```ts
  * import { issue } from "@sekhmet/issue/issue/mini";
  * import { Panic } from "@sekhmet/panic";
- * import { isSetupTeardownPanic } from "@sekhmet/lifetime";
- * import { assert, assertFalse } from "@std/assert";
+ * import { setupTeardownFailedInfo } from "@sekhmet/lifetime";
+ * import { assert } from "@std/assert";
  *
  * // A panic named after the code, without the issue, is not one.
  * const lookalike = new Panic({
@@ -406,9 +403,9 @@ const SETUP_TEARDOWN_FAILED_MESSAGE =
  * 	message: "",
  * 	cause: null,
  * });
- * assertFalse(isSetupTeardownPanic(lookalike));
+ * assert(setupTeardownFailedInfo(lookalike).isNone());
  *
- * // One whose cause has the code and the facts' shape is.
+ * // One whose cause has the code and the info's shape is.
  * const init = new Panic({ message: "handshake failed", cause: null });
  * const carrier = new Panic({
  * 	message: "",
@@ -418,29 +415,35 @@ const SETUP_TEARDOWN_FAILED_MESSAGE =
  * 		value: { init, teardown: [] },
  * 	}),
  * });
- * assert(isSetupTeardownPanic(carrier));
+ * assert(setupTeardownFailedInfo(carrier).isSome());
  * ```
  */
-export function isSetupTeardownPanic(
-	value: unknown,
-): value is Panic<Issue<SetupTeardownFailedInfo>> {
-	if (!(value instanceof Panic)) {
-		return false;
+export function setupTeardownFailedInfo(
+	thrown: unknown,
+): Option<SetupTeardownFailedInfo> {
+	if (!(thrown instanceof Panic)) {
+		return None();
 	}
 	try {
-		const cause = readIssue(value.cause);
+		const cause = readIssue(thrown.cause);
 		if (cause === undefined || code(cause) !== SETUP_TEARDOWN_FAILED) {
-			return false;
+			return None();
 		}
-		return isSetupTeardownFailedInfo(issueValue(cause));
+		const facts = issueValue(cause);
+		return isSetupTeardownFailedInfo(facts) ? Some(facts) : None();
 	} catch {
 		// The `cause` getter, or a getter or Proxy trap of the value, threw
-		return false;
+		return None();
 	}
 }
 
-/** Whether `facts` has a {@linkcode SetupTeardownFailedInfo}'s fields and types. */
-function isSetupTeardownFailedInfo(facts: unknown): boolean {
+/**
+ * Whether `facts` has a {@linkcode SetupTeardownFailedInfo}'s fields and
+ * types; a getter or Proxy trap it reads may throw.
+ */
+function isSetupTeardownFailedInfo(
+	facts: unknown,
+): facts is SetupTeardownFailedInfo {
 	if (typeof facts !== "object" || facts === null) {
 		return false;
 	}

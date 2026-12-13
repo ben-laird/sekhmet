@@ -9,6 +9,7 @@
  * @module
  */
 
+import { None, type Option, Some } from "@sekhmet/enum/option/mini/core";
 import { code, value } from "@sekhmet/issue/issue/mini/accessors";
 import { type Issue, issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
@@ -133,7 +134,7 @@ export interface PanicRuntime {
 	 * If the hook throws while reporting a payload of sync work, the
 	 * boundary does not recover: it throws a `Panic (panic/HookFailure)`
 	 * whose cause is an issue holding a {@linkcode HookFailureInfo}
-	 * ({@linkcode isPanicHookFailure} recognizes it). That mirrors Rust aborting on a
+	 * ({@linkcode hookFailureInfo} reads it). That mirrors Rust aborting on a
 	 * panic while panicking, without killing the host; an outer boundary
 	 * reports and catches it as a new unwind.
 	 *
@@ -460,28 +461,32 @@ export function definePanicRuntime(): PanicRuntime {
 const HOOK_FAILURE_CODE = "panic/HookFailure";
 
 /**
- * Whether `payload` is the `Panic (panic/HookFailure)` a boundary throws
- * when its hook throws. Use it to read the cause, an issue holding a
- * {@linkcode HookFailureInfo}, without a cast.
+ * The {@linkcode HookFailureInfo} of the `Panic (panic/HookFailure)` a
+ * boundary throws when its hook throws: `Some` of it when `thrown` is that
+ * panic, and `None` for anything else. Use it to read what the hook was
+ * reporting and what it threw, without a cast.
  *
  * It recognizes the panic by its cause: a `Panic` (from any copy of the
  * class) whose cause is an issue (from any copy of `@sekhmet/issue`) with the
  * code `panic/HookFailure` and a value holding `payload` and `thrown`.
  * So a hook failure thrown by another copy of this package is one, and so is
  * a `Panic` built by hand that way. It reads the cause once, and never
- * throws: a cause whose reads throw makes it `false`.
+ * throws: a cause whose reads throw makes it `None`.
  *
- * @param payload Any caught value
- * @returns True if `payload` is a panic caused by a hook failure
+ * Mini hands out a mini `Option`; the root's `hookFailureInfo` the main one.
+ *
+ * @param thrown Any caught value
+ * @returns `Some` of the hook failure's info if `thrown` is a panic caused by
+ *   a hook failure, otherwise `None`
  *
  * @example
  * ```ts
- * import { definePanicRuntime, isPanicHookFailure, panic } from "@sekhmet/panic/mini";
+ * import { definePanicRuntime, hookFailureInfo, panic } from "@sekhmet/panic/mini";
+ * import { expect } from "@sekhmet/enum/option/mini";
  * import { expectReady } from "@sekhmet/enum/poll/mini";
- * import { value } from "@sekhmet/issue/issue/mini";
  * import { unwrapPanicked } from "@sekhmet/panic/outcome/mini";
  * import { poll } from "@sekhmet/vow/mini";
- * import { assert, assertEquals } from "@std/assert";
+ * import { assertEquals } from "@std/assert";
  *
  * const outer = definePanicRuntime();
  * outer.setHook(() => {}); // keep the example quiet
@@ -495,30 +500,32 @@ const HOOK_FAILURE_CODE = "panic/HookFailure";
  *   return inner.catchUnwind(() => panic({ message: "bad state", cause: null }));
  * });
  * const payload = unwrapPanicked(expectReady(poll(caught), "sync work"));
+ * const info = expect(hookFailureInfo(payload), "a hook failure");
  *
- * assert(isPanicHookFailure(payload));
- * assertEquals(payload.name, "Panic (panic/HookFailure)");
- * assertEquals(String(value(payload.cause).thrown), "Error: reporter offline");
+ * assertEquals(String(info.thrown), "Error: reporter offline");
  * ```
  */
-export function isPanicHookFailure(
-	payload: unknown,
-): payload is Panic<Issue<HookFailureInfo>> {
+export function hookFailureInfo(thrown: unknown): Option<HookFailureInfo> {
 	// `instanceof Panic` never throws, and accepts every copy's panics
-	if (!(payload instanceof Panic)) return false;
+	if (!(thrown instanceof Panic)) return None();
 
 	try {
-		const cause = readIssue(payload.cause);
+		const cause = readIssue(thrown.cause);
 		if (cause === undefined || code(cause) !== HOOK_FAILURE_CODE) {
-			return false;
+			return None();
 		}
 		const failure = value(cause);
 
-		return isObjectLike(failure) && "payload" in failure && "thrown" in failure;
+		return isHookFailureInfo(failure) ? Some(failure) : None();
 	} catch {
 		// The `cause` getter, or a Proxy's `has` trap, threw
-		return false;
+		return None();
 	}
+}
+
+/** Whether `value` holds `payload` and `thrown`; a Proxy's `has` trap may throw. */
+function isHookFailureInfo(value: unknown): value is HookFailureInfo {
+	return isObjectLike(value) && "payload" in value && "thrown" in value;
 }
 
 /**

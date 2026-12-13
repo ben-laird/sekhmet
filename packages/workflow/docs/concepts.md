@@ -35,7 +35,8 @@ it reaches a boundary is never reported. These panics are reported the same
 way as any other, by one hook the program chooses, and the package adds no
 global state of its own.
 
-What the package adds is the cause and the guard. The cause is an issue,
+What the package adds is the cause and the info accessor. The cause is an
+issue,
 Sekhmet's description of a problem, the same kind every Sekhmet package's
 panics carry:
 
@@ -55,30 +56,31 @@ that renders issues shows the code and the header.
 
 ## Recognizing a panic by its issue's code
 
-The guards (`isTodoPanic` and the rest) do not compare names. Each checks
-that the value is a `Panic`, then reads its cause as an issue, once, and
-compares the issue's code with its helper's, then checks that the issue's
-value has every field of the helper's info record (`TodoInfo` and the
-rest), each of the type the record declares, so it never narrows to a record
-the value isn't. That has four consequences:
+The info accessors (`todoInfo` and the rest) do not compare names. Each
+checks that the value is a `Panic`, then reads its cause as an issue, once,
+and compares the issue's code with its helper's, then checks that the
+issue's value has every field of the helper's info record (`TodoInfo` and
+the rest), each of the type the record declares, so it never hands out a
+record the value isn't. It returns that value as `Some`, a main `Option`
+from `@sekhmet/enum/option`, and `None` otherwise. That has four
+consequences:
 
-- a guard recognizes another copy's panics: `instanceof Panic` holds across
+- an accessor recognizes another copy's panics: `instanceof Panic` holds across
   copies of `@sekhmet/primordials` 0.1.2 and later, and an issue is
   recognized by its shape, so a panic from a second copy of
   `@sekhmet/workflow` (two versions in one dependency tree, say) passes;
-- a guard never throws: a Proxy trap or a `cause` getter that throws makes
-  it return `false`, so a hook that calls one cannot throw from it;
+- an accessor never throws: a Proxy trap or a `cause` getter that throws
+  makes it return `None`, so a hook that calls one cannot throw from it;
 - any `Panic` whose cause is an issue with the code and a well-typed info
   passes, even one built by
   hand. The code is the contract, and a panic that claims it is treated as
   one;
-- each guard accepts only its own helper's code.
+- each accessor accepts only its own helper's code.
 
-A guard narrows the cause to the mini `Issue`, since another copy's issue is
-no instance of this copy's classes and has no methods. Read it with
-`Issue.fromMini(payload.cause).value()`, or the mini `value` function. A
-panic from another realm (an iframe, a `vm` context) is not `instanceof
-Panic` there, so it fails every guard.
+An accessor hands out the info itself, not the issue, so a caller never
+handles another copy's issue, which is no instance of this copy's classes
+and has no methods. A panic from another realm (an iframe, a `vm` context) is
+not `instanceof Panic` there, so every accessor returns `None` for it.
 
 ## Equality in `invariantEqual`
 

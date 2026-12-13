@@ -67,9 +67,9 @@ export {
 	type RegistrationVariants,
 } from "./src/registration/main/mod.ts";
 export {
-	isSetupTeardownPanic,
 	Resource,
 	type SetupTeardownFailedInfo,
+	setupTeardownFailedInfo,
 } from "./src/resource.ts";
 export {
 	SetupEnd,

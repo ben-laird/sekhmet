@@ -9,6 +9,7 @@
 import { isolate, match, unionKinds } from "@sekhmet/enum/core/mini";
 import {
 	isNone,
+	mapOr,
 	None,
 	type Option,
 	Some,
@@ -20,9 +21,8 @@ import {
 	Ok as ResultOk,
 } from "@sekhmet/enum/result";
 import type { Result as MiniResult } from "@sekhmet/enum/result/mini";
-import { value as issueValue } from "@sekhmet/issue/issue/mini/accessors";
 import {
-	isPanicHookFailure,
+	hookFailureInfo,
 	type PanicBoundary,
 } from "@sekhmet/panic/mini/runtime";
 import { Ok, type Outcome, Panicked } from "@sekhmet/panic/outcome";
@@ -201,7 +201,7 @@ export class Engine<in out M extends SomeSpec> {
 			try {
 				queued.resolve(outcome);
 			} catch (thrown: unknown) {
-				if (!isPanicHookFailure(thrown)) throw thrown;
+				if (isNone(hookFailureInfo(thrown))) throw thrown;
 				doubleFault = { thrown };
 			}
 		});
@@ -284,7 +284,10 @@ function allOf(works: readonly (() => void)[]): void {
  * was reporting, as an async double fault's send settles with it.
  */
 function payloadOf(thrown: unknown): unknown {
-	return isPanicHookFailure(thrown) ? issueValue(thrown.cause).payload : thrown;
+	return mapOr(hookFailureInfo(thrown), {
+		defaultValue: thrown,
+		mapping: (info) => info.payload,
+	});
 }
 
 /**

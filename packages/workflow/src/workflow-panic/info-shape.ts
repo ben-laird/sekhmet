@@ -1,8 +1,8 @@
 /**
  * The shape of a workflow issue's value, as data: each info record
  * (`TodoInfo` and the rest) is described once as an {@linkcode InfoShape},
- * and {@linkcode matchesShape} interprets it, so a guard narrows only to a
- * value that has the fields and types its record declares.
+ * and {@linkcode matchesShape} interprets it, so an accessor hands out only
+ * a value that has the fields and types its record declares.
  *
  * @module
  */

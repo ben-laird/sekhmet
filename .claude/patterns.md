@@ -1273,20 +1273,26 @@ Sekhmet's own code throws only `Panic`s, and each is caused by an issue
   is the recorded exception (`docs/decisions/panic.md`, decision 6).
 - **The facts are the issue's value,** a record named `<Code>Info`
   (`HookFailureInfo` for `panic/HookFailure`, `UnexpectedVariantInfo`),
-  exported only when callers read it: a guard narrows to it, or the docs
-  show reading it. A payload the failure found goes under `cause`, so
+  exported only when callers read it: an info accessor hands it out, or
+  the docs show reading it. A payload the failure found goes under `cause`, so
   `render` follows it.
 - **Unwraps go through enum's assert guards.** A package's own enum unwrap
   calls `assertIsolated` (or `assertEliminated`) with its message, so every
   failed unwrap raises `enum/UnexpectedVariant` (or `enum/ForbiddenVariant`)
   with the same facts; there are no per-package unwrap codes.
-- **A guard recognizes a panic by its issue,** not a private brand: check
-  `instanceof Panic` (which crosses copies), then, inside a `try`/`catch`
-  (a `cause` getter or Proxy trap can throw), read the cause once with
-  `readIssue`, compare its code, and check the value has the fields the
-  narrowed `<Code>Info` promises. It returns `false`, never throws, and
-  narrows to `Panic<Issue<…Info>>` with the mini `Issue`
-  (`isPanicHookFailure`, `isTodoPanic`, `isSetupTeardownPanic`).
+- **An info accessor reads a panic by its issue,** never a guard and never
+  a private brand (#346): `<code>Info(thrown: unknown): Option<<Code>Info>`,
+  named after the issue's code (`hookFailureInfo`, `todoInfo`,
+  `setupTeardownFailedInfo`). It checks `instanceof Panic` (which crosses
+  copies), then, inside a `try`/`catch` (a `cause` getter or Proxy trap can
+  throw), reads the cause once with `readIssue`, compares its code, and
+  checks the value with a type predicate on the `<Code>Info` record. It
+  returns `Some` of the issue's value, or `None` (not a `Panic`, another
+  code, a value of another shape, a cause that can't be read), and never
+  throws. It hands out the `Option` its package hands out: in a split
+  package it is a mini function returning the mini `Option`, and main
+  returns the main one; with no split, main (`docs/decisions/panic.md`,
+  decision 9).
 - **Several throws become one panic** whose issue holds them in order, coded
   `<Things><Verb>ed` (`vow/DependentsThrew`, `effect/TasksThrew`,
   `lifetime/CleanupsFailed`), never a plain `AggregateError` or

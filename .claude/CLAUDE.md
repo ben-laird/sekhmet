@@ -180,7 +180,7 @@ Packages (`packages/`):
   generated mains convert their variant payloads; the rest is classes
   only. Its panics carry issues: `lifetime/NoDisposeCause`,
   `lifetime/AsyncCleanupUnderUsing`, `lifetime/SetupTeardownFailed`
-  (`isSetupTeardownPanic` recognizes it by its code) and
+  (`setupTeardownFailedInfo` reads its info by its code) and
   `lifetime/CleanupsFailed`, the one panic several failed cleanups under
   `using` leave as. Its decision record is `docs/decisions/lifetime.md`. It hands out main values: `start`, `value` and `with` (`Vow`,
   `Outcome`, `Option`), and every `EndReport` (a main `Result`) from
@@ -218,7 +218,8 @@ Packages (`packages/`):
   holds a `Panic` (typed `unknown`) and even a primitive is reported once.
   The default hook prints an issue cause, rendered, under the report's
   header. Its own panics carry issues: `panic/HookFailure` (a hook that
-  throws; `isPanicHookFailure` narrows to its `HookFailureInfo`).
+  throws; `hookFailureInfo` hands out its `HookFailureInfo` as an
+  `Option`, main from the root and mini from `./mini`).
   `describeThrown` describes any value as text
   without throwing, for panic messages built from runtime values.
   Its decision record is `docs/decisions/panic.md`
@@ -247,9 +248,11 @@ Packages (`packages/`):
   an issue as the cause: code `workflow/Todo`, `workflow/Unimplemented`,
   `workflow/Unreachable` or `workflow/Invariant` (the panic is named after
   it), the header as its message, and the typed record (`TodoInfo`,
-  `UnreachableInfo`, `InvariantInfo`) as its value. Each `is…Panic` guard
-  checks `instanceof Panic`, then the cause issue's code, so it works across
-  copies and never throws; it narrows to a `Panic` of a mini `Issue`. Its
+  `UnreachableInfo`, `InvariantInfo`) as its value. Each info accessor
+  (`todoInfo`, `unimplementedInfo`, `unreachableInfo`, `invariantInfo`)
+  checks `instanceof Panic`, then the cause issue's code and the value's
+  fields, so it works across copies and never throws; it returns a main
+  `Option` of the info. Its
   decision record is `docs/decisions/workflow.md`
 
 Scripts (`scripts/`, unpublished):

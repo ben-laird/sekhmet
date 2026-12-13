@@ -35,7 +35,8 @@ This guide shows you how to leave a placeholder that says what is missing.
    `subtasks`, each `complete` or not. Every part is optional.
 
 ```ts
-import { isTodoPanic, todo } from "@sekhmet/workflow/todo";
+import { Panic } from "@sekhmet/panic";
+import { todo, todoInfo } from "@sekhmet/workflow/todo";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 
 function exportReport(_rows: readonly string[]): string {
@@ -51,10 +52,12 @@ function exportReport(_rows: readonly string[]): string {
 
 const thrown = assertThrows(
 	() => exportReport([]),
+	Panic,
+	undefined,
 	"the unfinished export should panic",
 );
 
-assert(isTodoPanic(thrown), "the panic should be a todo panic");
+assert(todoInfo(thrown).isSome(), "the panic should be a todo panic");
 
 assertEquals(
 	thrown.message,
@@ -80,9 +83,9 @@ case.
    while every member is handled.
 
 ```ts
-import { Issue } from "@sekhmet/issue/issue";
-import { isUnreachablePanic, unreachable } from "@sekhmet/workflow/unreachable";
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import { Panic } from "@sekhmet/panic";
+import { unreachable, unreachableInfo } from "@sekhmet/workflow/unreachable";
+import { assertEquals, assertThrows } from "@std/assert";
 
 type Status = "open" | "closed";
 
@@ -99,13 +102,15 @@ function label(status: Status): string {
 
 const thrown = assertThrows(
 	() => label(JSON.parse('"archived"')),
+	Panic,
+	undefined,
 	"a status the types rule out should panic",
 );
 
-assert(isUnreachablePanic(thrown), "the panic should be an unreachable panic");
+const info = unreachableInfo(thrown).expect("an unreachable panic");
 
 assertEquals(
-	Issue.fromMini(thrown.cause).value().value,
+	info.value,
 	"archived",
 	"the info should keep the impossible status",
 );
@@ -157,9 +162,8 @@ fails, like Rust's `assert_eq!`.
    `equals({ actual, expected })`; without it, values compare by `Object.is`.
 
 ```ts
-import { Issue } from "@sekhmet/issue/issue";
-import { invariantEqual, isInvariantPanic } from "@sekhmet/workflow/invariant";
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import { invariantEqual, invariantInfo } from "@sekhmet/workflow/invariant";
+import { assertEquals, assertThrows } from "@std/assert";
 
 const columns = ["name", "price"];
 const row = ["apple", "2"];
@@ -179,10 +183,10 @@ const thrown = assertThrows(() => {
 	});
 }, "users with different IDs should panic");
 
-assert(isInvariantPanic(thrown), "the panic should be an invariant panic");
+const info = invariantInfo(thrown).expect("an invariant panic");
 
 assertEquals(
-	Issue.fromMini(thrown.cause).value().check,
+	info.check,
 	{
 		kind: "equal",
 		actual: { id: 1, name: "Ada" },
@@ -205,13 +209,9 @@ with `defined` and `satisfies`. Both return the value, narrowed.
    TypeScript infers, such as `(v) => v !== undefined`.
 
 ```ts
-import { Issue } from "@sekhmet/issue/issue";
-import {
-	defined,
-	isInvariantPanic,
-	satisfies,
-} from "@sekhmet/workflow/invariant";
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import { Panic } from "@sekhmet/panic";
+import { defined, invariantInfo, satisfies } from "@sekhmet/workflow/invariant";
+import { assertEquals, assertThrows } from "@std/assert";
 
 const stock = new Map([["apple", 0]]);
 const count: number = defined(stock.get("apple"), {
@@ -237,13 +237,15 @@ assertEquals(
 
 const thrown = assertThrows(
 	() => textSetting("fontSize"),
+	Panic,
+	undefined,
 	"a number in a text setting should panic",
 );
 
-assert(isInvariantPanic(thrown), "the panic should be an invariant panic");
+const info = invariantInfo(thrown).expect("an invariant panic");
 
 assertEquals(
-	Issue.fromMini(thrown.cause).value().check,
+	info.check,
 	{ kind: "satisfies", value: 14 },
 	"the info should keep the rejected value",
 );
@@ -264,14 +266,13 @@ tracked, and read it back.
 2. Give `unreachable` and the invariant checks an `issueUrl`: where to report
    the bug, such as your repository's issue tracker. The message adds
    `Please file an issue at <url>`.
-3. Read either back from the value of the panic's cause issue, after
-   narrowing with its guard.
+3. Read either back from the panic's info, with its info accessor.
 
 ```ts
-import { Issue } from "@sekhmet/issue/issue";
-import { invariant, isInvariantPanic } from "@sekhmet/workflow/invariant";
-import { isUnimplementedPanic, unimplemented } from "@sekhmet/workflow/todo";
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import { Some } from "@sekhmet/enum/option";
+import { invariant, invariantInfo } from "@sekhmet/workflow/invariant";
+import { unimplemented, unimplementedInfo } from "@sekhmet/workflow/todo";
+import { assertEquals, assertThrows } from "@std/assert";
 
 const issues = new URL("https://example.com/issues");
 
@@ -282,10 +283,10 @@ const broken = assertThrows(() => {
 	});
 }, "an empty cart at checkout should panic");
 
-assert(isInvariantPanic(broken), "the panic should be an invariant panic");
+const brokenInfo = invariantInfo(broken).expect("an invariant panic");
 
 assertEquals(
-	Issue.fromMini(broken.cause).value().issueUrl,
+	brokenInfo.issueUrl,
 	issues,
 	"the info should keep where to file an issue",
 );
@@ -294,14 +295,9 @@ const unsupported = assertThrows(() => {
 	unimplemented({ description: "sync over FTP" });
 }, "an unsupported sync should panic");
 
-assert(
-	isUnimplementedPanic(unsupported),
-	"the panic should be an unimplemented panic",
-);
-
 assertEquals(
-	Issue.fromMini(unsupported.cause).value(),
-	{ description: "sync over FTP", subtasks: [], trackingUrl: undefined },
+	unimplementedInfo(unsupported),
+	Some({ description: "sync over FTP", subtasks: [], trackingUrl: undefined }),
 	"the info should keep the description, with no subtasks or tracking URL",
 );
 ```
@@ -313,33 +309,30 @@ in a panic hook or after `catchUnwind`.
 
 1. Run the program inside a panic runtime from `@sekhmet/panic`
    (`definePanicRuntime()`); its hook reports these panics like any other.
-2. Test the payload with `isTodoPanic`, `isUnimplementedPanic`,
-   `isUnreachablePanic` or `isInvariantPanic`. Each accepts a `Panic` whose
-   cause is an issue with its helper's code (`workflow/Todo` and so on), from
-   any copy of the packages, and narrows an `unknown` to that panic: a todo
-   panic is not an unimplemented one. It also checks that the issue's value
-   has its info record's fields, each of its declared type. Any `Panic` with
-   such a cause passes, even one
-   built by hand.
-3. Read the cause with `Issue.fromMini(payload.cause).value()`: the guards
-   narrow to the mini `Issue`, since another copy's issue has no methods.
-4. `isInvariantPanic` accepts the panic of every invariant check; switch on
-   the value's `check.kind` to tell them apart.
+2. Read the payload's info with `todoInfo`, `unimplementedInfo`,
+   `unreachableInfo` or `invariantInfo`. Each returns a main `Option` (from
+   `@sekhmet/enum/option`): `Some` of the info record when the payload is a
+   `Panic` whose cause is an issue with its helper's code (`workflow/Todo`
+   and so on), from any copy of the packages, and `None` for anything else:
+   a todo panic has no unimplemented info. It also checks that the issue's
+   value has its info record's fields, each of its declared type. Any
+   `Panic` with such a cause passes, even one built by hand.
+3. `invariantInfo` reads the panic of every invariant check; switch on the
+   info's `check.kind` to tell them apart.
 
 In a hook:
 
 ```ts
-import { Issue } from "@sekhmet/issue/issue";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { isTodoPanic, todo } from "@sekhmet/workflow";
+import { todo, todoInfo } from "@sekhmet/workflow";
 import { assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
 const unfinished: (string | undefined)[] = [];
 runtime.setHook(({ payload }) => {
-	if (isTodoPanic(payload)) {
-		unfinished.push(Issue.fromMini(payload.cause).value().description);
-	}
+	todoInfo(payload).inspect(({ description }) => {
+		unfinished.push(description);
+	});
 });
 
 runtime.catchUnwind(() => todo({ description: "retry on timeout" }));
@@ -354,9 +347,8 @@ assertEquals(
 After `catchUnwind`:
 
 ```ts
-import { Issue } from "@sekhmet/issue/issue";
 import { definePanicRuntime } from "@sekhmet/panic";
-import { defined, isInvariantPanic } from "@sekhmet/workflow/invariant";
+import { defined, invariantInfo } from "@sekhmet/workflow/invariant";
 import { assert, assertEquals } from "@std/assert";
 
 const runtime = definePanicRuntime();
@@ -374,20 +366,22 @@ const result = runtime
 // {}
 
 assert(
-	result.isPanickedAnd(isInvariantPanic),
+	result.isPanicked(),
 	"the boundary should settle the invariant panic as Panicked",
 );
 
-const payload = result.unwrapPanicked();
+const info = invariantInfo(result.unwrapPanicked()).expect(
+	"an invariant panic",
+);
 
 assertEquals(
-	Issue.fromMini(payload.cause).value().check.kind,
+	info.check.kind,
 	"defined",
 	"the payload should be the panic of the defined check",
 );
 ```
 
-The guards recognize panics thrown by any copy of the package, in the same
+The info accessors recognize panics thrown by any copy of the package, in the same
 realm; see
 [Recognizing a panic by its issue's code](./concepts.md#recognizing-a-panic-by-its-issues-code)
 for how.

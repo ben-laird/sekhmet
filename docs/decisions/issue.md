@@ -564,6 +564,8 @@ can pass it and then read differently. That is why `readIssue` is public.
   `defaultPanicHook` will render an issue cause with it, and the guards
   that recognize a panic by its cause issue's code (workflow's `is…Panic`,
   `isPanicHookFailure`, lifetime's `isSetupTeardownPanic`) will read it.
+  _(Those guards are now info accessors that hand out the issue's value as
+  an `Option`, [panic decision 9](panic.md#9-a-panic-is-read-through-an-info-accessor-that-hands-out-a-main-option-346), 2026-12-13, #346.)_
 - **Accepted cost:** an object built by hand with that shape is an issue.
   The key is public, so nothing stops it; issues are descriptions, so
   nothing depends on one being genuine.

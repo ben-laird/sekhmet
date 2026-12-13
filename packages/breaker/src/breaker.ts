@@ -11,6 +11,7 @@ import {
 	failureMode,
 	type FailureMode as MiniFailureMode,
 } from "@sekhmet/enum/failure-mode/mini";
+import { inspect } from "@sekhmet/enum/option/mini";
 import {
 	isOk as isResultOk,
 	mapErr,
@@ -18,7 +19,6 @@ import {
 	Err as ResultErr,
 	Ok as ResultOk,
 } from "@sekhmet/enum/result/mini";
-import { value as issueValue } from "@sekhmet/issue/issue/mini/accessors";
 import {
 	type Machine,
 	machineWithWriter,
@@ -27,7 +27,7 @@ import {
 	type Table,
 	type Writer,
 } from "@sekhmet/machine";
-import { isPanicHookFailure, type PanicBoundary } from "@sekhmet/panic/mini";
+import { hookFailureInfo, type PanicBoundary } from "@sekhmet/panic/mini";
 import {
 	isOkAnd,
 	isPanicked,
@@ -391,8 +391,9 @@ export class Breaker {
 				return answer<R, E, C>({ whenOpen, turnaway });
 			});
 		} catch (thrown: unknown) {
-			if (isPanicHookFailure(thrown))
-				settle(Panicked(issueValue(thrown.cause).payload));
+			inspect(hookFailureInfo(thrown), (info) => {
+				settle(Panicked(info.payload));
+			});
 			throw thrown;
 		}
 	}

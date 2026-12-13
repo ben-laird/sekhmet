@@ -7,7 +7,8 @@ the types rule out, and `invariant`, `invariantEqual`, `defined` and
 [`@sekhmet/panic`](https://jsr.io/@sekhmet/panic) with an
 [`@sekhmet/issue`](https://jsr.io/@sekhmet/issue) issue as its cause, whose
 code names the helper (`workflow/Invariant`) and whose value holds what the
-helper was told, and a type guard recognizes it by that code.
+helper was told, and an info accessor recognizes it by that code and hands
+out that value as an `Option`.
 
 ## Installation
 
@@ -26,10 +27,10 @@ npx jsr add @sekhmet/workflow
 ## Example
 
 ```ts
-import { Issue } from "@sekhmet/issue/issue";
-import { defined, isInvariantPanic } from "@sekhmet/workflow/invariant";
+import { Panic } from "@sekhmet/panic";
+import { defined, invariantInfo } from "@sekhmet/workflow/invariant";
 import { unreachable } from "@sekhmet/workflow/unreachable";
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import { assertEquals, assertThrows } from "@std/assert";
 
 type Zone = "local" | "national";
 const rates = new Map<string, number>([["local", 0]]);
@@ -51,10 +52,10 @@ assertEquals(rate("local"), 0, "a zone with a rate should be priced");
 
 const thrown = assertThrows(
 	() => rate("national"),
+	Panic,
+	undefined,
 	"a zone without a rate should panic",
 );
-
-assert(isInvariantPanic(thrown), "the panic should be an invariant panic");
 
 assertEquals(
 	thrown.name,
@@ -62,8 +63,10 @@ assertEquals(
 	"the panic should be named after its cause issue's code",
 );
 
+const info = invariantInfo(thrown).expect("an invariant panic");
+
 assertEquals(
-	Issue.fromMini(thrown.cause).value().expectedBehavior,
+	info.expectedBehavior,
 	"every zone should have a rate",
 	"the cause issue should say what should have held",
 );
@@ -80,7 +83,7 @@ assertEquals(
   recognizing the panics, and keeping `todo` out of releases.
 - **Explanation:** [Concepts](./docs/concepts.md) covers why the helpers
   panic, how they build on `@sekhmet/panic` and `@sekhmet/issue`, how the
-  guards recognize a panic by its issue's code,
+  info accessors recognize a panic by its issue's code,
   equality in `invariantEqual`, how values are rendered, and why a helper
   never throws anything but its own panic.
 - **Reference:** the

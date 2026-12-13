@@ -45,12 +45,13 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
   `@sekhmet/lifetime/setup-end`; `ended` and `initPanicked` read it as an
   `Option`.
 - **Setup teardown failed info** (`SetupTeardownFailedInfo`,
-  `isSetupTeardownPanic`): the `Panic (lifetime/SetupTeardownFailed)` a
+  `setupTeardownFailedInfo`): the `Panic (lifetime/SetupTeardownFailed)` a
   start settles with when `init` panicked and setup's teardown failed too.
   Its cause is an issue of that code whose value holds `init`'s panic and
   each of setup's cleanup panics; it carries them and is never reported
-  itself. The guard recognizes it by the code and the value's shape, so a
-  `Panic` built by hand with such a cause passes too.
+  itself. `setupTeardownFailedInfo` recognizes it by the code and the
+  value's shape and hands out the value as `Some`, so a `Panic` built by
+  hand with such a cause passes too; anything else is `None`.
 - **Lifetime** (`Lifetime<T, C>`): the falling edge. It owns an acquired
   value of type `T` and guarantees its release, ending with a cause of
   type `C`. It is invariant in `C`.

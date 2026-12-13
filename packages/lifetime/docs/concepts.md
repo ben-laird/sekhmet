@@ -173,7 +173,8 @@ opened.
   leaks. If setup's teardown fails too, the payload carries everything in one
   place: a `Panic (lifetime/SetupTeardownFailed)` whose cause is an issue of
   that code holding `init`'s panic and each of setup's cleanup panics
-  (`isSetupTeardownPanic` recognizes it by that code and narrows it). This
+  (`setupTeardownFailedInfo` recognizes it by that code and hands out that
+  info as an `Option`). This
   keeps failures as data, as an `EndReport` does. Each
   panic was reported to the hook once, when it happened; the one that
   carries them is not reported again.
