@@ -221,7 +221,9 @@ export function tracing(options: TracingOptions): Tracing {
 			{ message: `keep was ${describeThrown(keep)}` },
 		);
 	}
+	// With `keep`, a ring: once full, `oldest` is where the next event goes
 	const log: TraceEvent[] = [];
+	let oldest = 0;
 	const stack: EventId[] = [];
 	const outlets: Sender<TraceEvent>[] = [];
 	const pending: TraceEvent[] = [];
@@ -281,9 +283,11 @@ export function tracing(options: TracingOptions): Tracing {
 	}): EventId => {
 		const id = nextEvent++;
 		const event = eventOf({ id, phase, parent: stack.at(-1), causes, record });
-		log.push(event);
-		if (keep !== undefined && log.length > keep) {
-			log.shift();
+		if (keep === undefined || log.length < keep) {
+			log.push(event);
+		} else {
+			log[oldest] = event;
+			oldest = (oldest + 1) % keep;
 		}
 		if (outlets.length > 0) {
 			pending.push(event);
@@ -347,12 +351,17 @@ export function tracing(options: TracingOptions): Tracing {
 		},
 	});
 
+	// The kept events, oldest first, as a new array
+	const events = (): TraceEvent[] => {
+		return [...log.slice(oldest), ...log.slice(0, oldest)];
+	};
+
 	const trace: Trace = Object.freeze({
-		events: () => [...log],
+		events,
 		mark: (label: string) => {
 			return record({ phase: "instant", record: Mark({ label }), causes: [] });
 		},
-		since: (mark: EventId) => log.filter((event) => event.id > mark),
+		since: (mark: EventId) => events().filter((event) => event.id > mark),
 		receiver: () => {
 			const { sender, receiver } = channel<TraceEvent>({
 				panics: options.panics,

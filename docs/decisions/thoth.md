@@ -168,7 +168,10 @@ _Built 2026-12-13 (#356, phase 1)._
   _For the owner to confirm._
 - **`keep`** drops the oldest events past it (T5's ring buffer); a `keep`
   that is not a whole number of at least 1 panics with
-  `thoth/InvalidKeep`, as nun's bounds do (nun R25).
+  `thoth/InvalidKeep`, as nun's bounds do (nun R25). It is a real ring
+  of `keep` slots, so recording past the limit costs O(1) per event
+  (the first build shifted the log, O(`keep`) each); `events()` copies
+  it out oldest first.
 - **`since(mark)`** is every event after the one with that id, whatever
   its kind, so it slices on any event, a `Mark` most often.
 

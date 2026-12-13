@@ -494,3 +494,30 @@ Deno.test("with a scheduler, a consumer hears the events in the order they were 
 		"the consumer should hear every event in recorded order",
 	);
 });
+
+Deno.test("keep holds the newest events in order as the ring wraps around, more than once", () => {
+	/** How many events the recorder keeps. */
+	const KEEP = 3;
+
+	/** How many marks are made: enough to wrap the ring twice and a bit. */
+	const MARKS = 8;
+
+	// Given: a recorder that keeps three events
+	const { trace } = tracing({ panics: definePanicRuntime(), keep: KEEP });
+
+	// When: eight marks are made
+	const ids = Array.from({ length: MARKS }, (_, at) => trace.mark(`${at}`));
+
+	// Then: the trace holds the last three, oldest first, and since slices them
+	assertEquals(
+		trace.events().map((event) => event.id),
+		ids.slice(-KEEP),
+		"the trace should hold the newest events, oldest first",
+	);
+
+	assertEquals(
+		trace.since(ids.at(-KEEP) ?? 0).map((event) => event.id),
+		ids.slice(1 - KEEP),
+		"since should read the kept events after the mark",
+	);
+});
