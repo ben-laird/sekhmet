@@ -84,11 +84,20 @@ Deno.test("a chain of memos reads through to the signal", () => {
 });
 
 Deno.test("a diamond reads a consistent pair, computing each side once", () => {
+	/** What `a` multiplies `s` by. */
+	const A_FACTOR = 10;
+
+	/** What `b` multiplies `s` by. */
+	const B_FACTOR = 100;
+
+	/** The value `s` changes to. */
+	const NEXT = 2;
+
 	// Given: s → a and b → pair
 	const world = quietRealm();
 	const s = signal({ realm: world, initial: 1 });
-	const a = countedMemo({ realm: world, compute: () => s.get() * 10 });
-	const b = countedMemo({ realm: world, compute: () => s.get() * 100 });
+	const a = countedMemo({ realm: world, compute: () => s.get() * A_FACTOR });
+	const b = countedMemo({ realm: world, compute: () => s.get() * B_FACTOR });
 	const pair = countedMemo({
 		realm: world,
 		compute: () => `${a.memo.get()},${b.memo.get()}`,
@@ -96,13 +105,13 @@ Deno.test("a diamond reads a consistent pair, computing each side once", () => {
 
 	// When: the pair is read, the signal set, and the pair read again
 	const before = pair.memo.get();
-	s.set(2);
+	s.set(NEXT);
 	const after = pair.memo.get();
 
 	// Then: the pair is consistent each time, and nothing computed twice
 	assertEquals(
 		[before, after],
-		["10,100", "20,200"],
+		[`${A_FACTOR},${B_FACTOR}`, `${NEXT * A_FACTOR},${NEXT * B_FACTOR}`],
 		"the pair should never mix two versions of s",
 	);
 
@@ -245,9 +254,12 @@ Deno.test("a memo that reads itself panics with atum/CircularMemo", () => {
 });
 
 Deno.test("a compute that throws is retried on the next read", () => {
+	/** The square root the memo computes once `s` is fixed. */
+	const ROOT = 3;
+
 	// Given: a memo that throws while its signal is negative
 	const world = quietRealm();
-	const s = signal({ realm: world, initial: -1 });
+	const s = signal({ realm: world, initial: -ROOT });
 	const root = memo({
 		realm: world,
 		compute: () => {
@@ -265,15 +277,12 @@ Deno.test("a compute that throws is retried on the next read", () => {
 		"the compute's throw should reach the reader",
 	);
 
-	s.set(9);
+	s.set(ROOT ** 2);
 	const read = root.get();
 
 	// Then: the second read recomputed
-	assertEquals(read, 3, "a failed compute should be retried");
+	assertEquals(read, ROOT, "a failed compute should be retried");
 });
-
-/** The value of `s` at which the memo's compute throws. */
-const FAILING = 2;
 
 /** Reads `memo`, saying `"threw"` instead of its `RangeError`. */
 function readOrThrew(memo: { readonly get: () => number }): number | "threw" {
@@ -286,6 +295,9 @@ function readOrThrew(memo: { readonly get: () => number }): number | "threw" {
 }
 
 Deno.test("a detached memo whose compute threw never serves its old cache", () => {
+	/** The value of `s` at which the memo's compute throws. */
+	const FAILING = 2;
+
 	// Given: an unobserved memo, cached, whose compute throws while `s` is 2
 	const world = quietRealm();
 	const s = signal({ realm: world, initial: 1 });

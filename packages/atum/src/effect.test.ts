@@ -158,7 +158,13 @@ Deno.test("a runaway loop panics at the flush's pass limit", () => {
 });
 
 Deno.test("a panicking effect ends Panicked while its siblings run", () => {
-	// Given: two effects on one signal, the first throwing on 2
+	/** The value the first effect throws on. */
+	const FAILING = 2;
+
+	/** A value written after the first effect ended. */
+	const LATER = 3;
+
+	// Given: two effects on one signal, the first throwing on FAILING
 	const { world, reported } = watchedRealm();
 	const s = signal({ realm: world, initial: 1 });
 	const seen: number[] = [];
@@ -168,7 +174,7 @@ Deno.test("a panicking effect ends Panicked while its siblings run", () => {
 			const fragile = effect({
 				realm: world,
 				run: () => {
-					if (s.get() === 2) throw new Error("two");
+					if (s.get() === FAILING) throw new Error("failing");
 				},
 			});
 			effect({ realm: world, run: () => void seen.push(s.get()) });
@@ -177,8 +183,8 @@ Deno.test("a panicking effect ends Panicked while its siblings run", () => {
 	});
 
 	// When: s is written twice
-	s.set(2);
-	s.set(3);
+	s.set(FAILING);
+	s.set(LATER);
 
 	// Then: the first ended Panicked, reported once, and the sibling saw both
 	const end = fragile.ended.poll().expectReady("the effect should have ended");
@@ -190,7 +196,7 @@ Deno.test("a panicking effect ends Panicked while its siblings run", () => {
 
 	assertEquals(reported.length, 1, "the panic should be reported once");
 
-	assertEquals(seen, [1, 2, 3], "the sibling should keep running");
+	assertEquals(seen, [1, FAILING, LATER], "the sibling should keep running");
 });
 
 Deno.test("onCleanup runs before the next run, and when the effect ends", () => {
@@ -329,10 +335,10 @@ Deno.test("scheduleFlush defers effects until it runs the flush", () => {
 	assertEquals(seen, [1, 3], "the deferred flush should run the effect once");
 });
 
-/** A value written once the runaway loop is gone. */
-const AFTER_RUNAWAY = 21;
-
 Deno.test("a runaway flush leaves no memo marked, so a later write reaches its readers", () => {
+	/** A value written once the runaway loop is gone. */
+	const AFTER_RUNAWAY = 21;
+
 	// Given: a loop that never converges, writing `s` each pass, and an effect reading `doubled`
 	const { world } = watchedRealm();
 	const go = signal({ realm: world, initial: false });
@@ -382,10 +388,10 @@ Deno.test("a runaway flush leaves no memo marked, so a later write reaches its r
 	);
 });
 
-/** What the memo computes whenever it doesn't throw. */
-const RECOVERED = 7;
-
 Deno.test("an effect that catches a memo's throw hears the memo recover", () => {
+	/** What the memo computes whenever it doesn't throw. */
+	const RECOVERED = 7;
+
 	// Given: a memo that throws while `s` is negative, and an effect that catches it
 	const { world } = watchedRealm();
 	const s = signal({ realm: world, initial: 1 });

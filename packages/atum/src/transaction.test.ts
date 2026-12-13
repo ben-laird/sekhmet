@@ -46,8 +46,9 @@ Deno.test("queued work runs when the outermost level returns", () => {
 		run: () => {
 			transact({
 				transaction: t,
-				run: () =>
-					enqueue({ transaction: t, work: logged({ name: "a", log }) }),
+				run: () => {
+					enqueue({ transaction: t, work: logged({ name: "a", log }) });
+				},
 			});
 			log.push("inner returned");
 		},
@@ -122,11 +123,12 @@ Deno.test("a flush past its pass limit drops its queue and panics", () => {
 
 	// When: it is queued
 	const panic = assertThrows(
-		() =>
+		() => {
 			transact({
 				transaction: t,
 				run: () => enqueue({ transaction: t, work: forever }),
-			}),
+			});
+		},
 		Panic,
 		undefined,
 		"a runaway flush should panic",

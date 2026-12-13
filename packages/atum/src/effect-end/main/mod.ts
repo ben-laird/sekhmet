@@ -12,8 +12,13 @@
  * import { assertEquals } from "@std/assert";
  * import { Disposed, Panicked } from "@sekhmet/atum/effect-end";
  *
- * assertEquals(Disposed().isDisposed(), true);
- * assertEquals(Panicked("boom").panicked().unwrap(), "boom");
+ * assertEquals(Disposed().isDisposed(), true, "Disposed() should be Disposed");
+ *
+ * assertEquals(
+ * 	Panicked("boom").panicked().unwrap(),
+ * 	"boom",
+ * 	"Panicked should hold its payload",
+ * );
  * ```
  *
  * @module

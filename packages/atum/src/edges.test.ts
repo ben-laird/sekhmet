@@ -139,10 +139,10 @@ Deno.test("a shared lazy upstream stays attached while its readers swap", () => 
 	lifetime.end();
 });
 
-/** The signal's value under the memo that doubles it. */
-const BASE = 2;
-
 Deno.test("a memo whose last reader goes away detaches and keeps its cache", () => {
+	/** The signal's value under the memo that doubles it. */
+	const BASE = 2;
+
 	// Given: a memo over a signal, read by an effect
 	const { world: w, state } = world();
 	const base = numberCell({ state, initial: BASE });
