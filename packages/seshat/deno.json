@@ -7,6 +7,13 @@
 	"exports": {
 		".": "./mod.ts",
 
+		"./rollback-reason": "./src/rollback-reason/main/mod.ts",
+		"./rollback-reason/mini": "./src/rollback-reason/mini/mod.ts",
+		"./rollback-reason/mini/accessors": "./src/rollback-reason/mini/accessors.ts",
+		"./rollback-reason/mini/core": "./src/rollback-reason/mini/core.ts",
+		"./rollback-reason/mini/predicates": "./src/rollback-reason/mini/predicates.ts",
+		"./rollback-reason/mini/unwrap": "./src/rollback-reason/mini/unwrap.ts",
+
 		"./transaction": "./src/transaction/mod.ts",
 		"./transaction/transaction": "./src/transaction/transaction.ts"
 	},

@@ -1,0 +1,193 @@
+# Seshat design
+
+> The decision record for `@sekhmet/seshat`, kept as project history. The
+> user docs are the package's [README](../../packages/seshat/README.md) and
+> its [`docs/`](../../packages/seshat/docs/) pages. The package is an
+> unpublished prototype (`"publish": false`) while
+> [#345](https://github.com/ben-laird/sekhmet/issues/345) settles it.
+
+The design proposal (2026-12-12) weighed the participant protocol, nesting,
+how a transaction is found, panics at the boundary, isolation and how each
+named participant joins. The owner decided its open questions the same day.
+Decisions are numbered in the order they were made; a later one that
+replaces an earlier one marks it _superseded_ and links its successor.
+
+## 1. Layered semantics, a synchronous core first
+
+_Decided by the owner on 2026-12-12 (#345). Implemented 2026-12-12._
+
+- **An atomic, in-memory core with rollback.** Writes are tentative until
+  the outermost transaction commits; if the body returns `Err` or panics,
+  every participant is restored and nobody hears anything.
+- **Nested transactions are savepoints the framework flattens.**
+  Participants never see levels (decision 4).
+- **Batching is the degenerate case:** a transaction with nothing to undo,
+  whose commit hooks are the batch's one flush.
+- **Async sagas are a later layer,** a second function
+  (`transactAsync({ context, panics, run })`, returning a
+  `Vow<Outcome<Result<T, E>>>`), since it returns a different type. Not
+  built; v1 sagas will require a hand-written `compensate` (owner,
+  2026-12-12, OQ-7).
+
+## 2. The participant protocol: an undo log plus commit hooks
+
+_Decided by the owner on 2026-12-12 (#345). Implemented 2026-12-12._
+
+A participant registers with the innermost open transaction:
+
+- `tx.onRollback(undo)`: one undo-log entry, an inverse operation or the
+  restore of a snapshot.
+- `tx.onCommit(publish)`: a deferred notification (a flush, a held send).
+- `tx.enlist({ key, participant })`: a keyed `Participant`
+  (`{ rollback, commit? }`) whose factory runs once per key per savepoint
+  level, so a thousand writes to one resource take one snapshot.
+
+The guarantees, each pinned by a test:
+
+- **Undo-log entries** run at most once, in reverse registration order, only
+  if their transaction (or one that encloses it) rolls back, and all of them
+  run even if one throws (decision 6).
+- **Commit hooks** run at most once, in registration order, only after the
+  outermost transaction commits and the stack has been popped, so a write in
+  a hook is outside any transaction.
+- **No entry gets both.** A rollback drops the hooks; a commit drops the log.
+- **Registrations go to the innermost transaction only.** An outer handle
+  used while a savepoint is open panics (`seshat/NotInnermost`), and so
+  does a settled one (`seshat/TransactionSettled`).
+
+Undo logs cost O(writes); a snapshot is one undo entry, so both styles mix.
+**Rejected:** snapshot-only (O(size) for collections, and it can't express
+an inverse operation such as closing a subscription a tentative recompute
+opened); two-phase prepare/commit/abort (voting is for distributed or
+durable resources; in memory a check belongs in the body, returning `Err`).
+**No `onPrepare` in v1** (owner, 2026-12-12, OQ-1).
+
+## 3. A context value holds the stack; `transact` returns a `Result`
+
+_Decided by the owner on 2026-12-12 (#345, OQ-2). Implemented 2026-12-12._
+
+- **No module-level state.** `transactionContext()` makes a
+  `TransactionContext`, a value shared by the participants that should
+  commit and roll back together, as atum's realm holds its tracking stack.
+  `current(context)` finds the innermost open transaction as a main
+  `Option<Transaction>`; the body is handed it as `tx`. seshat's source is
+  in the readiness module-state check's stateless roots.
+- **`transact({ context, run })` returns a main `Result<T, E>`:** `Ok`
+  commits, `Err` rolls back and is returned. `run` takes the mini `Result`
+  as its return type, so a body may return either form.
+- **A panic rolls back and is rethrown untouched.** seshat takes no panic
+  boundary: its body runs inside its caller's own call, so the panic
+  propagates (`.claude/patterns.md`, "Panics", rule 1). Catching, undoing
+  and rethrowing the same payload still propagates, and seshat reports
+  nothing. Only the saga layer, which runs off the caller's stack, will take
+  `panics`.
+- **A thenable from `run` rolls back and panics with `seshat/AsyncBody`:**
+  writes after an `await` would land outside the transaction. The type
+  already refuses an async body; the check catches untyped callers.
+
+**Rejected:** passing `tx` to every write (`s.set(v, { tx })`), which reaches
+into every API; returning `Outcome<Result<T, E>>` from the sync core, a catch
+with no waiting caller.
+
+## 4. Nesting: savepoints, the parent's keyed participant wins
+
+_Decided by the owner on 2026-12-12 (#345, OQ-8). Implemented 2026-12-12._
+
+A nested `transact` on the same context is a savepoint with its own log.
+
+- **Inner abort:** its log runs in reverse and its hooks are dropped; the
+  body around it gets the `Err` and may carry on.
+- **Inner commit:** its log and hooks append to the parent's, still in
+  registration order, since only the innermost accepts registrations. For a
+  keyed participant, the parent's wins if it has the key (its snapshot is
+  older): the inner one's rollback and commit are both dropped. Otherwise
+  the inner one moves up with its key, so a later `enlist` of that key in
+  the parent does nothing. Unkeyed hooks append.
+- **Outer abort:** undoes everything, committed savepoints included.
+
+**Rejected:** a savepoint-aware protocol (`begin`/`release`/`rollbackTo` per
+level, SQL-style): every participant would track levels for no gain.
+
+## 5. Dependencies and adapters
+
+_Decided by the owner on 2026-12-12 (#345, OQ-3). Phases 4 to 8 not built._
+
+seshat depends only on `@sekhmet/primordials`, `@sekhmet/enum`,
+`@sekhmet/issue` and `@sekhmet/panic` (and `@sekhmet/vow` later, for sagas).
+Adapters for packages below it (the enum slots, phase 4) live in seshat;
+packages above it host their own (atum's realm, nun's `held` sender,
+machine's engine hook), so seshat never imports an unpublished prototype.
+An atum realm with no context makes a private one (OQ-10). The order: slot
+adapters, nun `held`, the atum client, machine, then sagas in their own
+issue.
+
+## 6. The failure policy
+
+_Decided by the owner on 2026-12-12 (#345). Implemented 2026-12-12._
+
+Every panic is raised from an `@sekhmet/issue` issue with `raiseToPanic`
+(or made with `toPanic`, for `seshat/AsyncBody`, which the rollback carries
+as its reason before it is thrown), named after its code:
+
+| Panic                               | When                                                          | Issue value                                  |
+| ----------------------------------- | ------------------------------------------------------------- | -------------------------------------------- |
+| `Panic (seshat/RollbackFailed)`     | One or more undo-log entries threw; every entry still ran     | `RollbackFailedInfo`, `{ reason, failures }` |
+| `Panic (seshat/CommitHooksThrew)`   | Two or more commit hooks threw; the state stays committed     | `CommitHooksThrewInfo`, `{ thrown }`         |
+| `Panic (seshat/AsyncBody)`          | The body returned a thenable                                  | `undefined`                                  |
+| `Panic (seshat/TransactionSettled)` | A handle was used after its transaction settled               | `{ operation, depth }`                       |
+| `Panic (seshat/NotInnermost)`       | An outer handle was used while a savepoint inside it was open | `{ operation, depth, innermost }`            |
+| `Panic (seshat/ForeignContext)`     | A context this copy of seshat didn't make                     | `{ given }`                                  |
+
+- **A failed rollback is always a `RollbackFailed`,** even with one failure,
+  and even when the body itself threw: the panic replaces the body's payload,
+  which its `reason` keeps. `failures` are in the order the entries ran
+  (newest first).
+- **A single throwing commit hook is rethrown unchanged,** so a boundary
+  still recognizes a payload it already reported; several become one
+  `CommitHooksThrew`, as `vow/DependentsThrew` does. Either way the rest of
+  the hooks ran first, and `transact`'s `Ok` is lost to the throw.
+- **`isRollbackFailedPanic` and `isCommitHooksThrewPanic`** recognize the two
+  by their issue (`instanceof Panic`, then the cause read once with
+  `readIssue`, its code and its fields), narrowing to a `Panic` of a mini
+  `Issue` of the exported info. The misuse infos are internal.
+
+## 7. The rollback reason is an enum
+
+_Implemented 2026-12-12; open for the owner (#345)._
+
+`RollbackFailedInfo.reason` says why the failed rollback ran:
+`RollbackReason` is `Aborted(err)` (the body returned `Err`) or
+`Panicked(payload)` (it threw; an async body's payload is its
+`seshat/AsyncBody` panic). It is structured like `Option`, with a generated
+main (`@sekhmet/seshat/rollback-reason`); `Panicked` follows the repo's rule
+for an enum's own panic terminal (an `unknown` payload). Both payloads are
+`unknown`, since a caught panic's info isn't typed at the catch site. The
+root exports the class but not the constructors, so `Panicked` doesn't read
+as `Outcome`'s beside `@sekhmet/panic/outcome`.
+
+## 8. `seshat/ForeignContext` is a context this copy didn't make
+
+_Implemented 2026-12-12; open for the owner (#345)._
+
+The design names the code without saying when it fires, and the core has no
+call that takes both a context and a transaction. As built, `transact` and
+`current` panic with it when the value passed as a context isn't an
+`instanceof TransactionContext` from this copy of seshat: a forgery only
+untyped code can pass, or a context from another copy, whose `Transaction`
+handles may differ in shape. The alternative is to drop the code from the
+core and keep it for adapters that take both a context and a transaction.
+
+## 9. Small choices, open for the owner
+
+_Implemented 2026-12-12; open for the owner (#345)._
+
+- **`tx.depth()` counts from `0`:** the outermost is depth `0`, a savepoint
+  inside it `1`. A settled handle still answers `depth()`.
+- **A participant factory that throws** propagates through `enlist` into the
+  body, so the body throws and the transaction rolls back; the key isn't
+  recorded.
+- **The context is a `Struct` of closures** (`TransactionContextParams`:
+  `transact` and `current`), so its stack lives in no field anyone can read.
+- **Its cross-package types are allowlisted under #11,** as nun's are: the
+  API names enum's `Result`, `Option` and `Enum` types, primordials'
+  `Struct` and issue's `Issue`, which seshat doesn't re-export.

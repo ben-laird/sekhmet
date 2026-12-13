@@ -65,6 +65,21 @@ assertEquals(notified, []); // and nobody heard about them
   calls its factory the first time a key enlists in a transaction, so a
   resource written a thousand times takes one snapshot, and announces once.
 
+## When participants fail
+
+- **An undo-log entry throws:** the rest still run, then `transact` panics
+  with one `seshat/RollbackFailed`, whose info holds why it was rolling back
+  (a `RollbackReason`: `Aborted(err)` or `Panicked(payload)`) and every
+  failure in run order. `isRollbackFailedPanic` recognizes it.
+- **A commit hook throws:** the state stays committed and the other hooks
+  still run; one throw comes out unchanged, several as one
+  `seshat/CommitHooksThrew` (`isCommitHooksThrewPanic`).
+- **Misuse panics:** a body that returns a promise (`seshat/AsyncBody`,
+  after rolling back), a handle used after its transaction settled
+  (`seshat/TransactionSettled`), an outer handle used while a savepoint is
+  open (`seshat/NotInnermost`), and a context seshat didn't make
+  (`seshat/ForeignContext`).
+
 ## Where a transaction lives
 
 A `TransactionContext` holds the stack of open transactions. It is a value,
@@ -75,4 +90,15 @@ handed it as `tx`.
 
 ## Learn more
 
-- [Glossary](./docs/glossary.md): the terms seshat's code uses.
+- [Glossary](./docs/glossary.md): the terms seshat's code uses; the terms
+  Sekhmet's packages share are in the [root glossary](../../docs/glossary.md).
+
+## Design record
+
+The design, the owner's decisions and the choices still open are in the
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/seshat.md).
+
+## License
+
+MIT. See
+[LICENSE.md](https://github.com/ben-laird/sekhmet/blob/main/packages/seshat/LICENSE.md).

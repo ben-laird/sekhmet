@@ -64,3 +64,28 @@ code names it. Terms Sekhmet's packages share, such as
   its parent. A keyed participant for a key the parent already has is
   dropped then (the parent's snapshot is older); every other entry moves
   up, in order.
+- **Settled**: a transaction whose `transact` has returned or thrown. Its
+  handle accepts nothing more (`seshat/TransactionSettled`).
+- **Innermost transaction**: the newest open transaction on a context, the
+  only one that accepts registrations; an outer handle used while a
+  savepoint is open panics (`seshat/NotInnermost`).
+
+## Failures
+
+- **Rollback reason** (`RollbackReason`, `@sekhmet/seshat/rollback-reason`):
+  why a transaction rolled back. `Aborted(err)`: its body returned `Err`;
+  `Panicked(payload)`: it threw, or returned a thenable (the payload is then
+  the `seshat/AsyncBody` panic).
+- **Failed rollback** (`seshat/RollbackFailed`, `RollbackFailedInfo`,
+  `isRollbackFailedPanic`): one or more undo-log entries threw. Every entry
+  still ran; the panic's info holds the rollback reason and each failure, in
+  the order the entries ran.
+- **Throwing commit hooks** (`seshat/CommitHooksThrew`,
+  `CommitHooksThrewInfo`, `isCommitHooksThrewPanic`): two or more hooks
+  threw after a commit. The state stays committed and every hook still ran;
+  a single throw comes out unchanged instead.
+- **Async body** (`seshat/AsyncBody`): a body that returned a thenable. The
+  transaction rolls back first, since writes after an `await` would land
+  outside it.
+- **Foreign context** (`seshat/ForeignContext`): a value passed as a context
+  that this copy of seshat's `transactionContext()` didn't make.

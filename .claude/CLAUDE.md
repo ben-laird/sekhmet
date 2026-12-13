@@ -297,7 +297,16 @@ Packages (`packages/`):
   optional `commit`) whose factory runs once per key per transaction, so
   many writes take one snapshot. A nested `transact` is a savepoint whose
   `Ok` hands its log and hooks to its parent; the parent's participant
-  wins a key they share, and unkeyed hooks append
+  wins a key they share, and unkeyed hooks append. Its panics carry issues:
+  `seshat/RollbackFailed` (undo entries threw; all still ran; its
+  `RollbackFailedInfo` holds a `RollbackReason`, `Aborted(err)` or
+  `Panicked(payload)`, a main/mini enum at `./rollback-reason`, and the
+  failures in run order; `isRollbackFailedPanic`),
+  `seshat/CommitHooksThrew` (several hooks threw; one is rethrown
+  unchanged), `seshat/AsyncBody`, and the misuses
+  `seshat/TransactionSettled`, `seshat/NotInnermost` and
+  `seshat/ForeignContext`. Its decision record is
+  `docs/decisions/seshat.md`
 - `@sekhmet/vow`: `Vow`, a synchronous promise-like value built on `Enum`;
   the root is the main, method-chaining `Vow` (generated), `./mini` the
   tree-shakable free functions. When dependents throw, `resolve` rethrows a

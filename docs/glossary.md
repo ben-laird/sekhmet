@@ -289,6 +289,7 @@ each coded `<package>/<Name>`:
 | `job`      | `job/NonPlainPlan`, `job/UndeclaredGuardRead`, `job/StepAfterFinish`, `job/CleanupAfterDispose`, `job/NotDisposable`                                                                              |
 | `breaker`  | `breaker/InvalidRetryTimes`, `breaker/MissingRecovery`                                                                                                                                            |
 | `nun`      | `nun/InvalidDelay`, `nun/InvalidAdvance`, `nun/RunawayTimeline`, `nun/InvalidBatchSize`, `nun/InvalidBatchWait`                                                                                   |
+| `seshat`   | `seshat/RollbackFailed`, `seshat/CommitHooksThrew`, `seshat/AsyncBody`, `seshat/TransactionSettled`, `seshat/NotInnermost`, `seshat/ForeignContext`                                               |
 
 ### Recovery
 

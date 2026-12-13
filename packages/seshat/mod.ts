@@ -30,4 +30,10 @@
  * @module
  */
 
+// The RollbackReason constructors live at `@sekhmet/seshat/rollback-reason`:
+// `Panicked` would read as Outcome's beside `@sekhmet/panic/outcome`.
+export {
+	RollbackReason,
+	type RollbackReasonVariants,
+} from "./src/rollback-reason/main/mod.ts";
 export * from "./src/transaction/mod.ts";

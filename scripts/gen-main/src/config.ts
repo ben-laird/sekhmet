@@ -1759,6 +1759,21 @@ export const FEATURES: readonly Feature[] = [
 		].join("\n"),
 	},
 	{
+		entrypoint: "@sekhmet/seshat/rollback-reason",
+		mini: "packages/seshat/src/rollback-reason/mini/mod.ts",
+		output: "packages/seshat/src/rollback-reason/main/mod.ts",
+		primary: "RollbackReason",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Aborted, Panicked } from "@sekhmet/seshat/rollback-reason";',
+			"",
+			'assertEquals(Aborted("overdrawn").aborted().unwrap(), "overdrawn");',
+			'assertEquals(Panicked("boom").isPanickedAnd((payload) => payload === "boom"), true);',
+		].join("\n"),
+	},
+	{
 		entrypoint: "@sekhmet/nun/signal",
 		mini: "packages/nun/src/signal/mini/mod.ts",
 		output: "packages/nun/src/signal/main/mod.ts",

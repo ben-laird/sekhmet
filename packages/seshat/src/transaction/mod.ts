@@ -1,7 +1,8 @@
 /**
- * Synchronous transactions: `transactionContext`, `transact`, `current` and
- * the `Transaction` handle participants register undo-log entries and commit
- * hooks with.
+ * Synchronous transactions: `transactionContext`, `transact`, `current`,
+ * the `Transaction` handle participants register undo-log entries and
+ * commit hooks with, and the guards that recognize a failed rollback's and
+ * failed commit hooks' panics.
  *
  * @example
  * ```ts
@@ -26,4 +27,10 @@
  * @module
  */
 
+export {
+	type CommitHooksThrewInfo,
+	isCommitHooksThrewPanic,
+	isRollbackFailedPanic,
+	type RollbackFailedInfo,
+} from "./failures.ts";
 export * from "./transaction.ts";

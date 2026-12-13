@@ -11,6 +11,19 @@ import { None, type Option, Some } from "@sekhmet/enum/option";
 import { Result } from "@sekhmet/enum/result";
 import type * as mini from "@sekhmet/enum/result/mini";
 import { getStructParams, Struct } from "@sekhmet/primordials/struct";
+import {
+	Aborted,
+	Panicked,
+	type RollbackReason,
+} from "../rollback-reason/main/mod.ts";
+import {
+	asyncBodyPanic,
+	raiseCommitHooksThrew,
+	raiseForeignContext,
+	raiseNotInnermost,
+	raiseRollbackFailed,
+	raiseTransactionSettled,
+} from "./failures.ts";
 
 /**
  * An open transaction, as its body and its participants see it. Each
@@ -157,6 +170,8 @@ interface Level {
 	readonly commits: Entry[];
 	/** The keys of the participants enlisted in it, or handed up to it. */
 	readonly keys: Set<object>;
+	/** Whether its `transact` has returned or thrown: it accepts nothing then. */
+	settled: boolean;
 }
 
 /**
@@ -248,7 +263,7 @@ export function transactionContext(): TransactionContext {
  * ```
  */
 export function current(context: TransactionContext): Option<Transaction> {
-	return getStructParams(context).current();
+	return paramsOf(context).current();
 }
 
 /**
@@ -261,6 +276,18 @@ export function current(context: TransactionContext): Option<Transaction> {
  *   reverse, its commit hooks are dropped), and `transact` returns the `Err`.
  * - `run` throws: the transaction rolls back, and the same payload is
  *   rethrown, untouched and unreported: a panic propagates.
+ * - `run` returns a thenable: the transaction rolls back, then panics with
+ *   `seshat/AsyncBody`, since writes after an `await` would land outside it.
+ *
+ * When participants fail: if undo-log entries throw, the rest still run,
+ * then `transact` panics with one `seshat/RollbackFailed` whose
+ * `RollbackFailedInfo` holds why it was rolling back and every
+ * failure in run order. If commit hooks throw, the state stays committed
+ * and the rest still run; a single throw is rethrown unchanged, and several
+ * become one `seshat/CommitHooksThrew` (`CommitHooksThrewInfo`).
+ * Registering with a handle whose transaction has settled panics with
+ * `seshat/TransactionSettled`, and with an outer handle while a savepoint is
+ * open, `seshat/NotInnermost`.
  *
  * A `transact` on a context that already has one open is a savepoint: an
  * `Err` undoes only what it registered, and an `Ok` hands its undo log and
@@ -271,7 +298,10 @@ export function current(context: TransactionContext): Option<Transaction> {
  * @param options.run The body: the work, returning `Ok` to commit or `Err` to
  *   roll back
  * @returns What `run` returned, as a main `Result`
- * @throws What `run` threw, after the rollback
+ * @throws What `run` threw, after the rollback; `seshat/AsyncBody`,
+ *   `seshat/RollbackFailed`, `seshat/CommitHooksThrew` or a single commit
+ *   hook's throw, as above; `seshat/ForeignContext` for a context this copy
+ *   of seshat didn't make
  *
  * @example
  * ```ts
@@ -305,7 +335,16 @@ export function transact<T, E>({
 	readonly context: TransactionContext;
 	readonly run: (tx: Transaction) => mini.Result<T, E>;
 }): Result<T, E> {
-	return getStructParams(context).transact(run);
+	return paramsOf(context).transact(run);
+}
+
+/**
+ * A context's closures, once it is known to be one this copy of seshat
+ * made: a forged or foreign value panics with `seshat/ForeignContext`.
+ */
+function paramsOf(context: TransactionContext): TransactionContextParams {
+	if (!(context instanceof TransactionContext)) raiseForeignContext(context);
+	return getStructParams(context);
 }
 
 /** Opens a transaction on `levels`, runs `run` in it, and settles it. */
@@ -323,15 +362,21 @@ function transactOn<T, E>({
 	try {
 		returned = run(level.transaction);
 	} catch (thrown: unknown) {
-		levels.pop();
-		rollBack(level);
+		settle({ levels, level });
+		rollBack({ level, reason: Panicked(thrown) });
 		throw thrown;
 	}
-	levels.pop();
+	settle({ levels, level });
+
+	if (isThenable(returned)) {
+		const asyncBody = asyncBodyPanic();
+		rollBack({ level, reason: Panicked(asyncBody) });
+		throw asyncBody;
+	}
 
 	const result = Result.fromMini(returned);
 	if (result.isErr()) {
-		rollBack(level);
+		rollBack({ level, reason: Aborted(result.unwrapErr()) });
 	} else if (parent === undefined) {
 		runCommitHooks(level.commits);
 	} else {
@@ -347,19 +392,33 @@ function openLevel(levels: Level[]): Level {
 	const commits: Entry[] = [];
 	const keys = new Set<object>();
 
+	/** Panics unless this transaction is open and the innermost. */
+	const assertWritable = (operation: string): void => {
+		if (level.settled) raiseTransactionSettled({ operation, depth });
+
+		const innermost = levels.length - 1;
+		if (innermost !== depth) {
+			raiseNotInnermost({ operation, depth, innermost });
+		}
+	};
+
 	const level: Level = {
 		undo,
 		commits,
 		keys,
+		settled: false,
 		transaction: {
 			depth: () => depth,
 			onRollback: (run) => {
+				assertWritable("onRollback");
 				undo.push({ run, key: undefined });
 			},
 			onCommit: (run) => {
+				assertWritable("onCommit");
 				commits.push({ run, key: undefined });
 			},
 			enlist: ({ key, participant }) => {
+				assertWritable("enlist");
 				if (keys.has(key)) return;
 
 				const enlisted = participant();
@@ -376,18 +435,73 @@ function openLevel(levels: Level[]): Level {
 	return level;
 }
 
-/** Runs a transaction's undo log, newest entry first. */
-function rollBack(level: Level): void {
-	for (let index = level.undo.length - 1; index >= 0; index--) {
-		level.undo[index]?.run();
-	}
+/**
+ * Pops a transaction whose body has ended off `levels` and marks it
+ * settled, so its handle accepts nothing more.
+ */
+function settle({
+	levels,
+	level,
+}: {
+	readonly levels: Level[];
+	readonly level: Level;
+}): void {
+	levels.pop();
+	level.settled = true;
 }
 
-/** Runs the commit hooks of an outermost transaction, in order. */
-function runCommitHooks(commits: readonly Entry[]): void {
-	for (const entry of commits) {
-		entry.run();
+/** Whether a body's return is a thenable: anything with a callable `then`. */
+function isThenable(value: unknown): boolean {
+	if (
+		(typeof value !== "object" || value === null) &&
+		typeof value !== "function"
+	) {
+		return false;
 	}
+	return typeof Reflect.get(value, "then") === "function";
+}
+
+/**
+ * Runs a transaction's undo log, newest entry first. Every entry runs even
+ * if one throws; then, if any threw, it panics with `seshat/RollbackFailed`.
+ */
+function rollBack({
+	level,
+	reason,
+}: {
+	readonly level: Level;
+	readonly reason: RollbackReason;
+}): void {
+	const failures: unknown[] = [];
+	for (let index = level.undo.length - 1; index >= 0; index--) {
+		try {
+			level.undo[index]?.run();
+		} catch (failure: unknown) {
+			failures.push(failure);
+		}
+	}
+	if (failures.length > 0) raiseRollbackFailed({ reason, failures });
+}
+
+/**
+ * Runs the commit hooks of an outermost transaction, in order. Every hook
+ * runs even if one throws; then one throw is rethrown unchanged, and
+ * several panic as one `seshat/CommitHooksThrew`.
+ */
+function runCommitHooks(commits: readonly Entry[]): void {
+	const thrown: unknown[] = [];
+	for (const entry of commits) {
+		try {
+			entry.run();
+		} catch (cause: unknown) {
+			thrown.push(cause);
+		}
+	}
+
+	// One throw keeps its identity, so a boundary still recognizes it
+	const [single, ...rest] = thrown;
+	if (thrown.length === 1) throw single;
+	if (rest.length > 0) raiseCommitHooksThrew(thrown);
 }
 
 /**

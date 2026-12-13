@@ -149,8 +149,9 @@ const NUN_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 /**
  * Each seshat file, its public type, and the cross-package type it names
  * (#11; seshat is #345): `transact` hands out a main `Result` and takes a
- * mini one, `current` hands out a main `Option`, and the context is a
- * `Struct`.
+ * mini one, `current` hands out a main `Option`, the context is a `Struct`,
+ * the panic guards narrow to a `Panic` of a mini `Issue`, and
+ * `RollbackReason` is an enum like any other.
  */
 const SESHAT_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] =
 	[
@@ -167,6 +168,37 @@ const SESHAT_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] =
 		["transaction/transaction.ts", "TransactionContext", "Struct"],
 		["transaction/transaction.ts", "current", "Option"],
 		["transaction/transaction.ts", "transact", "Result"],
+		["transaction/failures.ts", "isRollbackFailedPanic", "Panic"],
+		["transaction/failures.ts", "isRollbackFailedPanic", "Issue"],
+		["transaction/failures.ts", "isCommitHooksThrewPanic", "Panic"],
+		["transaction/failures.ts", "isCommitHooksThrewPanic", "Issue"],
+		["rollback-reason/mini/core.ts", "Variants", "Split"],
+		["rollback-reason/mini/core.ts", "RollbackReason", "Enum"],
+		[
+			"rollback-reason/main/mod.ts",
+			"RollbackReason.prototype.aborted",
+			"Option",
+		],
+		[
+			"rollback-reason/main/mod.ts",
+			"RollbackReason.prototype.isAborted",
+			"Enum",
+		],
+		[
+			"rollback-reason/main/mod.ts",
+			"RollbackReason.prototype.isAborted",
+			"Isolate",
+		],
+		["rollback-reason/mini/accessors.ts", "aborted", "Option"],
+		["rollback-reason/mini/accessors.ts", "panicked", "Option"],
+		...["isAborted", "isAbortedAnd", "isPanicked", "isPanickedAnd"].flatMap(
+			(predicate) => {
+				return [
+					["rollback-reason/mini/predicates.ts", predicate, "Enum"],
+					["rollback-reason/mini/predicates.ts", predicate, "Isolate"],
+				] as const;
+			},
+		),
 	];
 
 /**
