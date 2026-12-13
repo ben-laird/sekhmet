@@ -378,7 +378,10 @@ Packages (`packages/`):
 - `@sekhmet/thoth` (prototype, `"publish": false`): a debug layer for
   `@sekhmet/nun` (atum later, #356): `tracing({ panics, keep? })` returns
   `{ tracer, trace }`, the tracer going to `channel({ panics, tracer })`.
-  The `trace` reads `events()`, `mark(label)` and `since(mark)`: frozen
+  The `trace` reads `events()`, `mark(label)`, `since(mark)` and
+  `receiver()` (a main nun receiver of events from then on, over an
+  untraced channel, drained only when no span is open, trampolined, a
+  throwing consumer isolated): frozen
   `TraceEvent`s, plain envelopes (`id`, `phase` `"instant" | "begin" |
   "end"`, `parent?` from the span stack, `causes`) around a record enum
   with a `toJSON` (nun's `NunRecord`, or thoth's `ThothRecord`: `Mark`,

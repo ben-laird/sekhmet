@@ -152,3 +152,35 @@ _Built 2026-12-13 (#356, phase 1)._
   `thoth/InvalidKeep`, as nun's bounds do (nun R25).
 - **`since(mark)`** is every event after the one with that id, whatever
   its kind, so it slices on any event, a `Mark` most often.
+
+## T8. Consumers hear the trace when the graph is quiet
+
+_Built 2026-12-13 (#356, phase 2), as T5's recommendation; for the owner
+to confirm._
+
+- **`trace.receiver()`** hands out a new main nun `Receiver<TraceEvent>`
+  on each call, over an untraced channel of the recorder's: it hears every
+  event recorded from then on, in order. Closing it stops it; the
+  recorder drops a channel whose send is refused.
+- **Recording is synchronous; delivery waits for quiet.** An event is
+  logged as it happens, and queued for consumers. The queue drains only
+  when no span is open: after an instant recorded outside any span (an
+  `Opened`, a `Mark`), and when an outermost span ends. So a consumer
+  never runs inside a nun delivery, or inside a send before its signal
+  is posted (the reason a send is a span, nun R31), and a later atum
+  compute won't track a consumer's reads.
+- **Trampolined.** Events a consumer causes (a send into a traced
+  channel) are recorded at once and queued behind the batch it is
+  hearing, never delivered to it recursively; the drain that is running
+  delivers them, in order.
+- **Isolated.** The channel is a nun channel built with the recorder's
+  `panics`, so a consumer that throws is reported once and detached (nun
+  P11), and the other consumers, and the traced graph, carry on.
+- **Free when nobody listens:** with no consumer the recorder queues
+  nothing.
+- **A receiver is a view, but of the trace, not of the graph.** T3 says
+  nothing reachable from the trace's read side is a node or a view; the
+  receiver `receiver()` returns is a view of the recorder's own,
+  untraced channel, whose values are trace events, so it leads to no node
+  of the traced graph. Read T3's rule as "no access to the traced graph";
+  for the owner to confirm.

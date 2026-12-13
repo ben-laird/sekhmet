@@ -7,6 +7,7 @@
 
 import { issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import { channel, type Receiver, type Sender } from "@sekhmet/nun";
 import type { EventId, Span, SubjectId, Tracer } from "@sekhmet/nun/trace";
 import { NunRecord } from "@sekhmet/nun/trace-record";
 import type * as nunMini from "@sekhmet/nun/trace-record/mini";
@@ -86,6 +87,12 @@ export interface Trace {
 	readonly mark: (label: string) => EventId;
 	/** The events recorded after the one with id `mark`, in order. */
 	readonly since: (mark: EventId) => readonly TraceEvent[];
+	/**
+	 * A new receiver of every event recorded from now on, in order,
+	 * delivered once the graph is quiet: never inside a nun delivery or a
+	 * send. A consumer that throws is reported and detached alone.
+	 */
+	readonly receiver: () => Receiver<TraceEvent>;
 }
 
 /**
@@ -108,7 +115,10 @@ export interface Tracing {
 
 /** What `tracing` takes. */
 export interface TracingOptions {
-	/** The panic runtime the trace's consumers run under. */
+	/**
+	 * The panic runtime the trace's consumers (`trace.receiver()`) run
+	 * under, so one that throws is reported and detached.
+	 */
 	readonly panics: PanicBoundary;
 	/**
 	 * How many events to keep, dropping the oldest past it; every event,
@@ -127,7 +137,9 @@ interface InvalidKeepInfo {
  * reports to (`channel({ panics, tracer })`), and a `trace`, which reads
  * what it recorded. Recording is synchronous and in program order; each
  * event's `parent` is the innermost span open as it was recorded, and its
- * ids, events' and subjects' alike, are dense from 1.
+ * ids, events' and subjects' alike, are dense from 1. Consumers hear the
+ * events once the graph is quiet: after an event recorded with no span
+ * open, never in the middle of one.
  *
  * The recorder holds everything in the value it returns: no module-level
  * state, so two recorders never share a log.
@@ -170,8 +182,32 @@ export function tracing(options: TracingOptions): Tracing {
 	}
 	const log: TraceEvent[] = [];
 	const stack: EventId[] = [];
+	const outlets: Sender<TraceEvent>[] = [];
+	const pending: TraceEvent[] = [];
+	let draining = false;
 	let nextEvent = 1;
 	let nextSubject = 1;
+
+	// Trampolined: events a consumer causes queue behind the batch it hears
+	const drain = (): void => {
+		if (draining) return;
+		draining = true;
+		try {
+			for (
+				let event = pending.shift();
+				event !== undefined;
+				event = pending.shift()
+			) {
+				for (const outlet of [...outlets]) {
+					if (outlet.send(event).isErr()) {
+						outlets.splice(outlets.indexOf(outlet), 1);
+					}
+				}
+			}
+		} finally {
+			draining = false;
+		}
+	};
 
 	const record = ({
 		phase,
@@ -183,9 +219,15 @@ export function tracing(options: TracingOptions): Tracing {
 		readonly causes: readonly EventId[];
 	}): EventId => {
 		const id = nextEvent++;
-		log.push(eventOf({ id, phase, parent: stack.at(-1), causes, record }));
+		const event = eventOf({ id, phase, parent: stack.at(-1), causes, record });
+		log.push(event);
 		if (keep !== undefined && log.length > keep) {
 			log.shift();
+		}
+		if (outlets.length > 0) {
+			pending.push(event);
+			// Quiet: no span open, and this event opens none
+			if (phase !== "begin" && stack.length === 0) drain();
 		}
 		return id;
 	};
@@ -238,6 +280,13 @@ export function tracing(options: TracingOptions): Tracing {
 			return record({ phase: "instant", record: Mark({ label }), causes: [] });
 		},
 		since: (mark: EventId) => log.filter((event) => event.id > mark),
+		receiver: () => {
+			const { sender, receiver } = channel<TraceEvent>({
+				panics: options.panics,
+			});
+			outlets.push(sender);
+			return receiver;
+		},
 	});
 
 	return { tracer, trace };

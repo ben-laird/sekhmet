@@ -26,6 +26,16 @@ in [nun's glossary](https://github.com/ben-laird/sekhmet/blob/main/packages/nun/
   `{ tracer, trace }`. A `keep` that isn't a whole number of at least 1
   panics with a `thoth/InvalidKeep` issue.
 
+- **Consumer** (`trace.receiver()`): whatever subscribes to a receiver of
+  the trace's events. It hears each event recorded after it asked, in
+  order, once the graph is quiet, through an untraced nun channel built
+  with the recorder's `panics`, so one that throws is reported and
+  detached alone.
+- **Quiet**: no span open. Consumers hear the trace only then: after an
+  event recorded outside any span, or when an outermost span ends, never
+  in the middle of a send or a delivery. Events a consumer causes queue
+  behind the batch it is hearing.
+
 ## Events
 
 - **Trace event** (`TraceEvent`): one entry in a trace, a frozen plain

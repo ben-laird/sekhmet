@@ -162,6 +162,42 @@ assertEquals(JSON.parse(JSON.stringify(trace.events())), [
 A long-running program can bound the log with `tracing({ panics, keep })`,
 which keeps only the newest `keep` events.
 
+## 6. Watch it live
+
+`trace.receiver()` hands out a nun receiver of every event recorded from
+then on. It hears them once the graph is **quiet**, when no span is open:
+a send's events arrive together, after the send is over, never in the
+middle of a delivery. So a consumer may act on the graph it watches; what
+it causes is recorded at once, and heard after the batch it is hearing.
+
+```ts
+import { assertEquals } from "@std/assert";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { channel } from "@sekhmet/nun";
+import { tracing } from "@sekhmet/thoth";
+
+const panics = definePanicRuntime();
+const { tracer, trace } = tracing({ panics });
+const { sender, receiver } = channel<number>({ panics, tracer });
+const heard: string[] = [];
+receiver.subscribe((signal) => {
+	signal.inspect((n) => void heard.push(`subscriber heard ${n}`));
+});
+trace.receiver().subscribe((signal) => {
+	signal.inspect((event) => {
+		if (event.phase === "begin") heard.push(event.record.toJSON().kind);
+	});
+});
+
+sender.send(1);
+
+// The consumer heard the send only once it was over
+assertEquals(heard, ["subscriber heard 1", "Sent", "Delivery"]);
+```
+
+A consumer that throws is reported through the recorder's `panics` and
+detached; the other consumers, and the graph, carry on.
+
 ## Next
 
 - The [glossary](./glossary.md) names every term used here.

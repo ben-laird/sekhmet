@@ -1388,7 +1388,7 @@ representations, never access. Amended per phase of #356.
   delivered. _Departs from the design_, which made `Sent` an instant: an
   instant send recorded outside any span leaves the trace quiet for a
   moment before its delivery begins, and thoth delivers to consumers when
-  the trace is quiet (thoth T5, built in phase 2), so a consumer would run inside `deliver`,
+  the trace is quiet (thoth T8), so a consumer would run inside `deliver`,
   before the signal is posted, and a send from it would overtake the one
   being made. As a span, the send and its delivery are one unit.
 - **The cost when untraced:** one field per node, and one `undefined`

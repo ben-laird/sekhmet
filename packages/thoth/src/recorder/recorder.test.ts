@@ -2,7 +2,8 @@
  * The recorder: a traced channel and the operators over it report each
  * send and each delivery, a delivery names the send that queued it even
  * when it runs later, spans close when their work throws, and the trace
- * is plain data with dense ids.
+ * is plain data with dense ids. Consumers hear it once the graph is quiet,
+ * each isolated from the others.
  */
 
 import { channel } from "@sekhmet/nun";
@@ -234,4 +235,106 @@ Deno.test("a keep that isn't a whole number of at least 1 panics", () => {
 
 	// Then: it panics with thoth/InvalidKeep
 	assertThrows(make, Panic, "keep was 0", "a keep of zero should panic");
+});
+
+Deno.test("a trace consumer hears nothing mid-delivery, and its own events come after, in order", () => {
+	/** How many events the consumer has heard once it hears the first value's delivery begin. */
+	const DELIVERY_OF_FIRST = 2;
+
+	// Given: a traced channel whose subscriber notes when it runs, and a trace consumer that sends a second value on hearing the first's delivery
+	const panics = definePanicRuntime();
+	const { tracer, trace } = tracing({ panics });
+	const { sender, receiver } = channel<number>({ panics, tracer });
+	const heard: string[] = [];
+	let inSubscriber = false;
+	receiver.subscribe((signal) => {
+		inSubscriber = true;
+		signal.inspect((n) => void heard.push(`subscriber ${n}`));
+		inSubscriber = false;
+	});
+	const ids: number[] = [];
+	const midDelivery: boolean[] = [];
+	trace.receiver().subscribe((signal) => {
+		signal.inspect((event) => {
+			midDelivery.push(inSubscriber);
+			ids.push(event.id);
+			const kind = event.record.toJSON().kind;
+			heard.push(`trace ${kind}`);
+			if (kind === "Delivery" && ids.length === DELIVERY_OF_FIRST) {
+				sender.send(2);
+			}
+		});
+	});
+
+	// When: the first value is sent
+	sender.send(1);
+
+	// Then: the consumer heard the first send once it was over, and its own send's events after
+	assertEquals(
+		heard,
+		[
+			"subscriber 1",
+			"trace Sent",
+			"trace Delivery",
+			"subscriber 2",
+			"trace End",
+			"trace End",
+			"trace Sent",
+			"trace Delivery",
+			"trace End",
+			"trace End",
+		],
+		"the consumer should hear each send after it ends, and its own send's events after the first's",
+	);
+
+	assertEquals(
+		midDelivery.includes(true),
+		false,
+		"the consumer should never run inside a delivery",
+	);
+
+	assertEquals(
+		ids,
+		[...ids].sort((a, b) => a - b),
+		"the consumer should hear events in the order they were recorded",
+	);
+});
+
+Deno.test("a throwing trace consumer is isolated: reported, detached, and nobody else misses an event", () => {
+	/** A send to a channel with no operator: its send and delivery begin, and their ends. */
+	const EVENTS_PER_SEND = 4;
+
+	// Given: a traced channel, a consumer that throws, and one that counts
+	const panics = definePanicRuntime();
+	const reported: unknown[] = [];
+	panics.setHook(({ payload }) => void reported.push(payload));
+	const { tracer, trace } = tracing({ panics });
+	const { sender, receiver } = channel<number>({ panics, tracer });
+	const values: number[] = [];
+	receiver.subscribe((signal) => {
+		signal.inspect((n) => void values.push(n));
+	});
+	const events = trace.receiver();
+	events.subscribe(() => {
+		panicWithoutCause({ message: "the consumer broke" });
+	});
+	let counted = 0;
+	events.subscribe(() => {
+		counted++;
+	});
+
+	// When: two values are sent
+	sender.send(1);
+	sender.send(2);
+
+	// Then: the graph ran, the throw was reported once, and the other consumer heard every event
+	assertEquals(values, [1, 2], "the traced graph should be unaffected");
+
+	assertEquals(reported.length, 1, "the throw should be reported once");
+
+	assertEquals(
+		counted,
+		EVENTS_PER_SEND * 2,
+		"the other consumer should hear every event of both sends",
+	);
 });
