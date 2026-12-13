@@ -4,7 +4,6 @@
  * method of its options, and narrows to a type guard's type.
  */
 
-import { Issue } from "@sekhmet/issue/issue";
 import { Panic } from "@sekhmet/panic";
 import {
 	assert,
@@ -13,7 +12,7 @@ import {
 	assertThrows,
 } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import { isInvariantPanic } from "@/src/invariant/invariant.ts";
+import { invariantInfo } from "@/src/invariant/invariant.ts";
 import { satisfies } from "@/src/invariant/satisfies.ts";
 
 /** The expected behavior most checks in this file state. */
@@ -98,10 +97,13 @@ Deno.test("satisfies panics with the value its predicate rejects", () => {
 		"the message should state the expected behavior, the rejected value, then where to file an issue",
 	);
 
-	assert(isInvariantPanic(thrown), "satisfies should panic as an invariant");
+	assert(
+		invariantInfo(thrown).isSome(),
+		"satisfies should panic as an invariant",
+	);
 
 	assertEquals(
-		Issue.fromMini(thrown.cause).value(),
+		invariantInfo(thrown).unwrap(),
 		{
 			check: { kind: "satisfies", value: NEGATIVE },
 			expectedBehavior: EXPECTED,
@@ -136,7 +138,10 @@ Deno.test("satisfies calls its predicate as a method of the options", () => {
 	// Then: the predicate saw the options as `this`
 	assertEquals(kept, LIMIT - 1, "a value under the bound should be accepted");
 
-	assert(isInvariantPanic(thrown), "satisfies should panic as an invariant");
+	assert(
+		invariantInfo(thrown).isSome(),
+		"satisfies should panic as an invariant",
+	);
 });
 
 Deno.test("satisfies treats a missing or non-function predicate as rejecting", () => {
@@ -160,9 +165,7 @@ Deno.test("satisfies treats a missing or non-function predicate as rejecting", (
 			undefined,
 			"satisfies should panic without a usable predicate",
 		);
-		return isInvariantPanic(thrown)
-			? Issue.fromMini(thrown.cause).value().check
-			: undefined;
+		return invariantInfo(thrown).mapOr(undefined, (info) => info.check);
 	});
 
 	// Then: each panics as an invariant with the value
@@ -320,7 +323,7 @@ Deno.test("satisfies lets a throwing predicate's error propagate unchanged", () 
 	);
 
 	assertEquals(
-		isInvariantPanic(thrown),
+		invariantInfo(thrown).isSome(),
 		false,
 		"a predicate's error should not become an invariant panic",
 	);

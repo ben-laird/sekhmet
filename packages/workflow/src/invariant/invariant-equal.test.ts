@@ -5,7 +5,6 @@
  * share.
  */
 
-import { Issue } from "@sekhmet/issue/issue";
 import { Panic } from "@sekhmet/panic";
 import {
 	assert,
@@ -16,7 +15,7 @@ import {
 import { assertType, type IsExact } from "@std/testing/types";
 import {
 	type InvariantCheck,
-	isInvariantPanic,
+	invariantInfo,
 } from "@/src/invariant/invariant.ts";
 import {
 	type InvariantEqualOptions,
@@ -76,9 +75,7 @@ Deno.test("invariantEqual panics on values Object.is calls unequal", () => {
 	// Then: each panics as an invariant, keeping both values
 	assertEquals(
 		thrown.map((panic) => {
-			return isInvariantPanic(panic)
-				? Issue.fromMini(panic.cause).value().check
-				: undefined;
+			return invariantInfo(panic).mapOr(undefined, (info) => info.check);
 		}),
 		pairs.map(([actual, expected]): InvariantCheck => {
 			return { kind: "equal", actual, expected };
@@ -134,12 +131,12 @@ Deno.test("invariantEqual's panic shows both values and the issue URL", () => {
 	);
 
 	assert(
-		isInvariantPanic(thrown),
+		invariantInfo(thrown).isSome(),
 		"invariantEqual should panic as an invariant",
 	);
 
 	assertEquals(
-		Issue.fromMini(thrown.cause).value(),
+		invariantInfo(thrown).unwrap(),
 		{
 			check: { kind: "equal", actual: ACTUAL, expected: EXPECTED_TOTAL },
 			expectedBehavior: EXPECTED,
@@ -216,12 +213,12 @@ Deno.test("invariantEqual compares with a custom equals", () => {
 
 	// Then: only the different IDs panic
 	assert(
-		isInvariantPanic(thrown),
+		invariantInfo(thrown).isSome(),
 		"invariantEqual should panic as an invariant",
 	);
 
 	assertEquals(
-		Issue.fromMini(thrown.cause).value().check,
+		invariantInfo(thrown).unwrap().check,
 		{
 			kind: "equal",
 			actual: { id: ID, name: "a" },
@@ -255,12 +252,12 @@ Deno.test("invariantEqual treats an equals that is not a function as unequal", (
 
 	// Then: it panics as an invariant, keeping both values
 	assert(
-		isInvariantPanic(thrown),
+		invariantInfo(thrown).isSome(),
 		"invariantEqual should panic as an invariant",
 	);
 
 	assertEquals(
-		Issue.fromMini(thrown.cause).value().check,
+		invariantInfo(thrown).unwrap().check,
 		{ kind: "equal", actual: VALUE, expected: VALUE },
 		"the check should keep both values",
 	);
@@ -328,9 +325,7 @@ Deno.test("invariantEqual fails closed on options it cannot read", async (t) => 
 				undefined,
 				"invariantEqual should panic on options it cannot read",
 			);
-			return isInvariantPanic(thrown)
-				? Issue.fromMini(thrown.cause).value().check
-				: undefined;
+			return invariantInfo(thrown).mapOr(undefined, (info) => info.check);
 		});
 
 		// Then: each panics as unequal, claiming no value it was not given
@@ -376,18 +371,18 @@ Deno.test("invariantEqual fails closed on options it cannot read", async (t) => 
 			);
 
 			assert(
-				isInvariantPanic(thrown),
+				invariantInfo(thrown).isSome(),
 				"invariantEqual should panic as an invariant",
 			);
 
 			assertEquals(
-				Issue.fromMini(thrown.cause).value().check,
+				invariantInfo(thrown).unwrap().check,
 				{ kind: "equal" },
 				"the check should hold neither unreadable value",
 			);
 
 			assertEquals(
-				"actual" in Issue.fromMini(thrown.cause).value().check,
+				"actual" in invariantInfo(thrown).unwrap().check,
 				false,
 				"the check should have no actual key at all",
 			);
@@ -413,18 +408,18 @@ Deno.test("invariantEqual fails closed on options it cannot read", async (t) => 
 
 		// Then: it panics as an invariant with nothing claimed
 		assert(
-			isInvariantPanic(thrown),
+			invariantInfo(thrown).isSome(),
 			"invariantEqual should panic as an invariant",
 		);
 
 		assertEquals(
-			Issue.fromMini(thrown.cause).value().check,
+			invariantInfo(thrown).unwrap().check,
 			{ kind: "equal" },
 			"the check should claim no value",
 		);
 
 		assertEquals(
-			Issue.fromMini(thrown.cause).value().expectedBehavior,
+			invariantInfo(thrown).unwrap().expectedBehavior,
 			"[unrenderable value]",
 			"an unreadable expected behavior should be marked unrenderable",
 		);
@@ -453,12 +448,12 @@ Deno.test("invariantEqual fails closed on options it cannot read", async (t) => 
 
 		// Then: only the readable value is in the cause
 		assert(
-			isInvariantPanic(thrown),
+			invariantInfo(thrown).isSome(),
 			"invariantEqual should panic as an invariant",
 		);
 
 		assertEquals(
-			Issue.fromMini(thrown.cause).value().check,
+			invariantInfo(thrown).unwrap().check,
 			{ kind: "equal", actual: ACTUAL },
 			"the check should keep the readable value alone",
 		);
@@ -490,7 +485,7 @@ Deno.test("invariantEqual lets a throwing equals' error propagate unchanged", ()
 	);
 
 	assertEquals(
-		isInvariantPanic(thrown),
+		invariantInfo(thrown).isSome(),
 		false,
 		"a comparator's error should not become an invariant panic",
 	);
@@ -535,7 +530,7 @@ Deno.test("invariantEqual infers one type from both values", () => {
 	// Then: T is the values' common type with literals widened (string, not
 	// "open" | "closed"), and a type and null widen to a union
 	assert(
-		isInvariantPanic(nullable),
+		invariantInfo(nullable).isSome(),
 		"1 and null should be unequal, an invariant panic",
 	);
 });

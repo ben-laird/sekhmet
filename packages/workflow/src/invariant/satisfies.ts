@@ -56,9 +56,8 @@ export interface SatisfiesGuardOptions<T, S extends T>
  *
  * @example
  * ```ts
- * import { isInvariantPanic, satisfies } from "@sekhmet/workflow/invariant";
- * import { assert, assertEquals, assertThrows } from "@std/assert";
- * import { Issue } from "@sekhmet/issue/issue";
+ * import { invariantInfo, satisfies } from "@sekhmet/workflow/invariant";
+ * import { assertEquals, assertThrows } from "@std/assert";
  *
  * type Shape = { kind: "circle"; r: number } | { kind: "square"; side: number };
  * const isCircle = (shape: Shape): shape is Extract<Shape, { kind: "circle" }> => {
@@ -75,8 +74,7 @@ export interface SatisfiesGuardOptions<T, S extends T>
  * assertEquals(radius({ kind: "circle", r: 2 }), 2);
  *
  * const thrown = assertThrows(() => radius({ kind: "square", side: 2 }));
- * assert(isInvariantPanic(thrown));
- * assertEquals(Issue.fromMini(thrown.cause).value().check, {
+ * assertEquals(invariantInfo(thrown).expect("an invariant panic").check, {
  *   kind: "satisfies",
  *   value: { kind: "square", side: 2 },
  * });

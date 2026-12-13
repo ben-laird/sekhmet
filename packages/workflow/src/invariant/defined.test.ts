@@ -4,12 +4,11 @@
  * untyped caller's options, and how far it narrows the value's type.
  */
 
-import { Issue } from "@sekhmet/issue/issue";
 import { Panic } from "@sekhmet/panic";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import { type DefinedValue, defined } from "@/src/invariant/defined.ts";
-import { isInvariantPanic } from "@/src/invariant/invariant.ts";
+import { invariantInfo } from "@/src/invariant/invariant.ts";
 
 /** The expected behavior every check in this file states. */
 const EXPECTED = "every item in the cart should have a price";
@@ -52,9 +51,7 @@ Deno.test("defined panics on what each absent mode counts as absent", async (t) 
 		// Then: both panic as invariants, keeping the value and the mode
 		assertEquals(
 			thrown.map((panic) => {
-				return isInvariantPanic(panic)
-					? Issue.fromMini(panic.cause).value().check
-					: undefined;
+				return invariantInfo(panic).mapOr(undefined, (info) => info.check);
 			}),
 			[
 				{ kind: "defined", absent: "nullish", value: null },
@@ -83,10 +80,13 @@ Deno.test("defined panics on what each absent mode counts as absent", async (t) 
 		// Then: null passes; undefined panics
 		assertEquals(kept, null, "the undefined mode should let null through");
 
-		assert(isInvariantPanic(thrown), "defined should panic as an invariant");
+		assert(
+			invariantInfo(thrown).isSome(),
+			"defined should panic as an invariant",
+		);
 
 		assertEquals(
-			Issue.fromMini(thrown.cause).value().check,
+			invariantInfo(thrown).unwrap().check,
 			{ kind: "defined", absent: "undefined", value: undefined },
 			"the check should keep the undefined mode and the value",
 		);
@@ -108,10 +108,13 @@ Deno.test("defined panics on what each absent mode counts as absent", async (t) 
 		// Then: undefined passes; null panics
 		assertEquals(kept, undefined, "the null mode should let undefined through");
 
-		assert(isInvariantPanic(thrown), "defined should panic as an invariant");
+		assert(
+			invariantInfo(thrown).isSome(),
+			"defined should panic as an invariant",
+		);
 
 		assertEquals(
-			Issue.fromMini(thrown.cause).value().check,
+			invariantInfo(thrown).unwrap().check,
 			{ kind: "defined", absent: "null", value: null },
 			"the check should keep the null mode and the value",
 		);
@@ -151,10 +154,13 @@ Deno.test("defined's panic shows the absent value and the issue URL", () => {
 		"the message should state the expected behavior, the absent value, then where to file an issue",
 	);
 
-	assert(isInvariantPanic(thrown), "defined should panic as an invariant");
+	assert(
+		invariantInfo(thrown).isSome(),
+		"defined should panic as an invariant",
+	);
 
 	assertEquals(
-		Issue.fromMini(thrown.cause).value(),
+		invariantInfo(thrown).unwrap(),
 		{
 			check: { kind: "defined", absent: "nullish", value: undefined },
 			expectedBehavior: EXPECTED,
@@ -186,9 +192,7 @@ Deno.test("defined reads an untyped caller's options without throwing", () => {
 			undefined,
 			"defined should panic on null, whatever its options",
 		);
-		return isInvariantPanic(thrown)
-			? Issue.fromMini(thrown.cause).value()
-			: undefined;
+		return invariantInfo(thrown).mapOr(undefined, (info) => info);
 	});
 
 	// Then: each panics as an invariant, treating absent as nullish
@@ -346,10 +350,13 @@ Deno.test("defined with absent explicitly undefined narrows as nullish", () => {
 	// Then: the type and the runtime both treat it as "nullish"
 	assertType<IsExact<typeof value, number>>(true);
 
-	assert(isInvariantPanic(thrown), "defined should panic as an invariant");
+	assert(
+		invariantInfo(thrown).isSome(),
+		"defined should panic as an invariant",
+	);
 
 	assertEquals(
-		Issue.fromMini(thrown.cause).value().check,
+		invariantInfo(thrown).unwrap().check,
 		{ kind: "defined", absent: "nullish", value: null },
 		"the check should record the mode as nullish",
 	);

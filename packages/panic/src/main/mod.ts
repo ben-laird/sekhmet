@@ -7,7 +7,8 @@
  * class, and its `catchUnwind` is a generic function type, which
  * `scripts/gen-main` can't convert (see `.claude/patterns.md`, "Main is
  * generated from mini"). Everything but the runtime is mini's, re-exported:
- * `Panic` has no methods to add.
+ * `Panic` has no methods to add. `hookFailureInfo` is hand-written too: it
+ * hands out a main `Option`.
  *
  * @example
  * ```ts
@@ -25,8 +26,10 @@
  * @module
  */
 
+import { Option } from "@sekhmet/enum/option";
 import { Vow } from "@sekhmet/vow";
 import { Outcome } from "@/src/outcome/main/mod.ts";
+import type { HookFailureInfo } from "../mini/mod.ts";
 import * as mini from "../mini/mod.ts";
 
 export type {
@@ -41,7 +44,6 @@ export {
 	asPanic,
 	defaultPanicHook,
 	describeThrown,
-	isPanicHookFailure,
 	Panic,
 	PanicMetadataRegistry,
 	panic,
@@ -185,4 +187,46 @@ export function definePanicRuntime(): PanicRuntime {
 			});
 		},
 	};
+}
+
+/**
+ * The {@linkcode HookFailureInfo} of the `Panic (panic/HookFailure)` a
+ * boundary throws when its hook throws, as a main `Option` (from
+ * `@sekhmet/enum/option`): `Some` of it when `thrown` is that panic, from any
+ * copy of this package, and `None` for anything else. It recognizes the
+ * panic exactly as the mini {@linkcode mini.hookFailureInfo} does, by its
+ * cause issue's code, and never throws.
+ *
+ * @param thrown Any caught value
+ * @returns `Some` of the hook failure's info if `thrown` is a panic caused by
+ *   a hook failure, otherwise `None`
+ *
+ * @example
+ * ```ts
+ * import { definePanicRuntime, hookFailureInfo, panic } from "@sekhmet/panic";
+ * import { assertEquals } from "@std/assert";
+ *
+ * const outer = definePanicRuntime();
+ * outer.setHook(() => {}); // keep the example quiet
+ * const inner = definePanicRuntime();
+ * inner.setHook(() => {
+ *   throw new Error("reporter offline");
+ * });
+ *
+ * // The inner hook throws, so the inner boundary throws a hook failure
+ * const payload = outer
+ *   .catchUnwind(() => {
+ *     return inner.catchUnwind(() => panic({ message: "bad state", cause: null }));
+ *   })
+ *   .poll()
+ *   .expectReady("sync work")
+ *   .unwrapPanicked();
+ * // {}
+ * const thrown = hookFailureInfo(payload).map((info) => String(info.thrown));
+ *
+ * assertEquals(thrown.expect("a hook failure"), "Error: reporter offline");
+ * ```
+ */
+export function hookFailureInfo(thrown: unknown): Option<HookFailureInfo> {
+	return Option.fromMini(mini.hookFailureInfo(thrown));
 }

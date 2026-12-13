@@ -74,9 +74,8 @@ export interface DefinedOptions<
  *
  * @example
  * ```ts
- * import { defined, isInvariantPanic } from "@sekhmet/workflow/invariant";
- * import { assert, assertEquals, assertThrows } from "@std/assert";
- * import { Issue } from "@sekhmet/issue/issue";
+ * import { defined, invariantInfo } from "@sekhmet/workflow/invariant";
+ * import { assertEquals, assertThrows } from "@std/assert";
  *
  * const prices = new Map([["apple", 2], ["pear", 0]]);
  * const priceOf = (item: string): number => {
@@ -88,8 +87,7 @@ export interface DefinedOptions<
  * assertEquals(priceOf("pear"), 0);
  *
  * const thrown = assertThrows(() => priceOf("plum"));
- * assert(isInvariantPanic(thrown));
- * assertEquals(Issue.fromMini(thrown.cause).value().check, {
+ * assertEquals(invariantInfo(thrown).expect("an invariant panic").check, {
  *   kind: "defined",
  *   absent: "nullish",
  *   value: undefined,

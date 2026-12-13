@@ -29,7 +29,7 @@ import * as jobEnd from "@sekhmet/job/end";
 import { Panic, type PanicRuntime } from "@sekhmet/panic";
 import { object } from "@sekhmet/schema/composites";
 import { string } from "@sekhmet/schema/primitives";
-import { invariant, isInvariantPanic } from "@sekhmet/workflow/invariant";
+import { invariant, invariantInfo } from "@sekhmet/workflow/invariant";
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
 import {
 	fakeClock,
@@ -171,7 +171,7 @@ Deno.test("an invariant broken in a schema refinement, under a guarded repair of
 	const [payload] = reported;
 
 	assert(
-		isInvariantPanic(payload),
+		invariantInfo(payload).isSome(),
 		"the reported payload should be the invariant's panic",
 	);
 
@@ -219,7 +219,7 @@ Deno.test("a panic that crosses two runtimes is reported once by each", async ()
 	const [payload] = schema.reported;
 
 	assert(
-		isInvariantPanic(payload),
+		invariantInfo(payload).isSome(),
 		"the schema's runtime should report the invariant's panic",
 	);
 
@@ -332,7 +332,7 @@ Deno.test("an invariant broken in a job body ends it Failed with the panic, unre
 	const payload = report.outcomes.check.failed().unwrap();
 
 	assert(
-		isInvariantPanic(payload),
+		invariantInfo(payload).isSome(),
 		"today the check should end Failed with the invariant's panic",
 	);
 
@@ -390,7 +390,7 @@ Deno.test("a job body that unwraps a Panicked parse ends Failed with the panic, 
 	const [payload] = reported;
 
 	assert(
-		isInvariantPanic(payload),
+		invariantInfo(payload).isSome(),
 		"the reported payload should be the invariant's panic",
 	);
 

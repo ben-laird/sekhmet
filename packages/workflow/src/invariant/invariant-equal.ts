@@ -59,10 +59,9 @@ export interface InvariantEqualOptions<T> extends InvariantOptions {
  * ```ts
  * import {
  *   invariantEqual,
- *   isInvariantPanic,
+ *   invariantInfo,
  * } from "@sekhmet/workflow/invariant";
- * import { assert, assertEquals, assertThrows } from "@std/assert";
- * import { Issue } from "@sekhmet/issue/issue";
+ * import { assertEquals, assertThrows } from "@std/assert";
  *
  * const zip = (keys: string[], values: number[]): [string, number][] => {
  *   invariantEqual({
@@ -76,8 +75,7 @@ export interface InvariantEqualOptions<T> extends InvariantOptions {
  * assertEquals(zip(["a"], [1]), [["a", 1]]);
  *
  * const thrown = assertThrows(() => zip(["a", "b"], [1]));
- * assert(isInvariantPanic(thrown));
- * assertEquals(Issue.fromMini(thrown.cause).value().check, {
+ * assertEquals(invariantInfo(thrown).expect("an invariant panic").check, {
  *   kind: "equal",
  *   actual: 1,
  *   expected: 2,

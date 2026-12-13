@@ -1,3 +1,4 @@
+import { None, type Option, Some } from "@sekhmet/enum/option";
 import { Vow, vowWithResolver } from "@sekhmet/vow";
 import * as miniVow from "@sekhmet/vow/mini/core";
 import {
@@ -5,10 +6,13 @@ import {
 	assertEquals,
 	assertInstanceOf,
 	assertStrictEquals,
+	assertThrows,
 } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import {
 	definePanicRuntime,
+	type HookFailureInfo,
+	hookFailureInfo,
 	Panic,
 	type PanicBoundary,
 	type PanicHookInfo,
@@ -105,6 +109,34 @@ Deno.test("main catchUnwind() settles a main Vow of a main Outcome", async (t) =
 
 		assertEquals(reports.length, 1, "a caught panic should be reported once");
 	});
+});
+
+Deno.test("main hookFailureInfo() hands out a main Option of the info", () => {
+	// Given: a runtime whose hook throws, and the hook failure it throws
+	const runtime = definePanicRuntime();
+	const hookError = new Error("hook broke");
+	runtime.setHook(() => {
+		throw hookError;
+	});
+	const payload = new Panic({ message: "bad state", cause: null });
+	const thrown = assertThrows(() => {
+		runtime.catchUnwind(() => {
+			throw payload;
+		});
+	}, "a boundary whose hook throws should throw");
+
+	// When: reading its info, and the info of a plain panic
+	const info = hookFailureInfo(thrown);
+	const none = hookFailureInfo(payload);
+
+	// Then: each is a main Option, Some of the info and None
+	assertType<IsExact<typeof info, Option<HookFailureInfo>>>(true);
+
+	assertEquals(
+		[info, none],
+		[Some({ payload, thrown: hookError }), None()],
+		"hookFailureInfo should be a main Some of the info, and None for a plain panic",
+	);
 });
 
 Deno.test("main catchUnwind() is typed with main values", () => {

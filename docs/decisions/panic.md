@@ -388,7 +388,8 @@ panics. In this package that means three things.
     the thrown value by [decision 1](#1-foreign-throws-are-wrapped-at-the-boundary-164),
     and `asPanic({ thrown, name })` keeps that public contract.
 - **`isPanicHookFailure` recognizes a hook failure by its cause issue's
-  code** (#276). It checks `instanceof Panic` (which crosses copies since
+  code** (#276). _(Superseded by [decision 9](#9-a-panic-is-read-through-an-info-accessor-that-hands-out-a-main-option-346): `hookFailureInfo`
+  recognizes it the same way and hands out the info as an `Option`.)_ It checks `instanceof Panic` (which crosses copies since
   [decision 4](#4-a-panic-is-recognized-across-copies-270)), then reads the
   cause once with `readIssue` inside a `try`/`catch`, since the `cause` getter
   runs code, and accepts the code `panic/HookFailure` with a value that
@@ -456,7 +457,9 @@ docs show reading it.
 - **`PanicHookFailure` is renamed `HookFailureInfo`,** after its code
   `panic/HookFailure`, with no alias. It stays exported, since
   `isPanicHookFailure` narrows to `Panic<Issue<HookFailureInfo>>`. The guard
-  keeps its name: it recognizes the panic, not the record.
+  keeps its name: it recognizes the panic, not the record. _(Superseded by
+  [decision 9](#9-a-panic-is-read-through-an-info-accessor-that-hands-out-a-main-option-346): the guard is now the accessor `hookFailureInfo`,
+  named after the record it hands out.)_
 - **`panic/RuledOutErr`'s value is `RuledOutErrInfo`,** and stays private:
   nothing narrows to it. _(Superseded: the issue is gone since
   [decision 8](#8-outcome-has-two-variants-okt-and-panickedp-311).)_
@@ -525,3 +528,49 @@ objection doesn't apply.
   `Outcome<T, P>` sees `Ok(Err(e))` as a success. It is never silent at a
   typed API, since anything that cares about `E` names
   `Outcome<Result<T, E>, P>`.
+
+## 9. A panic is read through an info accessor that hands out a main `Option` (#346)
+
+_Decided by the owner on 2026-12-13
+([#346](https://github.com/ben-laird/sekhmet/issues/346)). Implemented the
+same day._
+
+Every exported panic guard (`is…Panic`, `isPanicHookFailure`) is replaced by
+an info accessor, `<code>Info(thrown: unknown): Option<<Code>Info>`, named
+after the issue's code with an `Info` suffix. It returns `Some` of the typed
+info record, the issue's value, when `thrown` is that panic, and `None`
+otherwise: for anything that isn't a `Panic`, a `Panic` whose cause isn't an
+issue with that code, a value without the record's fields and types, and a
+cause whose reads throw. It recognizes the panic exactly as the guard did
+(`instanceof Panic`, then the cause read once with `readIssue` inside a
+`try`/`catch`, its code compared and the value's fields checked), so it works
+across copies and never throws. The guards are removed outright, with no
+alias (pre-1.0).
+
+| Removed guard          | Accessor                  | Package             |
+| ---------------------- | ------------------------- | ------------------- |
+| `isPanicHookFailure`   | `hookFailureInfo`         | `@sekhmet/panic`    |
+| `isTodoPanic`          | `todoInfo`                | `@sekhmet/workflow` |
+| `isUnimplementedPanic` | `unimplementedInfo`       | `@sekhmet/workflow` |
+| `isUnreachablePanic`   | `unreachableInfo`         | `@sekhmet/workflow` |
+| `isInvariantPanic`     | `invariantInfo`           | `@sekhmet/workflow` |
+| `isSetupTeardownPanic` | `setupTeardownFailedInfo` | `@sekhmet/lifetime` |
+
+- **Why:** a guard narrowed to a `Panic` of the **mini** `Issue`, since that
+  is what `raiseToPanic` stores and another copy's issue has no methods, so
+  a main caller had to write `Issue.fromMini(p.cause).value()` to reach the
+  info it wanted. The info is what every caller read; the accessor hands it
+  out directly, as data, and never hands out another copy's issue.
+- **What it hands out:** a package with no main/mini split hands out the
+  main `Option` (workflow, lifetime); a split package puts the accessor in
+  mini, returning the mini `Option`, and main returns the main one
+  ([patterns.md](../../.claude/patterns.md), "What a package hands out").
+  Panic's root is hand-written, so its main `hookFailureInfo` is
+  `Option.fromMini(mini.hookFailureInfo(thrown))`.
+- **Every guard had typed info,** so the fork the issue raised (an accessor
+  returning `Option<Issue<unknown>>` for a panic with no typed info) did not
+  arise.
+- **The value check is a type predicate** on the info record
+  (`isHookFailureInfo`, workflow's `matchesShape` over each record's
+  `InfoShape`), private to its package, so the accessor needs no cast.
+- **Breaking** for panic, workflow and lifetime (`feat!`).

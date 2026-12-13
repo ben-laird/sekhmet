@@ -25,7 +25,8 @@ First, we declare the function that labels a status, but leave its body for
 later with `todo`:
 
 ```ts
-import { isTodoPanic, todo } from "@sekhmet/workflow/todo";
+import { Panic } from "@sekhmet/panic";
+import { todo, todoInfo } from "@sekhmet/workflow/todo";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 
 type Status = "packed" | "shipped";
@@ -36,10 +37,12 @@ function label(_status: Status): string {
 
 const thrown = assertThrows(
 	() => label("packed"),
+	Panic,
+	undefined,
 	"an unwritten label should panic",
 );
 
-assert(isTodoPanic(thrown), "the panic should be a todo panic");
+assert(todoInfo(thrown).isSome(), "the panic should be a todo panic");
 
 assertEquals(
 	thrown.name,
@@ -65,9 +68,9 @@ Now let's write the body. We handle each status, and pass what is left over
 to `unreachable`:
 
 ```ts
-import { Issue } from "@sekhmet/issue/issue";
-import { isUnreachablePanic, unreachable } from "@sekhmet/workflow/unreachable";
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import { Panic } from "@sekhmet/panic";
+import { unreachable, unreachableInfo } from "@sekhmet/workflow/unreachable";
+import { assertEquals, assertThrows } from "@std/assert";
 
 type Status = "packed" | "shipped";
 
@@ -87,16 +90,14 @@ assertEquals(label("shipped"), "Shipped", "a known status should be labeled");
 const fromUntypedInput = JSON.parse('"lost"');
 const thrown = assertThrows(
 	() => label(fromUntypedInput),
+	Panic,
+	undefined,
 	"a status the types rule out should panic",
 );
 
-assert(isUnreachablePanic(thrown), "the panic should be an unreachable panic");
+const info = unreachableInfo(thrown).expect("an unreachable panic");
 
-assertEquals(
-	Issue.fromMini(thrown.cause).value().value,
-	"lost",
-	"the info should keep the impossible status",
-);
+assertEquals(info.value, "lost", "the info should keep the impossible status");
 ```
 
 In the `default` branch, both statuses have been handled, so `status` is
@@ -112,7 +113,8 @@ missing rate is a bug. `defined` returns the rate, typed as a `number`, and
 panics if it is absent:
 
 ```ts
-import { defined, isInvariantPanic } from "@sekhmet/workflow/invariant";
+import { Panic } from "@sekhmet/panic";
+import { defined, invariantInfo } from "@sekhmet/workflow/invariant";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 
 const rates = new Map([
@@ -130,10 +132,15 @@ assertEquals(rate("local"), 0, "a zone's rate of 0 should count as present");
 
 const thrown = assertThrows(
 	() => rate("lunar"),
+	Panic,
+	undefined,
 	"a zone without a rate should panic",
 );
 
-assert(isInvariantPanic(thrown), "the panic should be an invariant panic");
+assert(
+	invariantInfo(thrown).isSome(),
+	"the panic should be an invariant panic",
+);
 
 assertEquals(
 	thrown.message,
@@ -155,13 +162,9 @@ from our own scales, so it should always be positive. We say so with
 `invariant`:
 
 ```ts
-import { Issue } from "@sekhmet/issue/issue";
-import {
-	defined,
-	invariant,
-	isInvariantPanic,
-} from "@sekhmet/workflow/invariant";
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import { Panic } from "@sekhmet/panic";
+import { defined, invariant, invariantInfo } from "@sekhmet/workflow/invariant";
+import { assertEquals, assertThrows } from "@std/assert";
 
 const rates = new Map([
 	["local", 0],
@@ -189,13 +192,15 @@ assertEquals(
 
 const thrown = assertThrows(
 	() => price({ zone: "local", weight: 0 }),
+	Panic,
+	undefined,
 	"a weightless parcel should panic",
 );
 
-assert(isInvariantPanic(thrown), "the panic should be an invariant panic");
+const info = invariantInfo(thrown).expect("an invariant panic");
 
 assertEquals(
-	Issue.fromMini(thrown.cause).value().check,
+	info.check,
 	{ kind: "condition", condition: false },
 	"the info should keep the condition that failed",
 );
@@ -208,17 +213,13 @@ and the falsy value it was given.
 
 Finally, we put `label` and `price` together into a quote, and run it inside
 a panic runtime from `@sekhmet/panic`. A `catchUnwind` boundary reports each
-panic that reaches it to the runtime's hook, and the guards tell ours apart:
+panic that reaches it to the runtime's hook, and the info accessors tell ours
+apart:
 
 ```ts
-import { Issue } from "@sekhmet/issue/issue";
 import { definePanicRuntime } from "@sekhmet/panic";
-import {
-	defined,
-	invariant,
-	isInvariantPanic,
-} from "@sekhmet/workflow/invariant";
-import { isUnreachablePanic, unreachable } from "@sekhmet/workflow/unreachable";
+import { defined, invariant, invariantInfo } from "@sekhmet/workflow/invariant";
+import { unreachable, unreachableInfo } from "@sekhmet/workflow/unreachable";
 import { assertEquals } from "@std/assert";
 
 type Status = "packed" | "shipped";
@@ -260,10 +261,10 @@ function quote(parcel: Parcel): string {
 const runtime = definePanicRuntime();
 const bugs: string[] = [];
 runtime.setHook(({ payload }) => {
-	if (isInvariantPanic(payload)) {
-		bugs.push(Issue.fromMini(payload.cause).value().expectedBehavior);
-	}
-	if (isUnreachablePanic(payload)) bugs.push("an impossible status");
+	invariantInfo(payload).inspect(({ expectedBehavior }) => {
+		bugs.push(expectedBehavior);
+	});
+	if (unreachableInfo(payload).isSome()) bugs.push("an impossible status");
 });
 
 assertEquals(

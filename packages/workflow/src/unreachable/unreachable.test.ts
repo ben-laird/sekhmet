@@ -1,18 +1,18 @@
 /**
  * How `unreachable` marks code the types rule out: an exhaustive `switch`
  * that meets a value it cannot, the message and cause it panics with, its
- * guard, and the types that let it compile only where a value is `never`.
+ * info accessor, and the types that let it compile only where a value is `never`.
  */
 
-import { Issue, readIssue } from "@sekhmet/issue/issue";
-import type * as mini from "@sekhmet/issue/issue/mini";
+import type { Option } from "@sekhmet/enum/option";
+import { readIssue } from "@sekhmet/issue/issue";
 import { definePanicRuntime, Panic } from "@sekhmet/panic";
 import { assert, assertEquals, assertFalse, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import {
-	isUnreachablePanic,
 	type UnreachableInfo,
 	unreachable,
+	unreachableInfo,
 } from "@/src/unreachable/unreachable.ts";
 
 /** Where a user who hits an unreachable path should file an issue. */
@@ -80,12 +80,12 @@ Deno.test("unreachable records and renders the impossible value", () => {
 	);
 
 	assert(
-		isUnreachablePanic(thrown),
-		"isUnreachablePanic should recognize unreachable's panic",
+		unreachableInfo(thrown).isSome(),
+		"unreachableInfo should recognize unreachable's panic",
 	);
 
 	assertEquals(
-		Issue.fromMini(thrown.cause).value(),
+		unreachableInfo(thrown).unwrap(),
 		{ value: triangle, issueUrl: ISSUE_URL },
 		"the info should keep the impossible value and the issue URL",
 	);
@@ -110,17 +110,17 @@ Deno.test("unreachable without options panics with the header alone", () => {
 	);
 
 	assert(
-		isUnreachablePanic(thrown),
-		"isUnreachablePanic should recognize unreachable's panic",
+		unreachableInfo(thrown).isSome(),
+		"unreachableInfo should recognize unreachable's panic",
 	);
 
 	assertFalse(
-		"value" in Issue.fromMini(thrown.cause).value(),
+		"value" in unreachableInfo(thrown).unwrap(),
 		"a cause given no value should have no value key",
 	);
 
 	assertEquals(
-		Issue.fromMini(thrown.cause).value(),
+		unreachableInfo(thrown).unwrap(),
 		{ issueUrl: undefined },
 		"a cause given no options should hold only an undefined issue URL",
 	);
@@ -147,12 +147,12 @@ Deno.test("unreachable tells a passed undefined from no value", () => {
 	);
 
 	assert(
-		isUnreachablePanic(thrown),
-		"isUnreachablePanic should recognize unreachable's panic",
+		unreachableInfo(thrown).isSome(),
+		"unreachableInfo should recognize unreachable's panic",
 	);
 
 	assert(
-		"value" in Issue.fromMini(thrown.cause).value(),
+		"value" in unreachableInfo(thrown).unwrap(),
 		"a cause given an undefined value should still have a value key",
 	);
 });
@@ -218,7 +218,7 @@ Deno.test("unreachable panics with a workflow/Unreachable issue as the cause", (
 	);
 });
 
-Deno.test("isUnreachablePanic accepts only an unreachable panic", () => {
+Deno.test("unreachableInfo accepts only an unreachable panic", () => {
 	// Given: an unreachable panic
 	const real = assertThrows(() => unreachable(), "unreachable should panic");
 
@@ -229,14 +229,16 @@ Deno.test("isUnreachablePanic accepts only an unreachable panic", () => {
 		cause: { issueUrl: undefined },
 	});
 
-	// When: the guard checks each
-	const verdicts = [real, unissued, undefined].map(isUnreachablePanic);
+	// When: reading the info of each
+	const verdicts = [real, unissued, undefined].map((value) => {
+		return unreachableInfo(value).isSome();
+	});
 
-	// Then: only the real one passes
+	// Then: only the real one has it
 	assertEquals(
 		verdicts,
 		[true, false, false],
-		"the guard should accept the panic unreachable threw, and no panic without an issue cause",
+		"unreachableInfo should find the info of the panic unreachable threw, and none in a panic without an issue cause",
 	);
 });
 
@@ -265,7 +267,7 @@ Deno.test("a runtime's hook and catchUnwind see an unreachable panic", () => {
 	const runtime = definePanicRuntime();
 	let bugs = 0;
 	runtime.setHook(({ payload }) => {
-		if (isUnreachablePanic(payload)) {
+		if (unreachableInfo(payload).isSome()) {
 			bugs++;
 		}
 	});
@@ -281,24 +283,24 @@ Deno.test("a runtime's hook and catchUnwind see an unreachable panic", () => {
 	assertEquals(bugs, 1, "the hook should report the panic once");
 
 	assert(
-		result.isPanicked() && isUnreachablePanic(result.unwrapPanicked()),
+		result.isPanicked() && unreachableInfo(result.unwrapPanicked()).isSome(),
 		"the boundary should settle the unreachable panic as Panicked",
 	);
 });
 
-Deno.test("unreachable and its guard have exact types", () => {
+Deno.test("unreachable and its info accessor have exact types", () => {
 	// Given: a caught value
 	const value: unknown = assertThrows(
 		() => unreachable(),
 		"unreachable should panic",
 	);
 
-	// When: the guard narrows it
+	// When: reading its info
+	const info = unreachableInfo(value);
 
-	// Then: it is a Panic of UnreachableInfo, and unreachable returns never
-	if (isUnreachablePanic(value)) {
-		assertType<IsExact<typeof value, Panic<mini.Issue<UnreachableInfo>>>>(true);
-	}
+	// Then: it is a main Option of UnreachableInfo, and unreachable returns
+	// never
+	assertType<IsExact<typeof info, Option<UnreachableInfo>>>(true);
 	assertType<IsExact<ReturnType<typeof unreachable>, never>>(true);
 	assertType<
 		IsExact<
@@ -330,30 +332,5 @@ Deno.test("unreachable compiles only for a value narrowed to never", () => {
 		typeof neverRun,
 		"function",
 		"the rejected calls should exist only to be type-checked",
-	);
-});
-
-Deno.test("an unreachable panic widens to a Panic of unknown, never the reverse", () => {
-	// Given: a narrowed unreachable panic
-	const narrow = assertThrows(() => unreachable(), "unreachable should panic");
-
-	assert(
-		isUnreachablePanic(narrow),
-		"unreachable's panic should narrow to an unreachable panic",
-	);
-
-	// Given: a Panic of unknown cause
-	const wide = new Panic<unknown>({ message: "", cause: 1 });
-
-	// When: assigning between them both ways
-	// @ts-expect-error a Panic of unknown cause is not an unreachable panic
-	const narrowed: Panic<mini.Issue<UnreachableInfo>> = wide;
-	const widened: Panic<unknown> = narrow;
-
-	// Then: only widening compiles
-	assertEquals(
-		[narrowed, widened],
-		[wide, narrow],
-		"both assignments should still run as plain assignments",
 	);
 });

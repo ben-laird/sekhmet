@@ -17,10 +17,9 @@
 import * as enumMini from "@sekhmet/enum/core/mini";
 import { FailedOpen, FailureMode } from "@sekhmet/enum/failure-mode";
 import * as result from "@sekhmet/enum/result";
-import { Issue } from "@sekhmet/issue/issue";
 import {
 	definePanicRuntime,
-	isPanicHookFailure,
+	hookFailureInfo,
 	Panic,
 	type PanicRuntime,
 } from "@sekhmet/panic";
@@ -1391,12 +1390,12 @@ Deno.test("a whenOpen double fault settles the call with the policy's panic and 
 	// Then: the hook's failure escapes the call, the policy's panic reported once
 	await t.step("the double fault escapes the call", () => {
 		assert(
-			isPanicHookFailure(escaped),
+			hookFailureInfo(escaped).isSome(),
 			"what escapes should be the hook's failure",
 		);
 
 		assertStrictEquals(
-			Issue.fromMini(escaped.cause).value().payload,
+			hookFailureInfo(escaped).unwrap().payload,
 			thrown[0],
 			"the hook's failure should carry the policy's panic",
 		);
@@ -1443,12 +1442,12 @@ Deno.test("a queued whenOpen double fault settles that call, escapes once, and s
 	// only the policies' panics, never its own failure
 	await t.step("the double fault escapes, not reported again", () => {
 		assert(
-			isPanicHookFailure(escaped),
+			hookFailureInfo(escaped).isSome(),
 			"what escapes should be the hook's failure",
 		);
 
 		assertStrictEquals(
-			Issue.fromMini(escaped.cause).value().payload,
+			hookFailureInfo(escaped).unwrap().payload,
 			thrown[0],
 			"the hook's failure should carry the queued call's policy panic",
 		);

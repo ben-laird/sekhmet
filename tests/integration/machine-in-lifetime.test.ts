@@ -11,10 +11,10 @@ import * as mini from "@sekhmet/enum/core/mini";
 import { Ok } from "@sekhmet/enum/result";
 import { Lifetime } from "@sekhmet/lifetime";
 import { type Machine, machineWithWriter, type Spec } from "@sekhmet/machine";
-import type { PanicBoundary } from "@sekhmet/panic";
+import { Panic, type PanicBoundary } from "@sekhmet/panic";
 import { Panicked } from "@sekhmet/panic/outcome";
-import { isUnreachablePanic, unreachable } from "@sekhmet/workflow/unreachable";
-import { assert, assertEquals } from "@std/assert";
+import { unreachable, unreachableInfo } from "@sekhmet/workflow/unreachable";
+import { assert, assertEquals, assertInstanceOf } from "@std/assert";
 import { recordingPanicRuntime } from "../support/mod.ts";
 
 /** The transports a connection knows how to close. */
@@ -120,7 +120,7 @@ Deno.test("a cleanup that ignores its send leaves a clean report, and the handle
 	);
 
 	assert(
-		isUnreachablePanic(reported[0]),
+		unreachableInfo(reported[0]).isSome(),
 		"the reported panic should be the handler's unreachable",
 	);
 
@@ -160,9 +160,11 @@ Deno.test("a cleanup that unwraps its send fails the report with the handler's p
 
 	// Then: the send settled Panicked with the handler's unreachable panic
 	assert(
-		isUnreachablePanic(payload),
+		unreachableInfo(payload).isSome(),
 		"the reported panic should be the handler's unreachable",
 	);
+
+	assertInstanceOf(payload, Panic, "the reported payload should be a Panic");
 
 	assertEquals(
 		sent,

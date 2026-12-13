@@ -1,23 +1,23 @@
 /**
  * How `todo` and `unimplemented` mark code that does not exist: the message
- * each panics with, the cause it keeps, the guards that recognize it, and
+ * each panics with, the cause it keeps, the info accessors that read it, and
  * the types that keep a caller from renaming or misdescribing it.
  */
 
-import { Issue, readIssue } from "@sekhmet/issue/issue";
-import type * as mini from "@sekhmet/issue/issue/mini";
+import type { Option } from "@sekhmet/enum/option";
+import { readIssue } from "@sekhmet/issue/issue";
 import { definePanicRuntime, Panic } from "@sekhmet/panic";
 import { assert, assertEquals, assertFalse, assertThrows } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import {
-	isTodoPanic,
-	isUnimplementedPanic,
 	type Subtask,
 	type TodoInfo,
 	type TodoOptions,
 	todo,
+	todoInfo,
 	type UnimplementedInfo,
 	unimplemented,
+	unimplementedInfo,
 } from "@/src/todo/todo.ts";
 
 /** Where the unfinished work is tracked. */
@@ -166,10 +166,8 @@ Deno.test("todo's cause holds its options, with absent parts filled in", () => {
 
 	// Then: the causes are plain objects, undefined and [] where absent, and
 	// each subtask is copied with `complete` spelled out
-	assert(isTodoPanic(full) && isTodoPanic(empty), "both should be todo panics");
-
 	assertEquals(
-		Issue.fromMini(full.cause).value(),
+		todoInfo(full).expect("todo's panic should carry a TodoInfo"),
 		{
 			description: DESCRIPTION,
 			subtasks: [{ description: SUBTASK, complete: false }],
@@ -179,7 +177,7 @@ Deno.test("todo's cause holds its options, with absent parts filled in", () => {
 	);
 
 	assertEquals(
-		Issue.fromMini(empty.cause).value(),
+		todoInfo(empty).expect("todo's panic should carry a TodoInfo"),
 		{
 			description: undefined,
 			subtasks: [],
@@ -226,12 +224,12 @@ Deno.test("unimplemented is todo's layout under its own name and header", () => 
 	);
 
 	assert(
-		isUnimplementedPanic(thrown),
-		"isUnimplementedPanic should recognize unimplemented's panic",
+		unimplementedInfo(thrown).isSome(),
+		"unimplementedInfo should recognize unimplemented's panic",
 	);
 
 	assertEquals(
-		Issue.fromMini(thrown.cause).value().description,
+		unimplementedInfo(thrown).unwrap().description,
 		DESCRIPTION,
 		"the info should keep the description",
 	);
@@ -299,14 +297,14 @@ Deno.test("the guards tell todo, unimplemented and other panics apart", () => {
 		cause: { description: undefined, subtasks: [], trackingUrl: undefined },
 	});
 
-	// When: asking each guard about each value
+	// When: asking each accessor about each value
 	const verdicts = [fromTodo, fromUnimplemented, unissued, "Todo"].map(
 		(value) => {
-			return [isTodoPanic(value), isUnimplementedPanic(value)];
+			return [todoInfo(value).isSome(), unimplementedInfo(value).isSome()];
 		},
 	);
 
-	// Then: each guard accepts only its own helper's panic
+	// Then: each accessor finds its info only in its own helper's panic
 	assertEquals(
 		verdicts,
 		[
@@ -315,7 +313,7 @@ Deno.test("the guards tell todo, unimplemented and other panics apart", () => {
 			[false, false],
 			[false, false],
 		],
-		"each guard should accept its own helper's panic, and no panic without an issue cause, nor a string",
+		"each accessor should find its own helper's info, and none in a panic without an issue cause, nor a string",
 	);
 });
 
@@ -387,9 +385,9 @@ Deno.test("a runtime's hook and catchUnwind see a todo panic", () => {
 	const runtime = definePanicRuntime();
 	const seen: string[] = [];
 	runtime.setHook(({ payload }) => {
-		if (isTodoPanic(payload)) {
-			seen.push(Issue.fromMini(payload.cause).value().description ?? "");
-		}
+		todoInfo(payload).inspect(({ description }) => {
+			seen.push(description ?? "");
+		});
 	});
 
 	// When: todo runs inside the boundary
@@ -412,27 +410,25 @@ Deno.test("a runtime's hook and catchUnwind see a todo panic", () => {
 	);
 
 	assert(
-		isTodoPanic(result.unwrapPanicked()),
+		todoInfo(result.unwrapPanicked()).isSome(),
 		"the Panicked payload should be the todo panic",
 	);
 });
 
-Deno.test("todo and its guards have exact types", () => {
+Deno.test("todo and its info accessors have exact types", () => {
 	// Given: a caught value
 	const value: unknown = assertThrows(() => todo(), "todo should panic");
 
-	// When: the guards narrow it
+	// When: reading its info
+	const todoRead = todoInfo(value);
+	const unimplementedRead = unimplementedInfo(value);
 
-	// Then: each narrows to a Panic of a mini issue of its cause (another
-	// copy's issue has no methods), and the helpers return never
-	if (isTodoPanic(value)) {
-		assertType<IsExact<typeof value, Panic<mini.Issue<TodoInfo>>>>(true);
-	}
-	if (isUnimplementedPanic(value)) {
-		assertType<IsExact<typeof value, Panic<mini.Issue<UnimplementedInfo>>>>(
-			true,
-		);
-	}
+	// Then: each is a main Option of its info record, and the helpers return
+	// never
+	assertType<IsExact<typeof todoRead, Option<TodoInfo>>>(true);
+	assertType<IsExact<typeof unimplementedRead, Option<UnimplementedInfo>>>(
+		true,
+	);
 	assertType<IsExact<ReturnType<typeof todo>, never>>(true);
 	assertType<IsExact<ReturnType<typeof unimplemented>, never>>(true);
 	assertType<
@@ -467,35 +463,6 @@ Deno.test("todo rejects options it does not define", () => {
 		typeof neverRun,
 		"function",
 		"the rejected calls should exist only to be type-checked",
-	);
-});
-
-Deno.test("a todo panic widens to a Panic of unknown, never the reverse", () => {
-	// Given: a narrowed todo panic
-	const narrow = assertThrows(() => todo(), "todo should panic");
-
-	assert(isTodoPanic(narrow), "todo's panic should narrow to a todo panic");
-
-	// Given: a Panic of unknown cause
-	const wide = new Panic<unknown>({ message: "", cause: 1 });
-
-	// When: assigning between them both ways
-	const widened: Panic<unknown> = narrow;
-	// @ts-expect-error a Panic of unknown cause is not a todo panic
-	const narrowed: Panic<mini.Issue<TodoInfo>> = wide;
-	const widenedAgain: Panic<unknown> = narrow;
-
-	// Then: only widening compiles
-	assertEquals(
-		[widened, widenedAgain].length,
-		2,
-		"both widenings should compile",
-	);
-
-	assertEquals(
-		narrowed,
-		wide,
-		"the rejected narrowing should still run as a plain assignment",
 	);
 });
 
@@ -541,10 +508,10 @@ Deno.test("todo lists at most fifty subtasks in its message", () => {
 		"the last line should count the subtasks left out",
 	);
 
-	assert(isTodoPanic(thrown), "todo's panic should be a todo panic");
+	assert(todoInfo(thrown).isSome(), "todo's panic should be a todo panic");
 
 	assertEquals(
-		Issue.fromMini(thrown.cause).value().subtasks.length,
+		todoInfo(thrown).unwrap().subtasks.length,
 		SUBTASKS,
 		"the info should keep every subtask",
 	);
@@ -597,23 +564,20 @@ Deno.test("todo's checklist is a frozen copy of the caller's", () => {
 	}
 
 	// Then: the cause kept the checklist as it was, frozen
-	assert(isTodoPanic(thrown), "todo's panic should be a todo panic");
+	const { subtasks: kept } = todoInfo(thrown).expect(
+		"todo's panic should carry a TodoInfo",
+	);
 
 	assertEquals(
-		Issue.fromMini(thrown.cause).value().subtasks,
+		kept,
 		[{ description: SUBTASK, complete: true }],
 		"the info should keep the checklist as it was when todo ran",
 	);
 
-	assert(
-		Object.isFrozen(Issue.fromMini(thrown.cause).value().subtasks),
-		"the cause's checklist should be frozen",
-	);
+	assert(Object.isFrozen(kept), "the cause's checklist should be frozen");
 
 	assert(
-		Issue.fromMini(thrown.cause)
-			.value()
-			.subtasks.every((subtask) => Object.isFrozen(subtask)),
+		kept.every((subtask) => Object.isFrozen(subtask)),
 		"each subtask in the info should be frozen",
 	);
 });

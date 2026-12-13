@@ -6,21 +6,21 @@
  * @module
  */
 
-import type { Issue } from "@sekhmet/issue/issue/mini/core";
-import type { Panic } from "@sekhmet/panic/mini/core";
+import type { Option } from "@sekhmet/enum/option";
 import { describeValue, UNRENDERABLE } from "../workflow-panic/describe.ts";
 import {
 	type InfoField,
 	type InfoShape,
+	matchesShape,
 	OPTIONAL_URL,
 	UNKNOWN,
 } from "../workflow-panic/info-shape.ts";
 import { guardedMessage, readField, urlField } from "../workflow-panic/read.ts";
 import {
 	issueLine,
-	isWorkflowPanic,
 	messageLines,
 	raiseWorkflowPanic,
+	workflowInfo,
 } from "../workflow-panic/workflow-panic.ts";
 
 /** What {@linkcode unreachable} is given without an impossible value. */
@@ -76,12 +76,11 @@ export interface UnreachableInfo {
  *
  * @example
  * ```ts
- * import { Issue } from "@sekhmet/issue/issue";
  * import {
- *   isUnreachablePanic,
  *   unreachable,
+ *   unreachableInfo,
  * } from "@sekhmet/workflow/unreachable";
- * import { assert, assertEquals, assertThrows } from "@std/assert";
+ * import { assertEquals, assertThrows } from "@std/assert";
  *
  * type Shape = { kind: "circle"; r: number } | { kind: "square"; side: number };
  *
@@ -100,8 +99,8 @@ export interface UnreachableInfo {
  * const fromUntypedInput = JSON.parse('{ "kind": "triangle" }');
  * const thrown = assertThrows(() => area(fromUntypedInput));
  *
- * assert(isUnreachablePanic(thrown));
- * assertEquals(Issue.fromMini(thrown.cause).value().value, { kind: "triangle" });
+ * const info = unreachableInfo(thrown).expect("an unreachable panic");
+ * assertEquals(info.value, { kind: "triangle" });
  * ```
  */
 export function unreachable(options?: UnreachableOptions): never;
@@ -151,29 +150,30 @@ export function unreachable(
 }
 
 /**
- * Whether `value` is the panic {@linkcode unreachable} throws: a `Panic`
- * whose cause is an issue with the code `workflow/Unreachable`, from any
- * copy. It never throws, and passes any `Panic` with such a cause whose value
- * has {@linkcode UnreachableInfo}'s fields and types, even one built by hand.
- * Read the cause with `Issue.fromMini(payload.cause).value()`.
+ * The {@linkcode UnreachableInfo} of the panic {@linkcode unreachable}
+ * throws: `Some` when `thrown` is a `Panic` whose cause is an issue with the
+ * code `workflow/Unreachable`, from any copy, holding the issue's value, and
+ * `None` for anything else. It never throws, and accepts any `Panic` with
+ * such a cause whose value has {@linkcode UnreachableInfo}'s fields and
+ * types, even one built by hand.
  *
- * @param value Any caught value
- * @returns True if `value` is an `unreachable` panic, narrowing it to
- *   `Panic<Issue<UnreachableInfo>>`
+ * @param thrown Any caught value
+ * @returns `Some` of the panic's info if `thrown` is an `unreachable` panic,
+ *   otherwise `None`
  *
  * @example
  * ```ts
  * import { definePanicRuntime } from "@sekhmet/panic";
  * import {
- *   isUnreachablePanic,
  *   unreachable,
+ *   unreachableInfo,
  * } from "@sekhmet/workflow/unreachable";
  * import { assertEquals } from "@std/assert";
  *
  * const runtime = definePanicRuntime();
  * let bugs = 0;
  * runtime.setHook(({ payload }) => {
- *   if (isUnreachablePanic(payload)) bugs++;
+ *   if (unreachableInfo(payload).isSome()) bugs++;
  * });
  *
  * runtime.catchUnwind(() => unreachable());
@@ -181,10 +181,8 @@ export function unreachable(
  * assertEquals(bugs, 1);
  * ```
  */
-export function isUnreachablePanic(
-	value: unknown,
-): value is Panic<Issue<UnreachableInfo>> {
-	return isWorkflowPanic({ value, code: CODE, info: INFO_SHAPE });
+export function unreachableInfo(thrown: unknown): Option<UnreachableInfo> {
+	return workflowInfo({ value: thrown, code: CODE, isInfo: isUnreachableInfo });
 }
 
 const HEADER = "an unreachable code path was executed";
@@ -192,7 +190,7 @@ const HEADER = "an unreachable code path was executed";
 /** The code of the issue an `unreachable` panic carries. */
 const CODE = "workflow/Unreachable";
 
-/** What an {@linkcode UnreachableInfo} is, field by field, for the guard. */
+/** What an {@linkcode UnreachableInfo} is, field by field, for the accessor. */
 const INFO_SHAPE: InfoShape = {
 	kind: "record",
 	fields: {
@@ -200,3 +198,8 @@ const INFO_SHAPE: InfoShape = {
 		issueUrl: { shape: OPTIONAL_URL },
 	} satisfies Record<keyof UnreachableInfo, InfoField>,
 };
+
+/** Whether `value` has {@linkcode UnreachableInfo}'s fields and types; it may throw. */
+function isUnreachableInfo(value: unknown): value is UnreachableInfo {
+	return matchesShape({ value, shape: INFO_SHAPE });
+}

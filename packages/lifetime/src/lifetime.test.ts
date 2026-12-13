@@ -6,7 +6,7 @@ import { Ok, Result } from "@sekhmet/enum/result";
 import { readIssue } from "@sekhmet/issue/issue";
 import {
 	definePanicRuntime,
-	isPanicHookFailure,
+	hookFailureInfo,
 	Panic,
 	type PanicRuntime,
 } from "@sekhmet/panic";
@@ -1750,7 +1750,10 @@ Deno.test("a double fault in a sync teardown drains the stack, then end rethrows
 	);
 
 	// Then: every cleanup ran and ended dispatched; end threw the hook failure, also in the report
-	assert(isPanicHookFailure(thrown), "end should rethrow the hook failure");
+	assert(
+		hookFailureInfo(thrown).isSome(),
+		"end should rethrow the hook failure",
+	);
 
 	assertEquals(
 		ran,
@@ -1786,7 +1789,10 @@ Deno.test("a double fault in an ending listener is rethrown after the teardown, 
 	);
 
 	// Then: the cleanup still ran; the report carries the double fault
-	assert(isPanicHookFailure(thrown), "end should rethrow the hook failure");
+	assert(
+		hookFailureInfo(thrown).isSome(),
+		"end should rethrow the hook failure",
+	);
 
 	assertEquals(ran, ["cleanup"], "the cleanup should still run");
 	const report = reportOf(root);
@@ -1835,12 +1841,12 @@ Deno.test("a double fault in an async continuation is never thrown: it is in the
 	);
 
 	assert(
-		isPanicHookFailure(panics[1]),
+		hookFailureInfo(panics[1]).isSome(),
 		"the sync throw after the await should be a hook failure",
 	);
 
 	assert(
-		isPanicHookFailure(await escaped),
+		hookFailureInfo(await escaped).isSome(),
 		"the hook's failure should escape the rejection's callback",
 	);
 });
@@ -1858,12 +1864,14 @@ Deno.test("a child's sync double fault reaches its parent's end", () => {
 	// When: the parent ends
 	const thrown = assertThrows(
 		() => root.end("done"),
+		Panic,
+		undefined,
 		"a child's sync double fault should escape the parent's end",
 	);
 
 	// Then: the parent drained, rethrew, and its report carries the child's panic once
 	assert(
-		isPanicHookFailure(thrown),
+		hookFailureInfo(thrown).isSome(),
 		"the parent's end should rethrow the hook failure",
 	);
 
@@ -1899,5 +1907,8 @@ Deno.test("a cleanup registered after the end rethrows its sync double fault", (
 	}, "a late cleanup's sync double fault should escape defer");
 
 	// Then: the double fault propagates, as a late dispatch listener's does
-	assert(isPanicHookFailure(thrown), "defer should rethrow the hook failure");
+	assert(
+		hookFailureInfo(thrown).isSome(),
+		"defer should rethrow the hook failure",
+	);
 });
