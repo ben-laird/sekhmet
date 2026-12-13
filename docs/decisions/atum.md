@@ -337,10 +337,12 @@ Disposal isn't transactional: a lifetime that ended stays ended. Closing
 the effect's edges at once would let its sources' memos detach, and a
 rollback would then restore memos that think they are attached with
 closed subscriptions. So the effect stops hearing marks at once, and its
-edges close when the outermost transaction commits or rolls back. A
-savepoint's rollback whose parent has no realm entry leaves them for the
-realm's next write outside a transaction, or next commit; seshat has no
-hook that runs once the outermost settles either way.
+edges close in a seshat settle hook (`tx.onSettle`, seshat decision 13),
+once the outermost transaction commits or rolls back. A savepoint passes
+its settle hooks up even when it rolls back, so the edges never linger
+and observer counts never stay inflated (revised 2026-12-13: as first
+built, a savepoint's rollback whose parent had no realm entry left them
+for the realm's next write).
 
 ### P21. The write clock never turns back
 
@@ -348,27 +350,32 @@ A rollback restores versions, caches and `validatedAt`, but not the
 realm's write count (P4), so a detached memo always revalidates after a
 rollback.
 
-### P22. atum's own undo entries change the graph directly
+### P22. Graph changes during a rollback are direct
 
-While an atum undo entry runs (disposing an effect a rolled-back
-transaction made), closing and detaching are direct, never registered, as
-seshat decision 12 requires. seshat offers no way to ask whether a
-transaction is rolling back short of registering and catching the panic,
-so the realm keeps its own `restoring` flag for this. A write during a
-rollback still goes to seshat and panics with `seshat/WriteDuringRollback`,
-as from a user's undo entry or an effect's cleanup run by such a disposal.
+While any transaction on the realm's context rolls back
+(`isRollingBack(context)`, seshat decision 13), closing an edge or
+refreshing a memo is direct, never registered, as seshat decision 12
+requires; detaching an effect a rollback disposed waits for a settle hook,
+the one registration a rollback allows. Revised 2026-12-13: as first
+built, the realm kept its own `restoring` flag, set only around atum's own
+undo entries. A write during a rollback still goes to seshat and panics
+with `seshat/WriteDuringRollback`, as from a user's undo entry or an
+effect's cleanup run by such a disposal.
 
 ### P23. A deferred flush that arrives inside a transaction joins it
 
 With `scheduleFlush`, a flush that arrives while a transaction is open on
 the realm's context enlists the realm in it and waits, so the commit
-flushes; a rollback keeps what was queued before the transaction.
+flushes. A rollback trims back to what was queued before the transaction
+and, if anything is left, settles the realm again in a settle hook, once
+the outermost transaction has settled, so the postponed work still flushes
+(fixed 2026-12-13: as first built, a rollback kept the work but scheduled
+nothing, so committed effects never ran).
 
 ## Seams for later
 
 - **Transactions (#345).** `src/transaction.ts` is the seshat adapter
-  (`join`, the realm participant, the deferred closes and the ended
-  computations); `src/flush.ts` holds only the queue and the flush, and
+  (`join`, the realm participant, the deferred closes and `whenSettled`); `src/flush.ts` holds only the queue and the flush, and
   knows nothing of transactions. Every write goes through one function,
   `write({ cell, value })` in `src/graph.ts`, and each cell's state is a
   plain record (`src/cell.ts`): value or cache, version, and a memo's

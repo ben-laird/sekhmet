@@ -200,6 +200,50 @@ Deno.test("an effect disposed inside a transaction lets go of its edges once it 
 	assertEquals(observers(s), 0, "the edge should close once it settles");
 });
 
+Deno.test("an effect disposed inside a savepoint that rolls back lets go of its edges when the outer commits", () => {
+	// Given: an effect behind a memo, in a root ended inside a savepoint
+	const { world: w, state, context } = world();
+	const s = signalCell({ state, initial: 0, equals: Object.is });
+	const doubled = memoCell<number>({
+		state,
+		compute: () => read(s) * 2,
+		equals: Object.is,
+	});
+	const { lifetime } = root({
+		realm: w,
+		run: () => effect({ realm: w, run: () => void read(doubled) }),
+	});
+
+	// When: the savepoint writes, ends the root, and aborts; the outer touches no cell and commits
+	transact({
+		context,
+		run: () => {
+			transact({
+				context,
+				run: () => {
+					write({ cell: s, value: 1 });
+					lifetime.end();
+					return Err(ABORTED);
+				},
+			});
+			return Ok(undefined);
+		},
+	});
+
+	// Then: the memo and the signal hold no edge, and the memo detached
+	assertEquals(
+		[observers(doubled), observers(s)],
+		[0, 0],
+		"the disposed effect's edges should close once the outer settles",
+	);
+
+	assertEquals(
+		doubled.computation.attached,
+		false,
+		"the unobserved memo should detach",
+	);
+});
+
 Deno.test("a deferred flush that arrives inside a transaction waits for its commit", () => {
 	// Given: a realm whose flushes are held, and an effect reading a signal
 	const held: (() => void)[] = [];

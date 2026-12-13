@@ -7,18 +7,23 @@
  *   rollback trims the queue and the deferred closes back to where the
  *   transaction found them, and its commit closes what the transaction
  *   stopped reading, then flushes.
- * - A write enlists its cell, a memo marked or refreshed enlists its
- *   cache, version, colour and sources, and a marked effect enlists its
- *   colour and queued flag (in `graph.ts`, `edges.ts` and `effect.ts`).
+ * - A write enlists its cell, a memo enlists its cache, version, colour
+ *   and sources before a mark or a refresh changes them, and a marked
+ *   effect enlists its colour and queued flag (in `graph.ts`, `memo.ts`,
+ *   `edges.ts` and `effect.ts`).
  * - A subscription opened gets an undo entry that closes it; one closed
  *   waits for the commit.
+ * - What no rollback can undo (detaching an effect that ended) waits for a
+ *   settle hook, which runs once the outermost transaction settles either
+ *   way.
  *
- * Undo entries restore directly; none writes through the graph.
+ * Undo entries restore directly; none writes through the graph. While one
+ * runs, `isRollingBack` is true, and a change to the graph is direct.
  *
  * @module
  */
 
-import { current, type Transaction } from "@sekhmet/seshat";
+import { current, isRollingBack, type Transaction } from "@sekhmet/seshat";
 import { type Flush, settle } from "./flush.ts";
 import type { RealmState } from "./realm.ts";
 
@@ -33,14 +38,6 @@ export interface Journal {
 	 * open.
 	 */
 	readonly closes: (() => void)[];
-	/**
-	 * Detaches computations that ended inside a transaction. Their closes
-	 * can't be undone, so they wait until the outermost transaction settles
-	 * either way, or the realm's next write outside one.
-	 */
-	readonly ended: (() => void)[];
-	/** Whether atum is running one of its own undo entries. */
-	restoring: boolean;
 }
 
 /**
@@ -49,7 +46,7 @@ export interface Journal {
  * @returns The journal
  */
 export function journal(): Journal {
-	return { closes: [], ended: [], restoring: false };
+	return { closes: [] };
 }
 
 /**
@@ -71,48 +68,47 @@ export function join(state: RealmState): Transaction | undefined {
 }
 
 /**
- * Joins as {@linkcode join} does, except while atum runs its own undo
- * entries: a change to the graph made then (closing an edge, detaching a
- * computation) is direct, never registered.
+ * Joins as {@linkcode join} does, except while a transaction on the
+ * realm's context rolls back: a change to the graph made then (closing an
+ * edge, refreshing a memo) is direct, never registered.
  *
  * @param state The realm's state
  * @returns The transaction to enlist with, or `undefined`
  */
 export function joinGraph(state: RealmState): Transaction | undefined {
-	if (state.journal.restoring) return undefined;
+	if (isRollingBack(state.transactions)) return undefined;
 	return join(state);
 }
 
 /**
- * Runs `run` as one of atum's own undo entries: changes to the graph it
- * makes are direct.
+ * Runs `run` now outside any transaction, or once the outermost settles,
+ * committed or rolled back: for what no rollback can undo. It works while
+ * a transaction rolls back, too.
  *
- * @param options The realm's state, and the restore
+ * @param options The realm's state, and the work
  */
-export function restoring({
+export function whenSettled({
 	state,
 	run,
 }: {
 	readonly state: RealmState;
 	readonly run: () => void;
 }): void {
-	const was = state.journal.restoring;
-	state.journal.restoring = true;
-	try {
+	const open = current(state.transactions);
+	if (open.isNone()) {
 		run();
-	} finally {
-		state.journal.restoring = was;
+		return;
 	}
+	open.unwrap().onSettle(run);
 }
 
 /**
- * Settles the realm outside any transaction: detaches the computations
- * that ended inside one, then flushes, or schedules the flush.
+ * Settles the realm outside any transaction: flushes, or schedules the
+ * flush.
  *
  * @param state The realm's state
  */
 export function settleRealm(state: RealmState): void {
-	detachEnded(state);
 	settle({ flush: state.flush, postpone: () => postpone(state) });
 }
 
@@ -130,14 +126,9 @@ function realmParticipant(state: RealmState): {
 		rollback: () => {
 			trim({ flush: state.flush, length: queued });
 			state.journal.closes.length = deferred;
-			// Only the outermost has no level left whose snapshots a detach could stale
-			const rollingBack = current(state.transactions);
-			if (rollingBack.isSomeAnd((tx) => tx.depth() === 0)) {
-				restoring({ state, run: () => detachEnded(state) });
-				// Work queued before the transaction (a deferred flush it postponed) needs another
-				if (state.flush.scheduleFlush !== undefined) {
-					settle({ flush: state.flush, postpone: () => postpone(state) });
-				}
+			// Work queued before the transaction (a flush it postponed) still needs one
+			if (state.flush.queue.length > 0) {
+				whenSettled({ state, run: () => settleRealm(state) });
 			}
 		},
 		commit: () => {
@@ -156,11 +147,6 @@ function trim({
 	readonly length: number;
 }): void {
 	flush.queue.length = Math.min(flush.queue.length, length);
-}
-
-/** Detaches every computation that ended inside a transaction. */
-function detachEnded(state: RealmState): void {
-	for (const detach of state.journal.ended.splice(0)) detach();
 }
 
 /**

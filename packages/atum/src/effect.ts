@@ -19,7 +19,7 @@ import { enqueue, type QueuedWork } from "./flush.ts";
 import { rearm, sourcesChanged } from "./graph.ts";
 import { unowned } from "./issues.ts";
 import { type Realm, stateOf, within } from "./realm.ts";
-import { joinGraph, restoring } from "./transaction.ts";
+import { joinGraph, whenSettled } from "./transaction.ts";
 
 /** What an effect's body is handed on each run. */
 export interface EffectRun {
@@ -144,8 +144,7 @@ export function effect({ realm, run }: EffectOptions): Effect {
 	const finish = (end: EffectEnd): void => {
 		if (!alive) return;
 		alive = false;
-		if (joinGraph(state) === undefined) detach(computation);
-		else state.journal.ended.push(() => detach(computation));
+		whenSettled({ state, run: () => detach(computation) });
 		ended.dispatch(end);
 	};
 
@@ -200,9 +199,7 @@ export function effect({ realm, run }: EffectOptions): Effect {
 
 	lifetime.ending.whenDispatched(() => void finish(Disposed()));
 	// Made inside a transaction that rolls back, it was never made
-	joinGraph(state)?.onRollback(() => {
-		restoring({ state, run: () => void lifetime.end() });
-	});
+	joinGraph(state)?.onRollback(() => void lifetime.end());
 	// The first run is its own transaction: its writes flush when it returns
 	transact({
 		context: state.transactions,
