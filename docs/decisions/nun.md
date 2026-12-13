@@ -1511,8 +1511,8 @@ is nun's phase 1 of it.
   else off the value. A forged arm or inner fails its operator like any
   throw in its code: the output ends `Panicked` with that panic.
 - **A receiver is built only from params nun made.** Its params are one
-  box, `ReceiverParams` (now exported, since it names only `sealed` and
-  `Sealed`). Its constructor takes params only `receiverParams` makes and
+  box, `ReceiverParams<T, R>` (exported; its slot's type names the
+  kernel, which stays unexported, as below). Its constructor takes params only `receiverParams` makes and
   replaces them with a fresh, frozen box for that receiver, under a struct
   key it makes read-only, so neither its own spread params nor another
   receiver's build one, and no holder rebinds a shared receiver.
@@ -1644,24 +1644,37 @@ Confirmed by the owner (2026-12-13):
 - **`nun/BoundarySkippedWork`**, the new issue a panic runtime leaves
   when it settles `Ok` without running nun's work to its end (see "A
   caller's panic runtime gets nothing it can reuse" above).
-
-Settled by the owner (2026-12-13), not yet done:
-
-- **The two type assertions go once the seal types its box.** A sealer
-  is one per kind of view, not per type, so opening a receiver's box
-  yields `ReceiverKernel<unknown, unknown>`; `openReceiver` and
-  `openSender` each assert the view's own type parameters in one small
-  function (`receiverKernelOf`, `senderKernelOf`). When
-  `@sekhmet/primordials/seal` types its box (`Sealed<out T>`, a generic
-  `seal` and `unseal`), both casts are removed. No other `as` in nun.
-
-For the owner to confirm:
-
 - **A receiver's struct slot is read-only.** Struct params are tier 2,
   readable and writable by any code; a receiver's are a box, and rule 8
   (a slot that holds a box can't be written) extends to the struct key
   that holds them, so a holder can't swap a shared receiver's params for
-  another receiver's.
+  another receiver's. This is the same choice as `getStructParams(receiver)`
+  showing only the sealed box.
+
+Done since (2026-12-13):
+
+- **No type assertion is left in nun.** `@sekhmet/primordials/seal` now
+  types its box (`Sealed<out T>`, `seal: <U extends F>(value: U) =>
+  Sealed<U>`, `unseal: <U extends F>(box: Sealed<U>) => U | undefined`,
+  #361), so each view's slot names what its box holds and opens to it
+  with no cast: a receiver's struct params are
+  `Sealed<Held<ReceiverKernel<T, R>> | undefined>` (the `undefined` is
+  the placeholder's box), redeclared read-only on `Receiver` so it stays
+  covariant; a sender's slot is `Sealed<Held<SenderKernel<T>>>`,
+  contravariant as `Sender<in T>` is; a sink's is
+  `Sealed<Held<SinkKernel>>`. `receiverKernelOf` and `senderKernelOf`
+  are gone. `graphNode` and `audience`, which take several kinds of view,
+  route by class (`instanceof Receiver`, `instanceof Sender`) before
+  opening a box; the class check only picks which box to try, and the
+  open box is the proof, so a forgery still raises `nun/ForeignView`.
+- **Doc lint skips a sealed slot's kernel** (owner, 2026-12-13). Naming
+  the kernel in the slot's type makes `deno doc --lint` report each one
+  (`Held`, `ReceiverKernel`, `SenderKernel`, `SinkKernel`) as a
+  `private-type-ref`. Those kernels are tier 3 by design, so readiness's
+  doc-lint check skips a `private-type-ref` from a sealed slot's own
+  line, a member keyed `[sealed]` whose type is a `Sealed<…>`, and flags a
+  private type named anywhere else (`.claude/patterns.md`, "Access
+  tiers", rule 8; CONTRIBUTING.md). No allowlist entry was added.
 
 ## Prototype choices (yours to confirm)
 
