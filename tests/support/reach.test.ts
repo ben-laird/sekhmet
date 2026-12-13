@@ -23,7 +23,7 @@ Deno.test("a reach walk finds a capability behind a hidden symbol key", () => {
 	const value = { [hidden]: capability };
 
 	// When: the walk starts from the value
-	const walk = reach({ roots: { value } });
+	const walk = reach({ roots: { value: () => value } });
 
 	// Then: reflection on its keys reaches the capability, and the key
 	assert(
@@ -51,7 +51,7 @@ Deno.test("a reach walk finds a capability in struct params and enum payloads", 
 	const option = Some(inPayload);
 
 	// When: the walk starts from both
-	const walk = reach({ roots: { handle, option } });
+	const walk = reach({ roots: { handle: () => handle, option: () => option } });
 
 	// Then: both are reached, the first through the struct key
 	assert(
@@ -88,7 +88,7 @@ Deno.test("a reach walk finds a capability handed to a probe callback", () => {
 	};
 
 	// When: the walk calls each with its probes
-	const walk = reach({ roots: { view } });
+	const walk = reach({ roots: { view: () => view } });
 
 	// Then: both capabilities were handed to a probe, and the route says where
 	assert(
@@ -123,7 +123,7 @@ Deno.test("a reach walk finds a capability a getter returns or a call throws", (
 	};
 
 	// When: the walk starts from it
-	const walk = reach({ roots: { value } });
+	const walk = reach({ roots: { value: () => value } });
 
 	// Then: both are reached
 	assert(walk.reached.has(fromGetter), "a getter's result should be reached");
@@ -138,7 +138,7 @@ Deno.test("a reach walk does not open a sealed box", () => {
 	const value = { [sealed]: kernel.seal(capability) };
 
 	// When: the walk starts from the value
-	const walk = reach({ roots: { value } });
+	const walk = reach({ roots: { value: () => value } });
 
 	// Then: it finishes, reaches the box, and never the capability
 	assertFalse(walk.exhausted, "the walk should finish within its budget");
@@ -156,7 +156,7 @@ Deno.test("a reach walk says when it stops at its budget", () => {
 	/** A budget smaller than the values to visit. */
 	const BUDGET = 1;
 
-	const roots = { first: {}, second: {} };
+	const roots = { first: () => ({}), second: () => ({}) };
 
 	// When: the walk runs with that budget
 	const walk = reach({ roots, budget: BUDGET });
@@ -181,7 +181,7 @@ Deno.test("a reach walk leaves no rejection it provokes unhandled", async () => 
 	};
 
 	// When: the walk calls it, and a macrotask passes
-	const walk = reach({ roots: { value } });
+	const walk = reach({ roots: { value: () => value } });
 	await nextMacrotask();
 
 	// Then: no unhandled rejection failed the test, and the sync walk didn't
@@ -204,7 +204,7 @@ Deno.test("reachSettled follows promises to what they settle with", async () => 
 	};
 
 	// When: the walk runs, waiting for the promises it reaches
-	const walk = await reachSettled({ roots: { value } });
+	const walk = await reachSettled({ roots: { value: () => value } });
 
 	// Then: both settled values are reached, each by its route
 	assertEquals(
@@ -217,5 +217,63 @@ Deno.test("reachSettled follows promises to what they settle with", async () => 
 		walk.reached.get(rejected),
 		"value.fail()<rejected>",
 		"a rejection reason should be reached through the promise",
+	);
+});
+
+/** A channel whose `close` stops `subscribe` from handing out its kernel. */
+function closableChannel({ kernel }: { readonly kernel: unknown }): {
+	readonly close: () => void;
+	readonly subscribe: (sink: unknown) => void;
+} {
+	let open = true;
+	return {
+		close: () => {
+			open = false;
+		},
+		subscribe: (sink) => {
+			if (open && typeof sink === "function") {
+				sink(kernel);
+			}
+		},
+	};
+}
+
+Deno.test("a reach walk calls each method on a fresh instance", () => {
+	// Given: a channel whose first method, close, would hide the kernel from
+	// subscribe if both ran on one instance
+	const kernel = plantedCapability();
+
+	// When: the walk starts from a factory of channels
+	const walk = reach({
+		roots: { channel: () => closableChannel({ kernel }) },
+	});
+
+	// Then: subscribe ran on an open channel, and handed out the kernel
+	assert(
+		walk.handed.has(kernel),
+		"a method that tears an instance down should hide nothing from the next",
+	);
+});
+
+Deno.test("a reach walk calls a method once per argument list, never bare", () => {
+	// Given: a method that counts its calls
+	/** No arguments, then each of the two kinds of probe. */
+	const ARGUMENT_LISTS = 3;
+
+	let count = 0;
+	const value = {
+		touch: (): void => {
+			count += 1;
+		},
+	};
+
+	// When: the walk starts from it
+	reach({ roots: { value: () => value } });
+
+	// Then: the method ran once per argument list, as a method only
+	assertEquals(
+		count,
+		ARGUMENT_LISTS,
+		"a method should be called once per argument list, and not again bare",
 	);
 });

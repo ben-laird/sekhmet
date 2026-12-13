@@ -244,10 +244,12 @@ export function openView(view: unknown): ViewKernel {
 
 ### Testing a tier
 
-- **Reach:** `reach({ roots })` from `tests/support/reach.ts` walks every own
-  key (symbols, non-enumerable), prototypes, struct params and enum payloads,
-  calls each function with no arguments and with recording probes, and
-  reports what it reached and what was handed to a probe. Assert
+- **Reach:** `reach({ roots: { sender: () => channel().sender } })` from
+  `tests/support/reach.ts` walks every own key (symbols, non-enumerable),
+  prototypes, struct params and enum payloads, calls each function with no
+  arguments and with recording probes, each call on a fresh instance from its
+  root's factory, and reports what it reached and what was handed to a
+  probe. Assert
   `walk.exhausted` is false and that no intrinsic is in `walk.reached` or
   `walk.handed`.
 - **Forgery:** hand every public function a forged value (a reflected key
