@@ -177,7 +177,7 @@ in `.claude/patterns.md`, "Access tiers"):
    because each package keeps its own unsealer private.
 
 **Tier 3's mechanism: `sealer()`.** `@sekhmet/primordials/seal` exports
-`sealer<T>()`, `Sealer<T>`, `Sealed`, `sealed` and `sealInto`. Each call makes a new class
+`sealer<F>()`, `Sealer<F>`, `Sealed<out T>`, `sealed` and `sealInto`. Each call makes a new class
 with `#private` fields, so each sealer has a brand of its own and holds no
 collection of its boxes; a module-level `const kernel = sealer()` holds no
 mutable state. `seal(value)` returns a frozen box with no own keys;
@@ -191,12 +191,51 @@ returns `undefined` rather than panicking, so primordials stays free of
 issues and each package raises its own.
 
 - **Why not a cast.** The sketch narrowed with `box as Box`; the class has a
-  static `open` that narrows with `#minted in box`, so there is no cast.
+  static `open` that checks `#minted in box`, so there is no cast.
 - **A copied real box grants only what holding its value already granted.**
-- **`Sealed` is a type with no members,** so TypeScript takes any object
-  where it wants one; `unseal` checks at run time, which is what counts. A
-  real `#private` member on `Sealed` would make the type nominal, at the cost
-  of a field on every box. Left out; confirmed by the owner on 2026-12-13.
+- **The box says what it holds (decided by the owner, 2026-12-13).** The
+  first cut typed every box as an empty `Sealed` and every sealer as
+  `Sealer<T>` with `unseal(box: unknown): T | undefined`, so a covariant
+  value (nun's `Receiver<out T>`) could only name a box of its widest kernel
+  and had to `as`-cast what it unsealed. Now:
+
+  ```ts ignore
+  class Sealed<out T> {
+  	readonly #held: T;
+  	protected constructor(value: T);
+  }
+  interface Sealer<F> {
+  	readonly seal: <U extends F>(value: U) => Sealed<U>;
+  	readonly unseal: <U extends F>(box: Sealed<U>) => U | undefined;
+  }
+  ```
+
+  A `Sealed<Cat>` is a `Sealed<Animal>`, not the other way around, and
+  unsealing a `Sealed<Kernel<number>>` gives a `Kernel<number>`, so a
+  `View<out T>` whose slot is a `Sealed<Kernel<T>>` opens with no cast.
+  `unseal` still takes anything at run time, as untyped code may pass, and
+  returns `undefined` for anything its sealer didn't make.
+  - **No member exists only for the compiler** (enum decision 7, legacy.md).
+    `T` is used by a real field: `Sealed`'s `#held` holds the value on every
+    box, set by its constructor. The reviewer's sketch used a
+    `protected abstract brand: (t: never) => T`, which would either be an own
+    property on every box (boxes have none) or a prototype method that hands
+    out the value (a leak), so it was not taken. Only `Sealed`'s body can read
+    `#held`; a static block hands `seal.ts` a module-private reader, `held`,
+    once, as the class evaluates. The sealer's own class keeps only the
+    per-sealer `#minted` proof, checked before `held` reads, so a `Sealed`
+    built through `box.constructor` holds a value but never opens.
+  - **The type is nominal.** The `#private` field means an object literal is
+    no `Sealed`, which supersedes the earlier "`Sealed` is a type with no
+    members" (confirmed by the owner on 2026-12-13, now replaced): it costs no
+    extra field, since the value moved from the sealer's class to `Sealed`.
+    Each copy of primordials has its own `Sealed` type, so a box from another
+    copy doesn't type-check where this copy's is wanted, matching what
+    `unseal` does at run time.
+  - **`#minted in box` stays the proof.** `instanceof` alone can be forged
+    through the prototype; the private-field check can't. The check returns a
+    boolean rather than narrowing, so `box` keeps its `Sealed<U>` type and
+    `held` returns a `U`.
 - **A box built without the token opens to `undefined`,** rather than its
   constructor throwing, so primordials raises nothing of its own. Confirmed by
   the owner on 2026-12-13.
@@ -212,7 +251,8 @@ issues and each package raises its own.
   defines the slot non-writable and non-configurable (enumerable, like the
   class field it replaces), throws the engine's `TypeError` on a second fill,
   and returns nothing, since narrowing `target`'s type would need a cast; a
-  class declares the slot with `declare readonly [sealed]: Sealed`.
+  class declares the slot with `declare readonly [sealed]: Sealed<Kernel>`,
+  naming what its box holds.
 
 **Tier 2 in primordials.** `Subtle`/`useSubtle` will be retired (nothing uses
 them, and their docs claimed only `useSubtle` reaches the creator while the

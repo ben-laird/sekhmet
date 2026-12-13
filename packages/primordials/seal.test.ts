@@ -38,6 +38,110 @@ Deno.test("sealing then unsealing returns the same value", () => {
 	);
 });
 
+/** An animal, for the variance of a box's type. */
+interface Animal {
+	readonly name: string;
+}
+
+/** An animal that is also a cat. */
+interface Cat extends Animal {
+	readonly purrs: true;
+}
+
+Deno.test("a box's type names what it holds, covariantly", () => {
+	// Given: a sealer of animals, and a box holding a cat
+	const animals = sealer<Animal>();
+	const cat: Cat = { name: "Mau", purrs: true };
+	const catBox: Sealed<Cat> = animals.seal(cat);
+
+	// When: the cat's box is taken as an animal's box, and each is opened
+	const animalBox: Sealed<Animal> = catBox;
+	const openedCat: Cat | undefined = animals.unseal(catBox);
+	const openedAnimal: Animal | undefined = animals.unseal(animalBox);
+
+	// Then: both open to the cat
+	assertStrictEquals(
+		openedCat,
+		cat,
+		"unsealing a cat's box should give the cat, typed as one",
+	);
+
+	assertStrictEquals(
+		openedAnimal,
+		cat,
+		"the same box, taken as an animal's, should still open to the cat",
+	);
+});
+
+Deno.test("a box of an animal is no box of a cat", () => {
+	// Given: a box holding an animal
+	const animalBox: Sealed<Animal> = sealer<Animal>().seal({ name: "Apis" });
+
+	// When: it is given where a cat's box is wanted
+	// @ts-expect-error: a box holding an animal may not hold a cat
+	const catBox: Sealed<Cat> = animalBox;
+
+	// Then: the type checker refuses it; at run time nothing changes
+	assertStrictEquals(
+		catBox,
+		animalBox,
+		"a refused assignment should change nothing at run time",
+	);
+});
+
+/** A kernel that delivers values of `T`, as a package keeps behind a view. */
+interface Kernel<out T> {
+	readonly deliver: (sink: (value: T) => void) => void;
+}
+
+/** A covariant view, whose slot names the kernel of its own `T`. */
+class View<out T> {
+	declare readonly [sealed]: Sealed<Kernel<T>>;
+
+	constructor({ box }: { readonly box: Sealed<Kernel<T>> }) {
+		sealInto({ target: this, box });
+	}
+}
+
+Deno.test("a covariant view opens to its own kernel with no cast", () => {
+	// Given: one sealer for every view's kernel, and a view of numbers
+	const kernels = sealer<Kernel<unknown>>();
+	const delivered: number[] = [];
+
+	const view = new View<number>({
+		box: kernels.seal<Kernel<number>>({ deliver: (sink) => sink(1) }),
+	});
+
+	// When: the view is widened, and its kernel is opened from its slot
+	const widened: View<unknown> = view;
+	const kernel: Kernel<number> | undefined = kernels.unseal(view[sealed]);
+	kernel?.deliver((value) => delivered.push(value));
+
+	// Then: the kernel keeps its type and works, and the widened view opens too
+	assertEquals(delivered, [1], "the opened kernel should deliver a number");
+
+	assert(
+		kernels.unseal(widened[sealed]) !== undefined,
+		"a widened view should still open to its kernel",
+	);
+});
+
+Deno.test("an object literal is no box to the type checker", () => {
+	// Given: an object with no box's private field
+	const literal = {};
+
+	// When: it is given where a box is wanted
+	// @ts-expect-error: `Sealed` is nominal, so only a real box is one
+	const claimed: Sealed<KernelState> = literal;
+
+	// Then: had untyped code passed it anyway, the sealer refuses it at run time
+	assertEquals(
+		sealer<KernelState>().unseal(claimed),
+		undefined,
+		"an object literal should not open",
+	);
+});
+
 Deno.test("a box is frozen, has no own keys, and is a Sealed", () => {
 	// Given: a box
 	const box = sealer<KernelState>().seal({ count: 1 });
@@ -90,8 +194,11 @@ Deno.test("a forged box does not open", () => {
 		"box",
 	];
 
-	// When: the sealer opens each
-	const opened = forgeries.map((forgery) => kernel.unseal(forgery));
+	// When: the sealer opens each, as untyped code can ask it to
+	const opened = forgeries.map((forgery) => {
+		// @ts-expect-error: only a box type-checks; untyped code can pass anything
+		return kernel.unseal(forgery);
+	});
 
 	// Then: none opens
 	assertEquals(
@@ -231,9 +338,9 @@ Deno.test("a patch to built-ins after the module loads sees nothing", () => {
 
 /** A value whose box sits in its slot, put there by `sealInto`. */
 class Account {
-	declare readonly [sealed]: Sealed;
+	declare readonly [sealed]: Sealed<KernelState>;
 
-	constructor({ box }: { readonly box: Sealed }) {
+	constructor({ box }: { readonly box: Sealed<KernelState> }) {
 		sealInto({ target: this, box });
 	}
 }
@@ -293,7 +400,7 @@ Deno.test("nothing a walk reaches or builds from a box opens", () => {
 	const kernel = sealer<KernelState>();
 	const made = new Set<unknown>();
 
-	const box = (): Sealed => {
+	const box = (): Sealed<KernelState> => {
 		const fresh = kernel.seal({ count: 1 });
 		made.add(fresh);
 		return fresh;
@@ -306,7 +413,10 @@ Deno.test("nothing a walk reaches or builds from a box opens", () => {
 	// Then: every value it reached or handed out, but the boxes the sealer
 	// made, opens to undefined
 	const opened = [...walk.reached.keys(), ...walk.handed.keys()].filter(
-		(value) => !made.has(value) && kernel.unseal(value) !== undefined,
+		(value) => {
+			// @ts-expect-error: a walk reaches values of every type, boxes or not
+			return !made.has(value) && kernel.unseal(value) !== undefined;
+		},
 	);
 
 	assertFalse(walk.exhausted, "the walk should finish within its budget");
@@ -323,8 +433,11 @@ Deno.test("a box from another copy of the package does not open", () => {
 	const ours = sealer<KernelState>();
 	const theirs = otherCopy.sealer<KernelState>();
 
-	// When: each opens a box the other sealed
+	// When: each opens a box the other sealed. Each copy's `Sealed` is a type of
+	// its own, so only untyped code makes these calls
+	// @ts-expect-error: another copy's box isn't this copy's `Sealed`
 	const fromTheirs = ours.unseal(theirs.seal({ count: 1 }));
+	// @ts-expect-error: the same holds the other way around
 	const fromOurs = theirs.unseal(ours.seal({ count: 1 }));
 
 	// Then: neither opens, though both name the same registered key; a bundler
