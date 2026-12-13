@@ -2,7 +2,7 @@ import { union, unionKinds } from "@sekhmet/enum/core/mini";
 import { assertEquals, assertInstanceOf } from "@std/assert";
 import {
 	Blocked,
-	Cancelled,
+	Canceled,
 	Failed,
 	JobEnd,
 	Skipped,
@@ -25,7 +25,7 @@ Deno.test("each constructor builds its variant with its payload", () => {
 		Failed(failure),
 		Skipped(),
 		Blocked([BLOCKER]),
-		Cancelled(),
+		Canceled(),
 	];
 
 	// Then: each is a JobEnd of its kind, holding its payload
@@ -39,7 +39,7 @@ Deno.test("each constructor builds its variant with its payload", () => {
 
 	assertEquals(
 		outcomes.map(unionKinds),
-		["Succeeded", "Failed", "Skipped", "Blocked", "Cancelled"],
+		["Succeeded", "Failed", "Skipped", "Blocked", "Canceled"],
 		"each constructor should build the variant it is named for",
 	);
 

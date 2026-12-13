@@ -8,8 +8,8 @@ import { Succeeded } from "@/src/end/mini/core.ts";
 import {
 	Blocked,
 	type BlockedEvent,
-	Cancelled,
-	type CancelledEvent,
+	Canceled,
+	type CanceledEvent,
 	Finished,
 	type FinishedEvent,
 	type JobEvent,
@@ -26,8 +26,8 @@ import {
 import {
 	isBlocked,
 	isBlockedAnd,
-	isCancelled,
-	isCancelledAnd,
+	isCanceled,
+	isCanceledAnd,
 	isFinished,
 	isFinishedAnd,
 	isSkipped,
@@ -67,8 +67,8 @@ const SKIPPED: SkippedEvent = { job: "deploy" };
 /** What the shared `Blocked` event names. */
 const BLOCKED: BlockedEvent = { job: "deploy", blockedBy: ["build"] };
 
-/** What the shared `Cancelled` event names. */
-const CANCELLED: CancelledEvent = { job: "deploy" };
+/** What the shared `Canceled` event names. */
+const CANCELED: CanceledEvent = { job: "deploy" };
 
 /** One event of each kind, in the order the variants are declared. */
 const ALL: readonly JobEvent[] = [
@@ -79,7 +79,7 @@ const ALL: readonly JobEvent[] = [
 	Finished(FINISHED),
 	Skipped(SKIPPED),
 	Blocked(BLOCKED),
-	Cancelled(CANCELLED),
+	Canceled(CANCELED),
 ];
 
 Deno.test("each JobEvent predicate holds for its own kind only", () => {
@@ -94,7 +94,7 @@ Deno.test("each JobEvent predicate holds for its own kind only", () => {
 		isFinished,
 		isSkipped,
 		isBlocked,
-		isCancelled,
+		isCanceled,
 	].map((is) => {
 		return ALL.map((value) => is(value));
 	});
@@ -308,7 +308,7 @@ Deno.test("isSkipped narrows to what a Skipped event names, and isSkippedAnd tes
 Deno.test("isBlocked narrows to what a Blocked event names, and isBlockedAnd tests it", () => {
 	// Given: a Blocked event, typed as any event, and one of another kind
 	const value: JobEvent = Blocked(BLOCKED);
-	const other: JobEvent = Cancelled(CANCELLED);
+	const other: JobEvent = Canceled(CANCELED);
 
 	// When: it is narrowed
 	assert(isBlocked(value), "a Blocked event should be Blocked");
@@ -336,33 +336,33 @@ Deno.test("isBlocked narrows to what a Blocked event names, and isBlockedAnd tes
 	);
 });
 
-Deno.test("isCancelled narrows to what a Cancelled event names, and isCancelledAnd tests it", () => {
-	// Given: a Cancelled event, typed as any event, and one of another kind
-	const value: JobEvent = Cancelled(CANCELLED);
+Deno.test("isCanceled narrows to what a Canceled event names, and isCanceledAnd tests it", () => {
+	// Given: a Canceled event, typed as any event, and one of another kind
+	const value: JobEvent = Canceled(CANCELED);
 	const other: JobEvent = Started(STARTED);
 
 	// When: it is narrowed
-	assert(isCancelled(value), "a Cancelled event should be Cancelled");
+	assert(isCanceled(value), "a Canceled event should be Canceled");
 
 	// Then: what it names reads directly, and the …And form tests it
 	assertEquals(
 		union(value),
-		CANCELLED,
+		CANCELED,
 		"the narrowed event should read what it names",
 	);
 
 	assert(
-		isCancelledAnd(value, (named) => named === CANCELLED),
-		"isCancelledAnd should hold when the predicate does",
+		isCanceledAnd(value, (named) => named === CANCELED),
+		"isCanceledAnd should hold when the predicate does",
 	);
 
 	assert(
-		!isCancelledAnd(value, () => false),
-		"isCancelledAnd should fail when the predicate does",
+		!isCanceledAnd(value, () => false),
+		"isCanceledAnd should fail when the predicate does",
 	);
 
 	assert(
-		!isCancelledAnd(other, () => true),
-		"isCancelledAnd should fail on another kind, whatever the predicate",
+		!isCanceledAnd(other, () => true),
+		"isCanceledAnd should fail on another kind, whatever the predicate",
 	);
 });

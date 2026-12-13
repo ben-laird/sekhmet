@@ -66,7 +66,7 @@ Deno.test("Failure() returns a main Effect that fails with the error", () => {
 		Err: (fiberError) => {
 			return miniEnum.match(fiberError)({
 				Failed: (error) => error,
-				Cancelled: () => "cancelled",
+				Canceled: () => "canceled",
 				Panicked: () => "panicked",
 			});
 		},

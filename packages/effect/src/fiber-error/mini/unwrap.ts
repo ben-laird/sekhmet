@@ -22,12 +22,12 @@ import type { FiberError } from "./core.ts";
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
  * import { Panic } from "@sekhmet/panic";
- * import { Cancelled, expectFailed, Failed, type FiberError } from "@sekhmet/effect/fiber-error/mini";
+ * import { Canceled, expectFailed, Failed, type FiberError } from "@sekhmet/effect/fiber-error/mini";
  *
  * const error: string = "not found";
  *
  * const held: FiberError<string> = Failed(error);
- * const other: FiberError<string> = Cancelled();
+ * const other: FiberError<string> = Canceled();
  *
  * assertEquals(expectFailed(held, "must be Failed"), error);
  * assertThrows(() => expectFailed(other, "must be Failed"), Panic, "must be Failed");
@@ -52,12 +52,12 @@ export function expectFailed<T>(self: FiberError<T>, message: string): T {
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
  * import { Panic } from "@sekhmet/panic";
- * import { Cancelled, Failed, type FiberError, unwrapFailed } from "@sekhmet/effect/fiber-error/mini";
+ * import { Canceled, Failed, type FiberError, unwrapFailed } from "@sekhmet/effect/fiber-error/mini";
  *
  * const error: string = "not found";
  *
  * const held: FiberError<string> = Failed(error);
- * const other: FiberError<string> = Cancelled();
+ * const other: FiberError<string> = Canceled();
  *
  * assertEquals(unwrapFailed(held), error);
  * assertThrows(() => unwrapFailed(other), Panic, "FiberError unwrapFailed failed!");
@@ -78,12 +78,12 @@ export function unwrapFailed<T>(self: FiberError<T>): T {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Cancelled, Failed, type FiberError, unwrapFailedOr } from "@sekhmet/effect/fiber-error/mini";
+ * import { Canceled, Failed, type FiberError, unwrapFailedOr } from "@sekhmet/effect/fiber-error/mini";
  *
  * const error: string = "not found";
  *
  * const held: FiberError<string> = Failed(error);
- * const other: FiberError<string> = Cancelled();
+ * const other: FiberError<string> = Canceled();
  *
  * assertEquals(unwrapFailedOr(held, "none"), error);
  * assertEquals(unwrapFailedOr(other, error), error);
@@ -92,7 +92,7 @@ export function unwrapFailed<T>(self: FiberError<T>): T {
 export function unwrapFailedOr<T>(self: FiberError<T>, fallback: T): T {
 	return match(self)({
 		Failed: (value) => value,
-		Cancelled: () => fallback,
+		Canceled: () => fallback,
 		Panicked: () => fallback,
 	});
 }
@@ -108,12 +108,12 @@ export function unwrapFailedOr<T>(self: FiberError<T>, fallback: T): T {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Cancelled, Failed, type FiberError, unwrapFailedOrElse } from "@sekhmet/effect/fiber-error/mini";
+ * import { Canceled, Failed, type FiberError, unwrapFailedOrElse } from "@sekhmet/effect/fiber-error/mini";
  *
  * const error: string = "not found";
  *
  * const held: FiberError<string> = Failed(error);
- * const other: FiberError<string> = Cancelled();
+ * const other: FiberError<string> = Canceled();
  *
  * assertEquals(unwrapFailedOrElse(held, () => ("none")), error);
  * assertEquals(unwrapFailedOrElse(other, () => error), error);
@@ -125,7 +125,7 @@ export function unwrapFailedOrElse<T>(
 ): T {
 	return match(self)({
 		Failed: (value) => value,
-		Cancelled: () => fallback(self),
+		Canceled: () => fallback(self),
 		Panicked: () => fallback(self),
 	});
 }
@@ -222,7 +222,7 @@ export function unwrapPanickedOr<T>(
 ): unknown {
 	return match(self)({
 		Failed: () => fallback,
-		Cancelled: () => fallback,
+		Canceled: () => fallback,
 		Panicked: (value) => value,
 	});
 }
@@ -256,7 +256,7 @@ export function unwrapPanickedOrElse<T>(
 ): unknown {
 	return match(self)({
 		Failed: () => fallback(self),
-		Cancelled: () => fallback(self),
+		Canceled: () => fallback(self),
 		Panicked: (value) => value,
 	});
 }

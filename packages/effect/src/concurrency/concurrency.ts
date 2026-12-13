@@ -27,7 +27,7 @@ import { awaitResult } from "./await-result.ts";
 
 /**
  * Runs two effects concurrently using fibers and combines their results into a tuple.
- * If either effect fails, the other is cancelled and the error is propagated.
+ * If either effect fails, the other is canceled and the error is propagated.
  *
  * @template I - Input type
  * @template T - First effect success type
@@ -116,9 +116,9 @@ export function zip<I, T, E, U>(
 
 					match(fiberError)({
 						Failed: (error) => resolve(Ready(Err(Failed(error)))),
-						Cancelled: () => {
+						Canceled: () => {
 							resolve(
-								Ready(Err(ExceptionOccurred(new Error("Fiber was cancelled")))),
+								Ready(Err(ExceptionOccurred(new Error("Fiber was canceled")))),
 							);
 						},
 						Panicked: (exception) => {
@@ -156,7 +156,7 @@ export interface ZipWithParams<I, T, E, U, V> {
 /**
  * Runs two effects concurrently using fibers and combines their results with a
  * function: `zip`, then `map` with `combine`, which is given the pair `zip`
- * yields. If either effect fails, the other is cancelled and the error is
+ * yields. If either effect fails, the other is canceled and the error is
  * propagated; `combine` then isn't called. What it throws is captured as
  * `ExceptionOccurred`.
  *

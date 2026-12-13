@@ -1,7 +1,7 @@
 /**
  * The {@linkcode JobEvent} class, what each of its variants names, and its
  * `Started`, `StepStarted`, `StepSucceeded`, `StepFailed`, `Finished`,
- * `Skipped`, `Blocked` and `Cancelled` constructors.
+ * `Skipped`, `Blocked` and `Canceled` constructors.
  *
  * @module
  */
@@ -55,8 +55,8 @@ export interface BlockedEvent {
 	readonly blockedBy: readonly string[];
 }
 
-/** A job cancelled before or while its body ran. */
-export interface CancelledEvent {
+/** A job canceled before or while its body ran. */
+export interface CanceledEvent {
 	/** The job's name */
 	readonly job: string;
 }
@@ -79,8 +79,8 @@ type Variants = Split<{
 	Skipped: [skipped: SkippedEvent];
 	/** The job was blocked before its body. */
 	Blocked: [blocked: BlockedEvent];
-	/** The job was cancelled before or while its body ran. */
-	Cancelled: [cancelled: CancelledEvent];
+	/** The job was canceled before or while its body ran. */
+	Canceled: [canceled: CanceledEvent];
 }>;
 
 export type { Variants as JobEventVariants };
@@ -89,7 +89,7 @@ export type { Variants as JobEventVariants };
  * One thing that happened in a run, passed to `runJobs`'s `onEvent`.
  *
  * Every job ends with exactly one of `Finished`, `Skipped`, `Blocked` or
- * `Cancelled`, after the terminal event of every job it needs. Events start
+ * `Canceled`, after the terminal event of every job it needs. Events start
  * only once the whole graph is planned: a plan that throws is a panic
  * rethrown before any job starts, so it has no event. An `onEvent` that
  * throws gets no more events.
@@ -100,7 +100,7 @@ export type { Variants as JobEventVariants };
  *   event.
  * - `Finished`: the body returned (`Succeeded`) or threw (`Failed`).
  * - `Skipped`, `Blocked`: decided before the body, so no `Started`.
- * - `Cancelled`: stopped before the body started, or while it ran (the body
+ * - `Canceled`: stopped before the body started, or while it ran (the body
  *   threw the abort itself).
  *
  * @example
@@ -118,7 +118,7 @@ export type { Variants as JobEventVariants };
  * 	Finished: ({ job }) => `${job} finished`,
  * 	Skipped: ({ job }) => `${job} skipped`,
  * 	Blocked: ({ job, blockedBy }) => `${job} blocked by ${blockedBy.join(", ")}`,
- * 	Cancelled: ({ job }) => `${job} cancelled`,
+ * 	Canceled: ({ job }) => `${job} canceled`,
  * });
  *
  * assertEquals(line, "deploy blocked by build");
@@ -254,19 +254,19 @@ export function Blocked(blocked: BlockedEvent): JobEvent {
 }
 
 /**
- * A job was cancelled before or while its body ran.
+ * A job was canceled before or while its body ran.
  *
- * @param cancelled The job
- * @returns The `Cancelled` event
+ * @param canceled The job
+ * @returns The `Canceled` event
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Cancelled, isCancelled } from "@sekhmet/job/event/mini";
+ * import { Canceled, isCanceled } from "@sekhmet/job/event/mini";
  *
- * assertEquals(isCancelled(Cancelled({ job: "deploy" })), true);
+ * assertEquals(isCanceled(Canceled({ job: "deploy" })), true);
  * ```
  */
-export function Cancelled(cancelled: CancelledEvent): JobEvent {
-	return new JobEvent("Cancelled", cancelled);
+export function Canceled(canceled: CanceledEvent): JobEvent {
+	return new JobEvent("Canceled", canceled);
 }

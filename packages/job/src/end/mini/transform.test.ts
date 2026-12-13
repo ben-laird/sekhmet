@@ -3,7 +3,7 @@ import { isErr, isOk, unwrap, unwrapErr } from "@sekhmet/enum/result/mini";
 import { assert, assertEquals } from "@std/assert";
 import {
 	Blocked,
-	Cancelled,
+	Canceled,
 	Failed,
 	type JobEnd,
 	Skipped,
@@ -17,7 +17,7 @@ const EVERY_VARIANT: readonly JobEnd<number>[] = [
 	Failed(new Error("boom")),
 	Skipped(),
 	Blocked(["build"]),
-	Cancelled(),
+	Canceled(),
 ];
 
 Deno.test("map touches only a success", () => {
@@ -71,14 +71,14 @@ Deno.test("catchFailure folds Failed into the value, and out of the type", () =>
 			},
 			Skipped: () => "skipped",
 			Blocked: (by) => `blocked by ${by.join(", ")}`,
-			Cancelled: () => "cancelled",
+			Canceled: () => "canceled",
 		});
 	});
 
 	// Then: the failure became a success holding Err
 	assertEquals(
 		lines,
-		["ok 1", "caught", "skipped", "blocked by build", "cancelled"],
+		["ok 1", "caught", "skipped", "blocked by build", "canceled"],
 		"only the failure should change, becoming a success",
 	);
 

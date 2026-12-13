@@ -1,7 +1,7 @@
 /**
  * `zipWith` is `zip`, then `map` over the pair, in mini and in main: two
  * effects run on their own fibers, and a function combines their values. It
- * ends as `zip` does when a side fails, panics or is cancelled, releases what
+ * ends as `zip` does when a side fails, panics or is canceled, releases what
  * `zip` releases, and takes the steps of the two operators written out.
  * Exercises `@sekhmet/effect`'s effect, concurrency, effect error,
  * continuation, fiber, runtime and scheduler.
@@ -202,7 +202,7 @@ function stepsToEnd<T, E>(effect: Effect<void, T, E>): number {
 
 /**
  * How many sides still run, in all, when `pair` of two waiting lookups is
- * cancelled after each of its turns, one run for each.
+ * canceled after each of its turns, one run for each.
  */
 function leftRunning({
 	pair,
@@ -363,7 +363,7 @@ Deno.test("zipWith panics when one side does, and releases the other", async (t)
 				"zipWith should panic with what its side threw",
 			);
 
-			// The right side is cancelled before it starts when the left throws.
+			// The right side is canceled before it starts when the left throws.
 			assertEquals(
 				waiting.isReleased(),
 				side === "posts",
@@ -411,7 +411,7 @@ Deno.test("zipWith panics when its function throws, which orElse doesn't see", a
 	}
 });
 
-Deno.test("cancelling a zipWith releases both sides and combines nothing", async (t) => {
+Deno.test("canceling a zipWith releases both sides and combines nothing", async (t) => {
 	for (const form of FORM_NAMES) {
 		await t.step(form, () => {
 			// Given: a zipWith of two waiting lookups
@@ -427,20 +427,20 @@ Deno.test("cancelling a zipWith releases both sides and combines nothing", async
 				schedule: sync(),
 			});
 
-			// When: it is cancelled
+			// When: it is canceled
 			fiber.cancel();
 
-			// Then: it ends as cancelled, and both sides were released
+			// Then: it ends as canceled, and both sides were released
 			assertEquals(
 				results,
-				[Err(fiberError.Cancelled<LookupError>())],
-				"a cancelled zipWith should end as cancelled",
+				[Err(fiberError.Canceled<LookupError>())],
+				"a canceled zipWith should end as canceled",
 			);
 
 			assertEquals(
 				[user.isReleased(), posts.isReleased()],
 				[true, true],
-				"cancelling a zipWith should release both its sides",
+				"canceling a zipWith should release both its sides",
 			);
 
 			assertEquals(calls(), 0, "nothing should be combined on a cancel");
@@ -481,8 +481,8 @@ Deno.test("zipWith takes the steps of zip, then map", async (t) => {
 	}
 });
 
-Deno.test("a zipWith cancelled early leaves no more running than zip does", () => {
-	// Given: a zip of two lookups that wait, cancelled after each of its turns
+Deno.test("a zipWith canceled early leaves no more running than zip does", () => {
+	// Given: a zip of two lookups that wait, canceled after each of its turns
 	/** Turns enough for any form to fork its sides and wait for them. */
 	const LAST_TURN = 15;
 
@@ -491,7 +491,7 @@ Deno.test("a zipWith cancelled early leaves no more running than zip does", () =
 		lastTurn: LAST_TURN,
 	});
 
-	// When: each form is cancelled so
+	// When: each form is canceled so
 	const withForms = FORM_NAMES.map((form) => {
 		return leftRunning({ pair: FORMS[form], lastTurn: LAST_TURN });
 	});

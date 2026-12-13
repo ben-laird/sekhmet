@@ -103,8 +103,8 @@ export interface NeedsIfOptions<T, M> {
  * else.
  */
 export interface EndView {
-	/** Whether the run has been cancelled */
-	readonly cancelled: boolean;
+	/** Whether the run has been canceled */
+	readonly canceled: boolean;
 	/**
 	 * The outcome of `need`, which must be one of the guard's `reads`
 	 * (matched by `JobId`). Asking for any other need is a bug, so it panics

@@ -159,7 +159,7 @@ export interface SignalSource<T> {
  * import { DispatchController, type DispatchSignal } from "@sekhmet/dispatch";
  * import { assertEquals } from "@std/assert";
  *
- * type Cause = "done" | "cancelled";
+ * type Cause = "done" | "canceled";
  *
  * const controller = new DispatchController<Cause>({ panics: definePanicRuntime() });
  * const signal: DispatchSignal<Cause> = controller.signal;
@@ -168,9 +168,9 @@ export interface SignalSource<T> {
  * 	heard.push(cause);
  * });
  *
- * controller.dispatch("cancelled");
- * assertEquals(heard, ["cancelled"]);
- * assertEquals(signal.poll(), Ready("cancelled"));
+ * controller.dispatch("canceled");
+ * assertEquals(heard, ["canceled"]);
+ * assertEquals(signal.poll(), Ready("canceled"));
  * ```
  */
 export class DispatchSignal<out T> {
@@ -329,9 +329,9 @@ export class DispatchSignal<out T> {
 	 * const cancel = new DispatchController<string>({ panics: definePanicRuntime() });
 	 * const forFetch = cancel.signal.toAbortSignal();
 	 *
-	 * cancel.dispatch("user cancelled");
+	 * cancel.dispatch("user canceled");
 	 * assert(forFetch.aborted);
-	 * assertEquals(forFetch.reason, "user cancelled");
+	 * assertEquals(forFetch.reason, "user canceled");
 	 * ```
 	 */
 	toAbortSignal(): AbortSignal {

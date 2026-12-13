@@ -182,7 +182,7 @@ async function advance({
 
 /**
  * An effect that runs one of the server's lookups, read from its input.
- * Cancelling its fiber aborts the lookup; a lookup that fails is a 502.
+ * Canceling its fiber aborts the lookup; a lookup that fails is a 502.
  */
 function lookUp<T>({
 	key,
@@ -201,7 +201,7 @@ function lookUp<T>({
 					resolve(Ready(Err(Failed({ status: 502, detail }))));
 				},
 			);
-			return () => controller.abort("request cancelled");
+			return () => controller.abort("request canceled");
 		});
 	});
 }
@@ -308,35 +308,35 @@ function serve({
 		server.runtime,
 		handleOrder({ body, panics: server.panics }),
 	);
-	let cancelledBy: Ending = "answered";
+	let canceledBy: Ending = "answered";
 	request.defer((cause) => {
-		cancelledBy = cause;
+		canceledBy = cause;
 		fiber.cancel();
 	});
 
 	const response = fiberToVow(fiber).map((result) => {
 		request.end("answered");
-		return respond({ result, cancelledBy });
+		return respond({ result, canceledBy });
 	});
 	return { response: response.wait(), timeout };
 }
 
 /**
- * The response for a fiber's result: its own, or, for a fiber cancelled
+ * The response for a fiber's result: its own, or, for a fiber canceled
  * by its request's end, the status for why the request ended. A panicked
  * fiber is a 500.
  */
 function respond({
 	result,
-	cancelledBy,
+	canceledBy,
 }: {
 	readonly result: Result<Response, fiberError.FiberError<never>>;
-	readonly cancelledBy: Ending;
+	readonly canceledBy: Ending;
 }): Response {
 	if (result.isOk()) return result.unwrap();
 	const error = result.unwrapErr();
-	if (error.isCancelled() && cancelledBy !== "answered") {
-		return { status: STATUS_FOR[cancelledBy], body: cancelledBy };
+	if (error.isCanceled() && canceledBy !== "answered") {
+		return { status: STATUS_FOR[canceledBy], body: canceledBy };
 	}
 	return { status: 500, body: "internal error" };
 }

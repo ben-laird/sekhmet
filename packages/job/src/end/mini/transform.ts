@@ -13,7 +13,7 @@ import {
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
 import {
 	Blocked,
-	Cancelled,
+	Canceled,
 	Failed,
 	type JobEnd,
 	type JobEndVariants,
@@ -48,7 +48,7 @@ export function map<T, U>(
 		Failed: (error) => Failed(error),
 		Skipped: () => Skipped(),
 		Blocked: (blockedBy) => Blocked(blockedBy),
-		Cancelled: () => Cancelled(),
+		Canceled: () => Canceled(),
 	});
 }
 
@@ -75,7 +75,7 @@ export function toResult<T>(self: JobEnd<T>): Result<T, JobEnd<never>> {
 		Failed: (error) => Err(Failed(error)),
 		Skipped: () => Err(Skipped()),
 		Blocked: (blockedBy) => Err(Blocked(blockedBy)),
-		Cancelled: () => Err(Cancelled()),
+		Canceled: () => Err(Canceled()),
 	});
 }
 
@@ -101,7 +101,7 @@ export function toResult<T>(self: JobEnd<T>): Result<T, JobEnd<never>> {
  * 	Succeeded: (result) => (isErr(result) ? "caught" : "ok"),
  * 	Skipped: () => "skipped",
  * 	Blocked: () => "blocked",
- * 	Cancelled: () => "cancelled",
+ * 	Canceled: () => "canceled",
  * });
  * assertEquals(line, "caught");
  * ```
@@ -115,7 +115,7 @@ export function catchFailure<T>(
 		Failed: (error) => Succeeded(Err(error)),
 		Skipped: () => Skipped(),
 		Blocked: (blockedBy) => Blocked(blockedBy),
-		Cancelled: () => Cancelled(),
+		Canceled: () => Canceled(),
 	});
 	assertEliminated(caught, "Failed", "catchFailure produced a Failed outcome");
 

@@ -732,7 +732,7 @@ Deno.test("any, read after its sources dispatched, picks the earliest in order",
 Deno.test("it bridges to AbortSignal both ways, for fetch and friends", async () => {
 	// Given: a dispatch signal, converted for fetch
 	/** The value the dispatch signal fires with. */
-	const CANCELLED = "user cancelled";
+	const CANCELED = "user canceled";
 
 	/** The reason the platform signal aborts with. */
 	const CLOSED = "socket closed";
@@ -750,7 +750,7 @@ Deno.test("it bridges to AbortSignal both ways, for fetch and friends", async ()
 	const heard = fromPlatform.wait();
 
 	// When: each side fires
-	cancel.dispatch(CANCELLED);
+	cancel.dispatch(CANCELED);
 	platform.abort(CLOSED);
 
 	// Then: the AbortSignal aborted with the typed value
@@ -761,7 +761,7 @@ Deno.test("it bridges to AbortSignal both ways, for fetch and friends", async ()
 
 	assertEquals(
 		forFetch.reason,
-		CANCELLED,
+		CANCELED,
 		"the converted AbortSignal's reason should be the dispatched value",
 	);
 
@@ -926,16 +926,16 @@ Deno.test("an async listener is a compile error", () => {
 Deno.test("DispatchSignal is covariant", () => {
 	// Given: a signal of a narrow type
 	const { panics } = recordingPanics();
-	const narrow: DispatchSignal<"done" | "cancelled"> = new DispatchController<
-		"done" | "cancelled"
+	const narrow: DispatchSignal<"done" | "canceled"> = new DispatchController<
+		"done" | "canceled"
 	>({ panics }).signal;
 
 	// When: it's used where a wider signal is expected
 	const wide: DispatchSignal<string> = narrow;
 
 	// Then: it type-checks (and the reverse would not)
-	// @ts-expect-error: a DispatchSignal<string> is not a DispatchSignal<"done" | "cancelled">
-	const back: DispatchSignal<"done" | "cancelled"> = wide;
+	// @ts-expect-error: a DispatchSignal<string> is not a DispatchSignal<"done" | "canceled">
+	const back: DispatchSignal<"done" | "canceled"> = wide;
 
 	assert(back === narrow, "widening should keep the same signal");
 });

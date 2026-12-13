@@ -8,7 +8,7 @@ import { match } from "@sekhmet/enum/core/mini/exit";
 import { Err, type Result } from "@sekhmet/enum/result/mini";
 import { getStructParams, Struct } from "@sekhmet/primordials/struct";
 import {
-	Cancelled,
+	Canceled,
 	type FiberError,
 	type FiberResult,
 } from "../../fiber-error/mini/core.ts";
@@ -53,7 +53,7 @@ export interface FiberParams<I, T, E> {
 
 /**
  * A Fiber represents a running instance of an effect.
- * It tracks the execution state and can be cancelled or queried for results.
+ * It tracks the execution state and can be canceled or queried for results.
  *
  * @template I - Input type
  * @template T - Success value type
@@ -127,7 +127,7 @@ export function join<I, T, E>(
  * import { Async } from "@sekhmet/effect/continuation";
  * import { Effect } from "@sekhmet/effect/effect/mini";
  * import { cancel, fork, join } from "@sekhmet/effect/fiber/mini";
- * import { isCancelled } from "@sekhmet/effect/fiber-error/mini";
+ * import { isCanceled } from "@sekhmet/effect/fiber-error/mini";
  * import { Runtime } from "@sekhmet/effect/runtime";
  * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
  * import { isErrAnd } from "@sekhmet/enum/result/mini";
@@ -145,20 +145,20 @@ export function join<I, T, E>(
  *   config: { scheduler: new Scheduler({ schedule: sync() }) },
  * });
  * const fiber = fork(runtime, forever);
- * const endedCancelled: boolean[] = [];
+ * const endedCanceled: boolean[] = [];
  * join(fiber, (result) => {
- *   endedCancelled.push(isErrAnd(result, (error) => isCancelled(error)));
+ *   endedCanceled.push(isErrAnd(result, (error) => isCanceled(error)));
  * });
  *
  * cancel(fiber);
  *
  * assertEquals(cleanedUp, true);
- * assertEquals(endedCancelled, [true]);
+ * assertEquals(endedCanceled, [true]);
  * ```
  */
 export function cancel<I, T, E>(self: Fiber<I, T, E>): void {
 	const { fiberState } = getStructParams(self);
-	const result: FiberResult<T, E> = Err(Cancelled<E>());
+	const result: FiberResult<T, E> = Err(Canceled<E>());
 
 	// Mark Complete before any callback runs, so re-entrant cancels are no-ops.
 	match(fiberState)({

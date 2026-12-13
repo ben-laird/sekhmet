@@ -11,7 +11,7 @@
 import { None, Some } from "@sekhmet/enum/option";
 import { Ready } from "@sekhmet/enum/poll";
 import { Ok } from "@sekhmet/enum/result";
-import { Cancelled, defineJobs, type Job, runJobs } from "@sekhmet/job";
+import { Canceled, defineJobs, type Job, runJobs } from "@sekhmet/job";
 import { type Adoption, Lifetime, Resource } from "@sekhmet/lifetime";
 import { ParentEnded } from "@sekhmet/lifetime/adoption";
 import { assertEquals } from "@std/assert";
@@ -118,7 +118,7 @@ function servingJob(cleanup: () => void): ServingJob {
 	return { serve, serving };
 }
 
-Deno.test("a resource still starting when the app ends is released at once with the app's cause, and its job ends Cancelled", async () => {
+Deno.test("a resource still starting when the app ends is released at once with the app's cause, and its job ends Canceled", async () => {
 	// Given: an app lifetime
 	const { panics, reported } = recordingPanicRuntime();
 	const app = new Lifetime<undefined, AppCause>({ value: undefined, panics });
@@ -174,11 +174,11 @@ Deno.test("a resource still starting when the app ends is released at once with 
 		"deinit should run inside adopt, with the app's cause",
 	);
 
-	// Then: the job ended Cancelled, and nothing panicked
+	// Then: the job ended Canceled, and nothing panicked
 	assertEquals(
 		report.outcomes.migrate,
-		Cancelled(),
-		"the job should end Cancelled, stopping with its run's abort",
+		Canceled(),
+		"the job should end Canceled, stopping with its run's abort",
 	);
 
 	assertEquals(reported, [], "nothing should panic on the way");
@@ -223,11 +223,11 @@ Deno.test("a job's cleanup runs after the app's resources close when the app end
 
 	assertEquals(db.value(), None(), "the database should have ended");
 
-	// Then: the job ended Cancelled, and nothing panicked
+	// Then: the job ended Canceled, and nothing panicked
 	assertEquals(
 		report.outcomes.serve,
-		Cancelled(),
-		"the serving job should end Cancelled when the app ends",
+		Canceled(),
+		"the serving job should end Canceled when the app ends",
 	);
 
 	assertEquals(reported, [], "nothing should panic on the way");
@@ -276,7 +276,7 @@ Deno.test("a job's cleanup runs before the app's resources close when the app de
 		"the database should close after the job's cleanup",
 	);
 
-	// Then: the teardown succeeded, the job ended Cancelled, and nothing
+	// Then: the teardown succeeded, the job ended Canceled, and nothing
 	// panicked
 	assertEquals(
 		ended,
@@ -286,8 +286,8 @@ Deno.test("a job's cleanup runs before the app's resources close when the app de
 
 	assertEquals(
 		report.outcomes.serve,
-		Cancelled(),
-		"the serving job should end Cancelled when the app ends",
+		Canceled(),
+		"the serving job should end Canceled when the app ends",
 	);
 
 	assertEquals(reported, [], "nothing should panic on the way");

@@ -35,7 +35,7 @@ import { assert, assertEquals } from "@std/assert";
 
 type Cause =
 	| { readonly kind: "done" }
-	| { readonly kind: "cancelled"; readonly by: string };
+	| { readonly kind: "canceled"; readonly by: string };
 // {}
 
 const runtime = definePanicRuntime();
@@ -48,13 +48,13 @@ end.signal.whenDispatched((cause) => {
 const forFetch = end.signal.toAbortSignal();
 
 assert(
-	end.dispatch({ kind: "cancelled", by: "user" }).isNone(),
+	end.dispatch({ kind: "canceled", by: "user" }).isNone(),
 	"the first dispatch should find nothing there",
 );
 
 assertEquals(
 	end.dispatch({ kind: "done" }), // too late: the first dispatch wins
-	Some({ kind: "cancelled", by: "user" }),
+	Some({ kind: "canceled", by: "user" }),
 	"a later dispatch should return the first cause",
 );
 
@@ -64,13 +64,13 @@ end.signal.whenDispatched((cause) => {
 
 assertEquals(
 	log,
-	["ended: cancelled", "late listener: cancelled"],
+	["ended: canceled", "late listener: canceled"],
 	"both listeners, the late one too, should hear the first cause",
 );
 
 assertEquals(
 	forFetch.reason,
-	{ kind: "cancelled", by: "user" },
+	{ kind: "canceled", by: "user" },
 	"the AbortSignal should abort with the typed cause",
 );
 ```
@@ -95,9 +95,9 @@ assertEquals(
 ## Learn more
 
 - **Tutorial:** [Getting started](./docs/getting-started.md) builds a
-  cancellable download step by step: a typed end cause, listeners, the
+  cancelable download step by step: a typed end cause, listeners, the
   first-wins rule, a timeout raced against the user, and a bridge to `fetch`.
-- **How-to guides:** [Recipes](./docs/recipes.md) for cancelling `fetch` with
+- **How-to guides:** [Recipes](./docs/recipes.md) for canceling `fetch` with
   a typed reason, racing signals, waiting for two signals, adapting an
   `AbortSignal`, awaiting a signal, handing out a finished signal, and
   catching throwing listeners.

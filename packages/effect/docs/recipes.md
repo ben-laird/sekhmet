@@ -93,7 +93,7 @@ assertEquals(
 );
 ```
 
-Cancelling the fiber leaves the promise running. To stop work that takes an
+Canceling the fiber leaves the promise running. To stop work that takes an
 `AbortSignal`, return a cleanup that aborts it, as
 [`fromAbortable`](./continuations.md#async-something-outside-will-call-you-back)
 does.
@@ -110,7 +110,7 @@ import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
-import { Cancelled, type FiberError } from "@sekhmet/effect/fiber-error";
+import { Canceled, type FiberError } from "@sekhmet/effect/fiber-error";
 import { Err, type Result } from "@sekhmet/enum/result";
 
 let timersCleared = 0;
@@ -140,21 +140,17 @@ setTimeout(() => fiber.cancel(), 5);
 
 assertEquals(
 	await result,
-	Err(Cancelled()),
-	"a fiber cancelled before its timer fires should end Cancelled",
+	Err(Canceled()),
+	"a fiber canceled before its timer fires should end Canceled",
 );
 
-assertEquals(
-	timersCleared,
-	1,
-	"cancelling should clear the pending timer once",
-);
+assertEquals(timersCleared, 1, "canceling should clear the pending timer once");
 ```
 
 ## Run two effects concurrently
 
 `zip` runs both on their own fibers and succeeds with both values. If one fails,
-the other is cancelled. `zipWith` does the same, and combines the two values
+the other is canceled. `zipWith` does the same, and combines the two values
 with a function.
 
 ```ts
@@ -193,7 +189,7 @@ assertEquals(
 	"zip should succeed with both values, in argument order",
 );
 
-// The slow side is cancelled (its timer cleared) when the other fails
+// The slow side is canceled (its timer cleared) when the other fails
 assertEquals(
 	await run(after(10_000, "user").zip(Failure("posts unavailable"))),
 	Err(Failed("posts unavailable")),

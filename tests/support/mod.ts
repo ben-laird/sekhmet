@@ -14,4 +14,4 @@ export * from "./fiber-to-vow.ts";
 export * from "./recording-panic-runtime.ts";
 export * from "./settle.ts";
 export * from "./until-aborted.ts";
-export * from "./until-cancelled.ts";
+export * from "./until-canceled.ts";

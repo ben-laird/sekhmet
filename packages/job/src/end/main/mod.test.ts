@@ -13,7 +13,7 @@ import * as mini from "../mini/mod.ts";
 import {
 	all,
 	Blocked,
-	Cancelled,
+	Canceled,
 	Failed,
 	JobEnd,
 	Skipped,
@@ -25,7 +25,7 @@ const EVERY_VARIANT: readonly JobEnd<number>[] = [
 	Failed(new Error("boom")),
 	Skipped(),
 	Blocked(["build"]),
-	Cancelled(),
+	Canceled(),
 ];
 
 Deno.test("main JobEnd is a mini one, and fromMini views a mini one", () => {
@@ -78,9 +78,9 @@ Deno.test("each class has a true complement", () => {
 		);
 	}
 
-	// Then: cancelled is the one healthy-but-failing variant
+	// Then: canceled is the one healthy-but-failing variant
 	assert(
-		Cancelled().isHealthy() && Cancelled().isFailing(),
+		Canceled().isHealthy() && Canceled().isFailing(),
 		"a cancellation should be healthy yet failing",
 	);
 });
@@ -201,14 +201,14 @@ Deno.test("catchFailure folds Failed into the value, and out of the type", () =>
 			},
 			Skipped: () => "skipped",
 			Blocked: (by) => `blocked by ${by.join(", ")}`,
-			Cancelled: () => "cancelled",
+			Canceled: () => "canceled",
 		});
 	});
 
 	// Then: the failure became a success holding Err, still a main outcome
 	assertEquals(
 		lines,
-		["ok 1", "caught", "skipped", "blocked by build", "cancelled"],
+		["ok 1", "caught", "skipped", "blocked by build", "canceled"],
 		"only the failure should change, becoming a success",
 	);
 

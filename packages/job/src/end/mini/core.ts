@@ -16,7 +16,7 @@ type Variants<T> =
 	| [kind: "Failed", error: unknown]
 	| [kind: "Skipped"]
 	| [kind: "Blocked", blockedBy: readonly string[]]
-	| [kind: "Cancelled"];
+	| [kind: "Canceled"];
 
 export type { Variants as JobEndVariants };
 
@@ -30,7 +30,7 @@ export type { Variants as JobEndVariants };
  *   need was skipped.
  * - `Blocked`: a need failed or was blocked, so the body never started; it
  *   names those needs, in the order the plan declared them.
- * - `Cancelled`: the run was cancelled (its signal or `failFast`) before or
+ * - `Canceled`: the run was canceled (its signal or `failFast`) before or
  *   while the job ran.
  *
  * Match on it with enum's root `match`; there is deliberately no `match` of
@@ -50,7 +50,7 @@ export type { Variants as JobEndVariants };
  * 	Failed: (error) => `failed: ${String(error)}`,
  * 	Skipped: () => "skipped",
  * 	Blocked: (blockedBy) => `blocked by ${blockedBy.join(", ")}`,
- * 	Cancelled: () => "cancelled",
+ * 	Canceled: () => "canceled",
  * });
  * assertEquals(line, "blocked by build");
  * ```
@@ -135,19 +135,19 @@ export function Blocked<T = never>(blockedBy: readonly string[]): JobEnd<T> {
 }
 
 /**
- * A job the run stopped: it was cancelled before or while it ran.
+ * A job the run stopped: it was canceled before or while it ran.
  *
  * @template T The success type of the outcome it stands in for
- * @returns The `Cancelled` outcome
+ * @returns The `Canceled` outcome
  *
  * @example
  * ```ts
- * import { Cancelled, isCancelled } from "@sekhmet/job/end/mini";
+ * import { Canceled, isCanceled } from "@sekhmet/job/end/mini";
  * import { assertEquals } from "@std/assert";
  *
- * assertEquals(isCancelled(Cancelled()), true);
+ * assertEquals(isCanceled(Canceled()), true);
  * ```
  */
-export function Cancelled<T = never>(): JobEnd<T> {
-	return new JobEnd<T>("Cancelled");
+export function Canceled<T = never>(): JobEnd<T> {
+	return new JobEnd<T>("Canceled");
 }

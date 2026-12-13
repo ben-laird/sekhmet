@@ -225,7 +225,7 @@ Deno.test("zip() never starts a side that is still queued when the other fails",
 		forkSync(zip(miniEffect.Failure(LEFT_ERROR), right), undefined),
 	)();
 
-	// Then: the failure surfaces and the right side was cancelled before it ran
+	// Then: the failure surfaces and the right side was canceled before it ran
 	assertEquals(
 		result,
 		miniResult.Err(miniFiberError.Failed(LEFT_ERROR)),
@@ -424,50 +424,50 @@ Deno.test("joinEffect() turns the fiber's error into a typed failure", async (t)
 		);
 	});
 
-	await t.step("Cancelled", () => {
+	await t.step("Canceled", () => {
 		// Given: a pending fiber and an effect joining it
 		const work = controlled<string, string>();
 		const target = forkSync(work.effect, undefined);
 		const joined = probe(forkSync(joinEffect(target), undefined));
 
-		// When: the target is cancelled
+		// When: the target is canceled
 		miniFiber.cancel(target);
 
 		// Then: the cancellation is the joiner's typed failure
 		assertEquals(
 			joined(),
-			miniResult.Err(miniFiberError.Failed(miniFiberError.Cancelled())),
+			miniResult.Err(miniFiberError.Failed(miniFiberError.Canceled())),
 			"a fiber's cancellation should be the joiner's typed failure",
 		);
 	});
 });
 
-Deno.test("cancelling a zip cancels each side exactly once", () => {
+Deno.test("canceling a zip cancels each side exactly once", () => {
 	// Given: a zip suspended on two async sides
 	const left = controlled<number, string>();
 	const right = controlled<number, string>();
 	const fiber = forkSync(zip(left.effect, right.effect), undefined);
 	const result = probe(fiber);
 
-	// When: cancelling the zip
+	// When: canceling the zip
 	miniFiber.cancel(fiber);
 
-	// Then: it is cancelled and each side was cleaned up once
+	// Then: it is canceled and each side was cleaned up once
 	assertEquals(
 		result(),
-		miniResult.Err(miniFiberError.Cancelled<string>()),
-		"a cancelled zip should complete as Cancelled",
+		miniResult.Err(miniFiberError.Canceled<string>()),
+		"a canceled zip should complete as Canceled",
 	);
 
 	assertEquals(
 		left.cleanups(),
 		1,
-		"cancelling a zip should clean up its left side once",
+		"canceling a zip should clean up its left side once",
 	);
 
 	assertEquals(
 		right.cleanups(),
 		1,
-		"cancelling a zip should clean up its right side once",
+		"canceling a zip should clean up its right side once",
 	);
 });

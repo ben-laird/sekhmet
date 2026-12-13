@@ -187,7 +187,7 @@ Deno.test("zip on a yielding schedule fails fast and releases the other lookup",
 				"zip should fail with the first failure without waiting for the other side",
 			);
 
-			// Then: the still-pending user lookup was cancelled and released
+			// Then: the still-pending user lookup was canceled and released
 			assertEquals(
 				log,
 				["user released"],

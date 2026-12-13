@@ -38,7 +38,7 @@ export type { AllValues, JobEndVariants } from "../mini/mod.ts";
  *   need was skipped.
  * - `Blocked`: a need failed or was blocked, so the body never started; it
  *   names those needs, in the order the plan declared them.
- * - `Cancelled`: the run was cancelled (its signal or `failFast`) before or
+ * - `Canceled`: the run was canceled (its signal or `failFast`) before or
  *   while the job ran.
  *
  * Match on it with enum's root `match`; there is deliberately no `match` of
@@ -59,7 +59,7 @@ export type { AllValues, JobEndVariants } from "../mini/mod.ts";
  * 	Failed: (error) => `failed: ${String(error)}`,
  * 	Skipped: () => "skipped",
  * 	Blocked: (blockedBy) => `blocked by ${blockedBy.join(", ")}`,
- * 	Cancelled: () => "cancelled",
+ * 	Canceled: () => "canceled",
  * });
  * assertEquals(line, "blocked by build");
  * ```
@@ -248,19 +248,19 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 	/**
 	 * Whether the run stopped the job.
 	 *
-	 * @returns `true` for `Cancelled`
+	 * @returns `true` for `Canceled`
 	 * @example
 	 * ```ts
-	 * import { Cancelled } from "@sekhmet/job/end";
+	 * import { Canceled } from "@sekhmet/job/end";
 	 * import { assertEquals } from "@std/assert";
 	 *
-	 * assertEquals(Cancelled().isCancelled(), true);
+	 * assertEquals(Canceled().isCanceled(), true);
 	 * ```
-	 * @see {@link mini.isCancelled}
+	 * @see {@link mini.isCanceled}
 	 */
-	isCancelled(): this is Enum<Isolate<mini.JobEndVariants<T>, "Cancelled">> &
+	isCanceled(): this is Enum<Isolate<mini.JobEndVariants<T>, "Canceled">> &
 		JobEnd<never> {
-		return mini.isCancelled(this);
+		return mini.isCanceled(this);
 	}
 
 	/**
@@ -270,11 +270,11 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 	 * @returns `true` for `Succeeded` and `Skipped`
 	 * @example
 	 * ```ts
-	 * import { Cancelled, Skipped } from "@sekhmet/job/end";
+	 * import { Canceled, Skipped } from "@sekhmet/job/end";
 	 * import { assertEquals } from "@std/assert";
 	 *
 	 * assertEquals(Skipped().isPassing(), true);
-	 * assertEquals(Cancelled().isPassing(), false);
+	 * assertEquals(Canceled().isPassing(), false);
 	 * ```
 	 * @see {@link mini.isPassing}
 	 */
@@ -287,43 +287,43 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 
 	/**
 	 * Whether the job sinks the run's verdict: it failed, was blocked, or was
-	 * cancelled. The complement of {@linkcode isPassing}.
+	 * canceled. The complement of {@linkcode isPassing}.
 	 *
-	 * @returns `true` for `Failed`, `Blocked` and `Cancelled`
+	 * @returns `true` for `Failed`, `Blocked` and `Canceled`
 	 * @example
 	 * ```ts
-	 * import { Cancelled, Succeeded } from "@sekhmet/job/end";
+	 * import { Canceled, Succeeded } from "@sekhmet/job/end";
 	 * import { assertEquals } from "@std/assert";
 	 *
-	 * assertEquals(Cancelled().isFailing(), true);
+	 * assertEquals(Canceled().isFailing(), true);
 	 * assertEquals(Succeeded(1).isFailing(), false);
 	 * ```
 	 * @see {@link mini.isFailing}
 	 */
 	isFailing(): this is Enum<
-		Isolate<mini.JobEndVariants<T>, "Failed" | "Blocked" | "Cancelled">
+		Isolate<mini.JobEndVariants<T>, "Failed" | "Blocked" | "Canceled">
 	> &
 		JobEnd<never> {
 		return mini.isFailing(this);
 	}
 
 	/**
-	 * Whether nothing broke: the job succeeded, was skipped, or was cancelled.
+	 * Whether nothing broke: the job succeeded, was skipped, or was canceled.
 	 * The complement of {@linkcode isUnhealthy}.
 	 *
-	 * @returns `true` for `Succeeded`, `Skipped` and `Cancelled`
+	 * @returns `true` for `Succeeded`, `Skipped` and `Canceled`
 	 * @example
 	 * ```ts
-	 * import { Blocked, Cancelled } from "@sekhmet/job/end";
+	 * import { Blocked, Canceled } from "@sekhmet/job/end";
 	 * import { assertEquals } from "@std/assert";
 	 *
-	 * assertEquals(Cancelled().isHealthy(), true);
+	 * assertEquals(Canceled().isHealthy(), true);
 	 * assertEquals(Blocked(["lint"]).isHealthy(), false);
 	 * ```
 	 * @see {@link mini.isHealthy}
 	 */
 	isHealthy(): this is Enum<
-		Isolate<mini.JobEndVariants<T>, "Succeeded" | "Skipped" | "Cancelled">
+		Isolate<mini.JobEndVariants<T>, "Succeeded" | "Skipped" | "Canceled">
 	> &
 		JobEnd<T> {
 		return mini.isHealthy(this);
@@ -337,11 +337,11 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 	 * @returns `true` for `Failed` and `Blocked`
 	 * @example
 	 * ```ts
-	 * import { Cancelled, Failed } from "@sekhmet/job/end";
+	 * import { Canceled, Failed } from "@sekhmet/job/end";
 	 * import { assertEquals } from "@std/assert";
 	 *
 	 * assertEquals(Failed(new Error("boom")).isUnhealthy(), true);
-	 * assertEquals(Cancelled().isUnhealthy(), false);
+	 * assertEquals(Canceled().isUnhealthy(), false);
 	 * ```
 	 * @see {@link mini.isUnhealthy}
 	 */
@@ -412,7 +412,7 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
 	 * 	Succeeded: (result) => (isErr(result) ? "caught" : "ok"),
 	 * 	Skipped: () => "skipped",
 	 * 	Blocked: () => "blocked",
-	 * 	Cancelled: () => "cancelled",
+	 * 	Canceled: () => "canceled",
 	 * });
 	 * assertEquals(line, "caught");
 	 * ```
@@ -695,7 +695,7 @@ export class JobEnd<out T> extends mini.JobEnd<T> {
  *
  * 1. any unhealthy (`Failed` or `Blocked`): `Blocked`, naming those keys in
  *    order;
- * 2. any `Cancelled`: `Cancelled`;
+ * 2. any `Canceled`: `Canceled`;
  * 3. any `Skipped`: `Skipped`;
  * 4. otherwise every one succeeded: `Succeeded` with their values, keyed the
  *    same. An empty record succeeds, as `Promise.all([])` does.
@@ -798,18 +798,18 @@ export function Blocked<T = never>(blockedBy: readonly string[]): JobEnd<T> {
 }
 
 /**
- * A job the run stopped: it was cancelled before or while it ran.
+ * A job the run stopped: it was canceled before or while it ran.
  *
  * @template T - The success type of the outcome it stands in for
- * @returns The `Cancelled` outcome
+ * @returns The `Canceled` outcome
  * @example
  * ```ts
- * import { Cancelled } from "@sekhmet/job/end";
+ * import { Canceled } from "@sekhmet/job/end";
  * import { assertEquals } from "@std/assert";
  *
- * assertEquals(Cancelled().isCancelled(), true);
+ * assertEquals(Canceled().isCanceled(), true);
  * ```
  */
-export function Cancelled<T = never>(): JobEnd<T> {
-	return JobEnd.fromMini(mini.Cancelled());
+export function Canceled<T = never>(): JobEnd<T> {
+	return JobEnd.fromMini(mini.Canceled());
 }

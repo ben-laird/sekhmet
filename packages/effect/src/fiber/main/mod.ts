@@ -44,7 +44,7 @@ export type { FiberParams, Finalizer } from "../mini/mod.ts";
 
 /**
  * A Fiber represents a running instance of an effect.
- * It tracks the execution state and can be cancelled or queried for results.
+ * It tracks the execution state and can be canceled or queried for results.
  *
  * This is the main, method-chaining `Fiber`: every `self`-first function of the mini API is a method, and methods whose mini form returns `Fiber` return this class. It extends the mini {@linkcode mini.Fiber}, so instances work with the mini functions too.
  *
@@ -74,7 +74,7 @@ export class Fiber<I, T, E> extends mini.Fiber<I, T, E> {
 	 * import { Async } from "@sekhmet/effect/continuation";
 	 * import { Effect } from "@sekhmet/effect/effect/mini";
 	 * import { fork } from "@sekhmet/effect/fiber";
-	 * import { isCancelled } from "@sekhmet/effect/fiber-error/mini";
+	 * import { isCanceled } from "@sekhmet/effect/fiber-error/mini";
 	 * import { Runtime } from "@sekhmet/effect/runtime";
 	 * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 	 * import { isErrAnd } from "@sekhmet/enum/result/mini";
@@ -92,15 +92,15 @@ export class Fiber<I, T, E> extends mini.Fiber<I, T, E> {
 	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
 	 * });
 	 * const fiber = fork(runtime, forever);
-	 * const endedCancelled: boolean[] = [];
+	 * const endedCanceled: boolean[] = [];
 	 * fiber.join((result) => {
-	 *   endedCancelled.push(isErrAnd(result, (error) => isCancelled(error)));
+	 *   endedCanceled.push(isErrAnd(result, (error) => isCanceled(error)));
 	 * });
 	 *
 	 * fiber.cancel();
 	 *
 	 * assertEquals(cleanedUp, true);
-	 * assertEquals(endedCancelled, [true]);
+	 * assertEquals(endedCanceled, [true]);
 	 * ```
 	 * @see {@link mini.cancel}
 	 */

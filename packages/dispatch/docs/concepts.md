@@ -44,7 +44,7 @@ package is a type error, and panics (`Panic (dispatch/IllegalConstructor)`,
 caused by an issue of that code) if the types are bypassed. Signals come
 from a controller, a combinator or a static.
 
-A `DispatchSignal` is covariant in `T`: a signal of `"done" | "cancelled"` is
+A `DispatchSignal` is covariant in `T`: a signal of `"done" | "canceled"` is
 a signal of `string`, since a reader of the wider type is happy with any
 narrower value.
 

@@ -4,7 +4,7 @@ A small effect system for TypeScript. An `Effect<I, T, E>` describes a
 computation that takes an input `I` and either succeeds with `T` or fails with a
 typed error `E`. Nothing runs until you `fork` the effect on a `Runtime`, which
 runs it on a lightweight **fiber** driven by a **scheduler** you choose. Fibers
-can be joined, cancelled (running cleanup), and composed concurrently.
+can be joined, canceled (running cleanup), and composed concurrently.
 
 ## Install
 
@@ -68,10 +68,10 @@ enum has a constructor per variant, `is…` predicates, accessors and the
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { Cancelled, Failed } from "@sekhmet/effect/fiber-error";
+import { Canceled, Failed } from "@sekhmet/effect/fiber-error";
 
 assertEquals(Failed("offline").unwrapFailed(), "offline");
-assertEquals(Cancelled().isCancelled(), true);
+assertEquals(Canceled().isCanceled(), true);
 ```
 
 Each style hands out its own values, and both read the same fibers. Main's
@@ -117,7 +117,7 @@ assertEquals(
 | `@sekhmet/effect/effect-error`    | `EffectError`: `Failed`, `ExceptionOccurred`                                                                                                |
 | `@sekhmet/effect/execution`       | `fork`                                                                                                                                      |
 | `@sekhmet/effect/fiber`           | `Fiber`, `fork`                                                                                                                             |
-| `@sekhmet/effect/fiber-error`     | `FiberError`: `Failed`, `Cancelled`, `Panicked`; and `FiberResult`                                                                          |
+| `@sekhmet/effect/fiber-error`     | `FiberError`: `Failed`, `Canceled`, `Panicked`; and `FiberResult`                                                                           |
 | `@sekhmet/effect/fiber-state`     | `FiberState`: `Queued`, `Running`, `Suspended`, `Complete`                                                                                  |
 | `@sekhmet/effect/continuation`    | `Continuation`: `Ready`, `Async`, `Deferred`, `Chained`, the steps an effect returns                                                        |
 | `@sekhmet/effect/runtime`         | `Runtime`: an effect's input and scheduler                                                                                                  |

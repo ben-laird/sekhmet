@@ -49,7 +49,7 @@ the variant's payload. `async` is kept, though it reads like the keyword
 
 - **A variant with no payload has no `…And` predicate, accessor or
   unwrap**, since it holds nothing to test or return: `FiberError`'s
-  `Cancelled`, and all three of `SchedulerState`'s variants (`Idle`,
+  `Canceled`, and all three of `SchedulerState`'s variants (`Idle`,
   `Scheduled`, `Running`). `SchedulerState` so has predicates only.
 
 ### The root barrel leaves out the ambiguous constructors (owner, 2026-11-30)
@@ -534,7 +534,7 @@ the owner, 2026-12-02 (#215)._
 early resolution was held in a variable that `undefined` also meant "not
 resolved", so `resolve(undefined)` called before the function returned left the
 fiber `Suspended` for good. It is now held in a box, so the fiber goes on and
-ends `Panicked` as above; and a fiber cancelled during that setup skips the
+ends `Panicked` as above; and a fiber canceled during that setup skips the
 cleanup, as for any work that resolved early.
 
 **A turn continued after a yield is `Running`.** A turn that a yielding

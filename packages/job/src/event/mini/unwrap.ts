@@ -9,7 +9,7 @@
 import { assertIsolated, match, union } from "@sekhmet/enum/core/mini";
 import type {
 	BlockedEvent,
-	CancelledEvent,
+	CanceledEvent,
 	FinishedEvent,
 	JobEvent,
 	SkippedEvent,
@@ -94,7 +94,7 @@ export function unwrapStartedOr(
 		Finished: () => fallback,
 		Skipped: () => fallback,
 		Blocked: () => fallback,
-		Cancelled: () => fallback,
+		Canceled: () => fallback,
 	});
 }
 
@@ -126,7 +126,7 @@ export function unwrapStartedOrElse(
 		Finished: () => fallback(self),
 		Skipped: () => fallback(self),
 		Blocked: () => fallback(self),
-		Cancelled: () => fallback(self),
+		Canceled: () => fallback(self),
 	});
 }
 
@@ -206,7 +206,7 @@ export function unwrapStepStartedOr(
 		Finished: () => fallback,
 		Skipped: () => fallback,
 		Blocked: () => fallback,
-		Cancelled: () => fallback,
+		Canceled: () => fallback,
 	});
 }
 
@@ -238,7 +238,7 @@ export function unwrapStepStartedOrElse(
 		Finished: () => fallback(self),
 		Skipped: () => fallback(self),
 		Blocked: () => fallback(self),
-		Cancelled: () => fallback(self),
+		Canceled: () => fallback(self),
 	});
 }
 
@@ -321,7 +321,7 @@ export function unwrapStepSucceededOr(
 		Finished: () => fallback,
 		Skipped: () => fallback,
 		Blocked: () => fallback,
-		Cancelled: () => fallback,
+		Canceled: () => fallback,
 	});
 }
 
@@ -353,7 +353,7 @@ export function unwrapStepSucceededOrElse(
 		Finished: () => fallback(self),
 		Skipped: () => fallback(self),
 		Blocked: () => fallback(self),
-		Cancelled: () => fallback(self),
+		Canceled: () => fallback(self),
 	});
 }
 
@@ -439,7 +439,7 @@ export function unwrapStepFailedOr(
 		Finished: () => fallback,
 		Skipped: () => fallback,
 		Blocked: () => fallback,
-		Cancelled: () => fallback,
+		Canceled: () => fallback,
 	});
 }
 
@@ -472,7 +472,7 @@ export function unwrapStepFailedOrElse(
 		Finished: () => fallback(self),
 		Skipped: () => fallback(self),
 		Blocked: () => fallback(self),
-		Cancelled: () => fallback(self),
+		Canceled: () => fallback(self),
 	});
 }
 
@@ -555,7 +555,7 @@ export function unwrapFinishedOr(
 		Finished: (value) => value,
 		Skipped: () => fallback,
 		Blocked: () => fallback,
-		Cancelled: () => fallback,
+		Canceled: () => fallback,
 	});
 }
 
@@ -588,7 +588,7 @@ export function unwrapFinishedOrElse(
 		Finished: (value) => value,
 		Skipped: () => fallback(self),
 		Blocked: () => fallback(self),
-		Cancelled: () => fallback(self),
+		Canceled: () => fallback(self),
 	});
 }
 
@@ -668,7 +668,7 @@ export function unwrapSkippedOr(
 		Finished: () => fallback,
 		Skipped: (value) => value,
 		Blocked: () => fallback,
-		Cancelled: () => fallback,
+		Canceled: () => fallback,
 	});
 }
 
@@ -700,7 +700,7 @@ export function unwrapSkippedOrElse(
 		Finished: () => fallback(self),
 		Skipped: (value) => value,
 		Blocked: () => fallback(self),
-		Cancelled: () => fallback(self),
+		Canceled: () => fallback(self),
 	});
 }
 
@@ -717,10 +717,10 @@ export function unwrapSkippedOrElse(
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
  * import { Panic } from "@sekhmet/primordials/panic";
- * import { Blocked, Cancelled, expectBlocked } from "@sekhmet/job/event/mini";
+ * import { Blocked, Canceled, expectBlocked } from "@sekhmet/job/event/mini";
  *
  * assertEquals(expectBlocked(Blocked({ job: "deploy", blockedBy: ["build"] }), "must be Blocked"), { job: "deploy", blockedBy: ["build"] });
- * assertThrows(() => expectBlocked(Cancelled({ job: "deploy" }), "must be Blocked"), Panic, "must be Blocked");
+ * assertThrows(() => expectBlocked(Canceled({ job: "deploy" }), "must be Blocked"), Panic, "must be Blocked");
  * ```
  */
 export function expectBlocked(self: JobEvent, message: string): BlockedEvent {
@@ -742,10 +742,10 @@ export function expectBlocked(self: JobEvent, message: string): BlockedEvent {
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
  * import { Panic } from "@sekhmet/primordials/panic";
- * import { Blocked, Cancelled, unwrapBlocked } from "@sekhmet/job/event/mini";
+ * import { Blocked, Canceled, unwrapBlocked } from "@sekhmet/job/event/mini";
  *
  * assertEquals(unwrapBlocked(Blocked({ job: "deploy", blockedBy: ["build"] })), { job: "deploy", blockedBy: ["build"] });
- * assertThrows(() => unwrapBlocked(Cancelled({ job: "deploy" })), Panic, "JobEvent unwrapBlocked failed!");
+ * assertThrows(() => unwrapBlocked(Canceled({ job: "deploy" })), Panic, "JobEvent unwrapBlocked failed!");
  * ```
  */
 export function unwrapBlocked(self: JobEvent): BlockedEvent {
@@ -763,9 +763,9 @@ export function unwrapBlocked(self: JobEvent): BlockedEvent {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Blocked, Cancelled, unwrapBlockedOr } from "@sekhmet/job/event/mini";
+ * import { Blocked, Canceled, unwrapBlockedOr } from "@sekhmet/job/event/mini";
  *
- * assertEquals(unwrapBlockedOr(Cancelled({ job: "deploy" }), { job: "none", blockedBy: [] }), { job: "none", blockedBy: [] });
+ * assertEquals(unwrapBlockedOr(Canceled({ job: "deploy" }), { job: "none", blockedBy: [] }), { job: "none", blockedBy: [] });
  * ```
  */
 export function unwrapBlockedOr(
@@ -780,7 +780,7 @@ export function unwrapBlockedOr(
 		Finished: () => fallback,
 		Skipped: () => fallback,
 		Blocked: (value) => value,
-		Cancelled: () => fallback,
+		Canceled: () => fallback,
 	});
 }
 
@@ -795,9 +795,9 @@ export function unwrapBlockedOr(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Blocked, Cancelled, unwrapBlockedOrElse } from "@sekhmet/job/event/mini";
+ * import { Blocked, Canceled, unwrapBlockedOrElse } from "@sekhmet/job/event/mini";
  *
- * assertEquals(unwrapBlockedOrElse(Cancelled({ job: "deploy" }), () => ({ job: "none", blockedBy: [] })), { job: "none", blockedBy: [] });
+ * assertEquals(unwrapBlockedOrElse(Canceled({ job: "deploy" }), () => ({ job: "none", blockedBy: [] })), { job: "none", blockedBy: [] });
  * ```
  */
 export function unwrapBlockedOrElse(
@@ -812,16 +812,16 @@ export function unwrapBlockedOrElse(
 		Finished: () => fallback(self),
 		Skipped: () => fallback(self),
 		Blocked: (value) => value,
-		Cancelled: () => fallback(self),
+		Canceled: () => fallback(self),
 	});
 }
 
 /**
- * Returns what the event names if it is `Cancelled`, or panics with
+ * Returns what the event names if it is `Canceled`, or panics with
  * `message` otherwise.
  *
  * @param self The event to unwrap
- * @param message The panic's message if it is not `Cancelled`
+ * @param message The panic's message if it is not `Canceled`
  * @returns What it names
  * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
@@ -829,64 +829,61 @@ export function unwrapBlockedOrElse(
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
  * import { Panic } from "@sekhmet/primordials/panic";
- * import { Cancelled, expectCancelled, Started } from "@sekhmet/job/event/mini";
+ * import { Canceled, expectCanceled, Started } from "@sekhmet/job/event/mini";
  *
- * assertEquals(expectCancelled(Cancelled({ job: "deploy" }), "must be Cancelled"), { job: "deploy" });
- * assertThrows(() => expectCancelled(Started({ job: "build" }), "must be Cancelled"), Panic, "must be Cancelled");
+ * assertEquals(expectCanceled(Canceled({ job: "deploy" }), "must be Canceled"), { job: "deploy" });
+ * assertThrows(() => expectCanceled(Started({ job: "build" }), "must be Canceled"), Panic, "must be Canceled");
  * ```
  */
-export function expectCancelled(
-	self: JobEvent,
-	message: string,
-): CancelledEvent {
-	assertIsolated(self, "Cancelled", message);
+export function expectCanceled(self: JobEvent, message: string): CanceledEvent {
+	assertIsolated(self, "Canceled", message);
 
 	return union(self);
 }
 
 /**
- * Returns what the event names if it is `Cancelled`, or panics otherwise.
- * Prefer {@linkcode expectCancelled}, whose message says why it should be
- * `Cancelled`.
+ * Returns what the event names if it is `Canceled`, or panics otherwise.
+ * Prefer {@linkcode expectCanceled}, whose message says why it should be
+ * `Canceled`.
  *
  * @param self The event to unwrap
  * @returns What it names
- * @throws {Panic} JobEvent unwrapCancelled failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
+ * @throws {Panic} JobEvent unwrapCanceled failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
  *
  * @example
  * ```ts
  * import { assertEquals, assertThrows } from "@std/assert";
  * import { Panic } from "@sekhmet/primordials/panic";
- * import { Cancelled, Started, unwrapCancelled } from "@sekhmet/job/event/mini";
+ * import { Canceled, Started, unwrapCanceled } from "@sekhmet/job/event/mini";
  *
- * assertEquals(unwrapCancelled(Cancelled({ job: "deploy" })), { job: "deploy" });
- * assertThrows(() => unwrapCancelled(Started({ job: "build" })), Panic, "JobEvent unwrapCancelled failed!");
+ * assertEquals(unwrapCanceled(Canceled({ job: "deploy" })), { job: "deploy" });
+ * assertThrows(() => unwrapCanceled(Started({ job: "build" })), Panic, "JobEvent unwrapCanceled failed!");
  * ```
  */
-export function unwrapCancelled(self: JobEvent): CancelledEvent {
-	return expectCancelled(self, "JobEvent unwrapCancelled failed!");
+export function unwrapCanceled(self: JobEvent): CanceledEvent {
+	return expectCanceled(self, "JobEvent unwrapCanceled failed!");
 }
 
 /**
- * Returns what the event names if it is `Cancelled`, or `fallback`
+ * Returns what the event names if it is `Canceled`, or `fallback`
  * otherwise.
  *
  * @param self The event to unwrap
- * @param fallback What to return if it is not `Cancelled`
+ * @param fallback What to return if it is not `Canceled`
  * @returns What it names, or `fallback`
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Cancelled, Started, unwrapCancelledOr } from "@sekhmet/job/event/mini";
+ * import { Canceled, Started, unwrapCanceledOr } from "@sekhmet/job/event/mini";
  *
- * assertEquals(unwrapCancelledOr(Started({ job: "build" }), { job: "none" }), { job: "none" });
+ * assertEquals(unwrapCanceledOr(Started({ job: "build" }), { job: "none" }), { job: "none" });
  * ```
  */
-export function unwrapCancelledOr(
+export function unwrapCanceledOr(
 	self: JobEvent,
-	fallback: CancelledEvent,
-): CancelledEvent {
+	fallback: CanceledEvent,
+): CanceledEvent {
 	return match(self)({
 		Started: () => fallback,
 		StepStarted: () => fallback,
@@ -895,30 +892,30 @@ export function unwrapCancelledOr(
 		Finished: () => fallback,
 		Skipped: () => fallback,
 		Blocked: () => fallback,
-		Cancelled: (value) => value,
+		Canceled: (value) => value,
 	});
 }
 
 /**
- * Returns what the event names if it is `Cancelled`, or computes it from
+ * Returns what the event names if it is `Canceled`, or computes it from
  * the event otherwise.
  *
  * @param self The event to unwrap
- * @param fallback Computes what to return from the event, if it is not `Cancelled`
+ * @param fallback Computes what to return from the event, if it is not `Canceled`
  * @returns What it names, or `fallback`'s
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Cancelled, Started, unwrapCancelledOrElse } from "@sekhmet/job/event/mini";
+ * import { Canceled, Started, unwrapCanceledOrElse } from "@sekhmet/job/event/mini";
  *
- * assertEquals(unwrapCancelledOrElse(Started({ job: "build" }), () => ({ job: "none" })), { job: "none" });
+ * assertEquals(unwrapCanceledOrElse(Started({ job: "build" }), () => ({ job: "none" })), { job: "none" });
  * ```
  */
-export function unwrapCancelledOrElse(
+export function unwrapCanceledOrElse(
 	self: JobEvent,
-	fallback: (other: JobEvent) => CancelledEvent,
-): CancelledEvent {
+	fallback: (other: JobEvent) => CanceledEvent,
+): CanceledEvent {
 	return match(self)({
 		Started: () => fallback(self),
 		StepStarted: () => fallback(self),
@@ -927,6 +924,6 @@ export function unwrapCancelledOrElse(
 		Finished: () => fallback(self),
 		Skipped: () => fallback(self),
 		Blocked: () => fallback(self),
-		Cancelled: (value) => value,
+		Canceled: (value) => value,
 	});
 }

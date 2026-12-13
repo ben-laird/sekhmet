@@ -27,7 +27,7 @@ export type AllValues<R> = {
  *
  * 1. any unhealthy (`Failed` or `Blocked`): `Blocked`, naming those keys in
  *    order;
- * 2. any `Cancelled`: `Cancelled`;
+ * 2. any `Canceled`: `Canceled`;
  * 3. any `Skipped`: `Skipped`;
  * 4. otherwise every one succeeded: `Succeeded` with their values, keyed the
  *    same. An empty record succeeds, as `Promise.all([])` does.

@@ -19,7 +19,7 @@ import {
 } from "@std/assert";
 import { type EndReport, Lifetime, Phase, Registration } from "@/mod.ts";
 
-type Cause = "done" | "cancelled" | "shutdown";
+type Cause = "done" | "canceled" | "shutdown";
 
 /**
  * A promise that keeps every promise its `then` returns, so a test can catch
@@ -187,7 +187,7 @@ Deno.test("phase hands out a main Phase, whose Ended report is a main Result", (
 	assertInstanceOf(report, Result, "Ended's report should be a main Result");
 
 	assertEquals(
-		report.unwrapOr("cancelled"),
+		report.unwrapOr("canceled"),
 		CAUSE,
 		"a clean end's report should be Ok of the cause",
 	);
@@ -378,7 +378,7 @@ Deno.test("a pending AfterEnd vow is a main Vow that settles to a main Result", 
 Deno.test("the phase is Ending while an async teardown runs", async () => {
 	// Given: a lifetime whose cleanup awaits
 	/** Why the lifetime ends. */
-	const CAUSE = "cancelled";
+	const CAUSE = "canceled";
 
 	const root = app();
 	root.defer(() => Promise.resolve());
@@ -428,7 +428,7 @@ Deno.test("teardown runs in reverse acquisition order, cleanups and children ali
 Deno.test("ending is one-way and idempotent: the first cause wins", () => {
 	// Given: a lifetime
 	/** The cause the lifetime is ended with first. */
-	const FIRST = "cancelled";
+	const FIRST = "canceled";
 
 	/** The cause it is ended with again, which should lose. */
 	const SECOND = "done";
@@ -508,7 +508,7 @@ Deno.test("an async cleanup is awaited before the next entry runs", async () => 
 Deno.test("every cleanup runs and receives the cause; a throw is a Panic in the report", () => {
 	// Given: three cleanups, the middle one throwing
 	/** Why the lifetime ends. */
-	const CAUSE = "cancelled";
+	const CAUSE = "canceled";
 
 	/** Why the middle cleanup throws. */
 	const SOCKET_CLOSED = "socket already closed";
@@ -703,7 +703,7 @@ Deno.test("unregistering removes a cleanup only while Alive", () => {
 Deno.test("each transition is a DispatchSignal: ending carries the cause, ended the report", () => {
 	// Given: a lifetime with a cleanup, observers of both transitions, and a platform signal
 	/** Why the lifetime ends. */
-	const CAUSE = "cancelled";
+	const CAUSE = "canceled";
 
 	const root = app();
 	const heard: string[] = [];
@@ -714,7 +714,7 @@ Deno.test("each transition is a DispatchSignal: ending carries the cause, ended 
 	);
 	const forFetch = root.ending.toAbortSignal();
 
-	// When: it's cancelled
+	// When: it's canceled
 	root.end(CAUSE);
 
 	// Then: ending before teardown, ended after it; the AbortSignal carries the cause
@@ -982,7 +982,7 @@ Deno.test("adopting into an ending parent ends the child at once; adopting an en
 Deno.test("adopting during the parent's teardown ends the child with the mapped cause", () => {
 	// Given: a parent whose cleanup adopts a child while it ends
 	/** Why the parent ends. */
-	const CAUSE = "cancelled";
+	const CAUSE = "canceled";
 
 	const { panics } = recordingPanics();
 	const parent = app();
@@ -1018,7 +1018,7 @@ Deno.test("adopting during the parent's teardown ends the child with the mapped 
 Deno.test("endWhen links a lifetime to outside signals; the first to dispatch decides", () => {
 	// Given: a lifetime that ends on a timeout or a user's cancel
 	/** The cause the user's cancel dispatches first. */
-	const USER_CAUSE = "cancelled";
+	const USER_CAUSE = "canceled";
 
 	const { panics } = recordingPanics();
 	const root = new Lifetime<undefined, Cause>({ value: undefined, panics });
@@ -1054,7 +1054,7 @@ Deno.test("endWhen's link is released by its Unsubscribe, or when the lifetime e
 	const wasLinked = unlink();
 	ended.end(ENDED_CAUSE);
 	const stillLinked = release();
-	signal.dispatch("cancelled");
+	signal.dispatch("canceled");
 
 	// Then: the unlinked one stays alive; the ended one had already let go
 	assert(wasLinked, "a live link should report that it was unlinked");

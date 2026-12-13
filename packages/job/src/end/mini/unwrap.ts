@@ -84,7 +84,7 @@ export function unwrapOr<T>(self: JobEnd<T>, fallback: T): T {
 		Failed: () => fallback,
 		Skipped: () => fallback,
 		Blocked: () => fallback,
-		Cancelled: () => fallback,
+		Canceled: () => fallback,
 	});
 }
 
@@ -114,7 +114,7 @@ export function unwrapOrElse<T>(
 		Failed: () => fallback(self),
 		Skipped: () => fallback(self),
 		Blocked: () => fallback(self),
-		Cancelled: () => fallback(self),
+		Canceled: () => fallback(self),
 	});
 }
 
@@ -190,7 +190,7 @@ export function unwrapFailedOr<T>(self: JobEnd<T>, fallback: unknown): unknown {
 		Failed: (held) => held,
 		Skipped: () => fallback,
 		Blocked: () => fallback,
-		Cancelled: () => fallback,
+		Canceled: () => fallback,
 	});
 }
 
@@ -220,7 +220,7 @@ export function unwrapFailedOrElse<T>(
 		Failed: (held) => held,
 		Skipped: () => fallback(self),
 		Blocked: () => fallback(self),
-		Cancelled: () => fallback(self),
+		Canceled: () => fallback(self),
 	});
 }
 
@@ -302,7 +302,7 @@ export function unwrapBlockedOr<T>(
 		Failed: () => fallback,
 		Skipped: () => fallback,
 		Blocked: (held) => held,
-		Cancelled: () => fallback,
+		Canceled: () => fallback,
 	});
 }
 
@@ -332,6 +332,6 @@ export function unwrapBlockedOrElse<T>(
 		Failed: () => fallback(self),
 		Skipped: () => fallback(self),
 		Blocked: (held) => held,
-		Cancelled: () => fallback(self),
+		Canceled: () => fallback(self),
 	});
 }

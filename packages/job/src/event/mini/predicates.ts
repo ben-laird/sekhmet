@@ -13,7 +13,7 @@ import {
 } from "@sekhmet/enum/core/mini";
 import type {
 	BlockedEvent,
-	CancelledEvent,
+	CanceledEvent,
 	FinishedEvent,
 	JobEvent,
 	JobEventVariants,
@@ -451,10 +451,10 @@ export function isSkippedAnd(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Blocked, Cancelled, isBlocked } from "@sekhmet/job/event/mini";
+ * import { Blocked, Canceled, isBlocked } from "@sekhmet/job/event/mini";
  *
  * assertEquals(isBlocked(Blocked({ job: "deploy", blockedBy: ["build"] })), true);
- * assertEquals(isBlocked(Cancelled({ job: "deploy" })), false);
+ * assertEquals(isBlocked(Canceled({ job: "deploy" })), false);
  * ```
  */
 export function isBlocked(
@@ -510,30 +510,30 @@ export function isBlockedAnd(
 }
 
 /**
- * Checks whether an event is `Cancelled`: a job was cancelled before or while its body ran.
+ * Checks whether an event is `Canceled`: a job was canceled before or while its body ran.
  *
  * Narrows the variant, so what it names can be read directly.
  *
  * @param self The event to check
- * @returns Whether it is `Cancelled`
+ * @returns Whether it is `Canceled`
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Cancelled, isCancelled, Started } from "@sekhmet/job/event/mini";
+ * import { Canceled, isCanceled, Started } from "@sekhmet/job/event/mini";
  *
- * assertEquals(isCancelled(Cancelled({ job: "deploy" })), true);
- * assertEquals(isCancelled(Started({ job: "build" })), false);
+ * assertEquals(isCanceled(Canceled({ job: "deploy" })), true);
+ * assertEquals(isCanceled(Started({ job: "build" })), false);
  * ```
  */
-export function isCancelled(
+export function isCanceled(
 	self: JobEvent,
-): self is Enum<Isolate<JobEventVariants, "Cancelled">> & JobEvent {
-	return isolate(self, "Cancelled");
+): self is Enum<Isolate<JobEventVariants, "Canceled">> & JobEvent {
+	return isolate(self, "Canceled");
 }
 
 /**
- * Checks whether an event is `Cancelled`, and what it names
+ * Checks whether an event is `Canceled`, and what it names
  * satisfies a predicate.
  *
  * On an event already narrowed to that variant, it returns a
@@ -543,37 +543,37 @@ export function isCancelled(
  *
  * @param self The event to check
  * @param predicate Tests what it names
- * @returns Whether it is `Cancelled` and the predicate holds
+ * @returns Whether it is `Canceled` and the predicate holds
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Cancelled, isCancelledAnd } from "@sekhmet/job/event/mini";
+ * import { Canceled, isCanceledAnd } from "@sekhmet/job/event/mini";
  *
- * assertEquals(isCancelledAnd(Cancelled({ job: "deploy" }), () => true), true);
- * assertEquals(isCancelledAnd(Cancelled({ job: "deploy" }), () => false), false);
+ * assertEquals(isCanceledAnd(Canceled({ job: "deploy" }), () => true), true);
+ * assertEquals(isCanceledAnd(Canceled({ job: "deploy" }), () => false), false);
  * ```
  */
-export function isCancelledAnd(
-	self: Enum<Isolate<JobEventVariants, "Cancelled">> & JobEvent,
-	predicate: (cancelled: CancelledEvent) => boolean,
+export function isCanceledAnd(
+	self: Enum<Isolate<JobEventVariants, "Canceled">> & JobEvent,
+	predicate: (canceled: CanceledEvent) => boolean,
 ): boolean;
 /**
- * Checks whether an event is `Cancelled`, and what it names
+ * Checks whether an event is `Canceled`, and what it names
  * satisfies a predicate, narrowing the variant when it is: the form for
- * an event not yet narrowed to `Cancelled`.
+ * an event not yet narrowed to `Canceled`.
  *
  * @param self The event to check
  * @param predicate Tests what it names
- * @returns Whether it is `Cancelled` and the predicate holds
+ * @returns Whether it is `Canceled` and the predicate holds
  */
-export function isCancelledAnd(
+export function isCanceledAnd(
 	self: JobEvent,
-	predicate: (cancelled: CancelledEvent) => boolean,
-): self is Enum<Isolate<JobEventVariants, "Cancelled">> & JobEvent;
-export function isCancelledAnd(
+	predicate: (canceled: CanceledEvent) => boolean,
+): self is Enum<Isolate<JobEventVariants, "Canceled">> & JobEvent;
+export function isCanceledAnd(
 	self: JobEvent,
-	predicate: (cancelled: CancelledEvent) => boolean,
+	predicate: (canceled: CanceledEvent) => boolean,
 ): boolean {
-	return isolateAnd(self, "Cancelled", predicate);
+	return isolateAnd(self, "Canceled", predicate);
 }

@@ -153,7 +153,7 @@ interface OwnerLink<out C> {
  * import { Lifetime } from "@sekhmet/lifetime";
  * import { assertEquals } from "@std/assert";
  *
- * type Cause = "done" | "cancelled";
+ * type Cause = "done" | "canceled";
  *
  * const app = new Lifetime<undefined, Cause>({
  * 	value: undefined,
@@ -169,9 +169,9 @@ interface OwnerLink<out C> {
  * });
  *
  * assertEquals(db.with((conn) => conn.port), Some(5432));
- * app.end("cancelled");
+ * app.end("canceled");
  * assertEquals(db.with((conn) => conn.port), None());
- * assertEquals(order, ["close db: cancelled", "close logs"]);
+ * assertEquals(order, ["close db: canceled", "close logs"]);
  * ```
  */
 export class Lifetime<T, C> {
@@ -766,8 +766,8 @@ export class Lifetime<T, C> {
 	 * const cancel = new DispatchController<string>({ panics });
 	 * lifetime.endWhen(cancel.signal);
 	 *
-	 * cancel.dispatch("user cancelled");
-	 * assertEquals(lifetime.ending.poll(), Ready("user cancelled"));
+	 * cancel.dispatch("user canceled");
+	 * assertEquals(lifetime.ending.poll(), Ready("user canceled"));
 	 * ```
 	 */
 	endWhen(signal: DispatchSignal<C>): Unsubscribe {
@@ -829,11 +829,11 @@ export class Lifetime<T, C> {
 	 * 	value: undefined,
 	 * 	panics: definePanicRuntime(),
 	 * });
-	 * const first = lifetime.end("cancelled");
+	 * const first = lifetime.end("canceled");
 	 * const second = lifetime.end("done");
 	 *
 	 * assert(first === second && first === lifetime.ended);
-	 * assertEquals(first.poll(), Ready(Ok("cancelled")));
+	 * assertEquals(first.poll(), Ready(Ok("canceled")));
 	 * ```
 	 */
 	end(cause: C): DispatchSignal<EndReport<C>> {
