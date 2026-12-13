@@ -89,7 +89,8 @@ const INERT_KEYS: ReadonlySet<PropertyKey> = new Set<PropertyKey>([
  * - the items of an iterable, up to `iterations` of them: a `Map`'s entries,
  *   a `Set`'s values, an array's, a generator's, any `Symbol.iterator`'s;
  * - each function, called with no arguments, then once with each kind of
- *   probe as its first three arguments: a recording function, and a
+ *   probe as its first three arguments, and constructed with each of those
+ *   argument lists, so a reachable constructor shows what it mints: a recording function, and a
  *   recording Proxy whose every property is another probe. A method is
  *   called on its holder, once per argument list and never again bare, and
  *   each call runs on a fresh instance: the walk rebuilds the holder from its
@@ -381,6 +382,10 @@ function walkOne({
 							const fn = describe(fresh.holder, key)?.value;
 							return invoke({ fn, self: fresh.self, args });
 						},
+						construct: (args) => {
+							const fn = describe(freshHolder().holder, key)?.value;
+							return build({ fn, args });
+						},
 						route: keyRoute,
 						depth,
 						enqueue,
@@ -443,6 +448,7 @@ function walkOne({
 	if (typeof value === "function" && visit.asMethod !== true && depth < calls) {
 		callWith({
 			call: (args) => invoke({ fn: rebuild(), self: undefined, args }),
+			construct: (args) => build({ fn: rebuild(), args }),
 			route,
 			depth,
 			enqueue,
@@ -453,16 +459,20 @@ function walkOne({
 
 /**
  * Calls a function with no arguments, then once with each kind of probe in
- * its first three places, walking what each call gives.
+ * its first three places, and constructs it with each of those argument lists
+ * too, walking what each gives: a constructor reached is a way to mint a
+ * value, which a package's test must see.
  */
 function callWith({
 	call,
+	construct,
 	route,
 	depth,
 	enqueue,
 	probes,
 }: {
 	readonly call: (args: readonly unknown[]) => unknown;
+	readonly construct: (args: readonly unknown[]) => unknown;
 	readonly route: string;
 	readonly depth: number;
 	readonly enqueue: (visit: Visit) => void;
@@ -482,6 +492,34 @@ function callWith({
 			enqueue,
 		});
 	}
+	settle({
+		run: () => construct([]),
+		route: `new ${route}()`,
+		depth: depth + 1,
+		enqueue,
+	});
+	for (const probe of probes(`new ${route}`, depth)) {
+		settle({
+			run: () => construct([probe, probe, probe]),
+			route: `new ${route}(probes)`,
+			depth: depth + 1,
+			enqueue,
+		});
+	}
+}
+
+/**
+ * Constructs a function, if it is one; the engine throws for one that isn't
+ * a constructor (an arrow function, a method), which the caller walks.
+ */
+function build({
+	fn,
+	args,
+}: {
+	readonly fn: unknown;
+	readonly args: readonly unknown[];
+}): unknown {
+	return typeof fn === "function" ? Reflect.construct(fn, args) : undefined;
 }
 
 /** Runs one call, walking what it returns or, if it throws, what it threw. */

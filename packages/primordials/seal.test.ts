@@ -5,6 +5,7 @@
  * `box.constructor`.
  */
 
+import { reach } from "@~/tests/support/reach.ts";
 import {
 	assert,
 	assertEquals,
@@ -282,5 +283,35 @@ Deno.test("filling a slot twice throws", () => {
 		TypeError,
 		undefined,
 		"a second sealInto on one value should throw",
+	);
+});
+
+Deno.test("nothing a walk reaches or builds from a box opens", () => {
+	// Given: a sealer, and a factory of boxes that records each one it makes
+	const kernel = sealer<KernelState>();
+	const made = new Set<unknown>();
+
+	const box = (): Sealed => {
+		const fresh = kernel.seal({ count: 1 });
+		made.add(fresh);
+		return fresh;
+	};
+
+	// When: a reach walk starts from a box and from Sealed, and calls and
+	// constructs every function it reaches
+	const walk = reach({ roots: { box, Sealed: () => Sealed } });
+
+	// Then: every value it reached or handed out, but the boxes the sealer
+	// made, opens to undefined
+	const opened = [...walk.reached.keys(), ...walk.handed.keys()].filter(
+		(value) => !made.has(value) && kernel.unseal(value) !== undefined,
+	);
+
+	assertFalse(walk.exhausted, "the walk should finish within its budget");
+
+	assertEquals(
+		opened,
+		[],
+		"nothing built from what a box reaches should open with its sealer",
 	);
 });
