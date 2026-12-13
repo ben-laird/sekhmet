@@ -25,7 +25,7 @@ import { Ok } from "@sekhmet/panic/outcome";
 import { Done, Ending } from "@/src/ending/main/mod.ts";
 import type { Ending as MiniEnding } from "@/src/ending/mini/core.ts";
 import type { GraphNode } from "@/src/graph/main/mod.ts";
-import { frozen, openSender } from "@/src/kernel/seal.ts";
+import { frozen, openSender, type SenderKernel } from "@/src/kernel/seal.ts";
 import type { Presence } from "@/src/presence/main/mod.ts";
 import { mainAudience } from "@/src/receiver/main/forms.ts";
 import type { Receiver } from "@/src/receiver/main/receiver.ts";
@@ -409,20 +409,38 @@ export class Sender<in T> extends mini.Sender<T> {
 		targets: readonly Sender<SelfT>[],
 	): Sender<SelfT> {
 		const { panics } = openSender(this);
-		const all = [this, ...targets].map(openSender);
+		// Opened first, so a forged target panics before anything else runs
+		const all = [this, ...targets].map((target) => {
+			return { target, kernel: openSender(target) };
+		});
 		const reach = reachOf({
-			audiences: all.map((target) => target.audience),
+			audiences: all.map(({ kernel }) => kernel.audience),
 		});
 		return this.#derive<SelfT>({
-			pass: fanningOut({
-				sends: all.map(({ send }) => {
-					return (value: SelfT) => mainResult(send(value));
-				}),
-				reach,
-			}),
+			pass: fanningOut({ sends: all.map(Sender.#mainSend), reach }),
 			reach,
 			panics,
 		});
+	}
+
+	/**
+	 * How a fan-out sends to one opened target: a main sender's own
+	 * `deliver`, which hands back main values as they are, or, for a mini
+	 * sender, its kernel's `send` with the result converted to main.
+	 */
+	static #mainSend<U>({
+		target,
+		kernel,
+	}: {
+		readonly target: Sender<U>;
+		readonly kernel: SenderKernel<U>;
+	}): (value: U) => Result<void, Ending> {
+		if (#deliver in target) {
+			const deliver = target.#deliver;
+			return (value) => deliver(Next(value));
+		}
+		const { send } = kernel;
+		return (value) => mainResult(send(value));
 	}
 
 	/**

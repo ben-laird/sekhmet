@@ -1523,8 +1523,15 @@ is nun's phase 1 of it.
   sender over your own `deliver` grants nothing, and its kernel holds only
   what it was given, and the way to end its own lifetime. A derived
   sender sends through its source's kernel and closes itself through its
-  own, and main's `fanOut` converts each target's result to a main
-  `Result` of a main `Ending`, whichever form the target is.
+  own. Main's `fanOut` opens every target first, then sends to a main
+  target through that sender's own private `deliver`, which hands back a
+  main `Result` of a main `Ending` as it is, with no conversion; only a
+  mini target (passed past the types) goes through its kernel's `send`,
+  its result converted to main. The first cut sent every target through
+  the kernel and converted twice, three to four objects a send per
+  target: 1,000 sends to two targets measured 375-386 iterations a second
+  then and 437-446 now, interleaved runs on the same machine
+  (`deno bench`, channels and subscriptions included, not checked in).
 - **The senders nun builds are frozen,** and so is a main sender's
   `meta` (2026-12-13). A derived sender used to close itself with
   `view.close()`, read off a view any holder could write, so one holder's
