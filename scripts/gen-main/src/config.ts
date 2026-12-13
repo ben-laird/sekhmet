@@ -1648,6 +1648,21 @@ export const FEATURES: readonly Feature[] = [
 		].join("\n"),
 	},
 	{
+		entrypoint: "@sekhmet/atum/effect-end",
+		mini: "packages/atum/src/effect-end/mini/mod.ts",
+		output: "packages/atum/src/effect-end/main/mod.ts",
+		primary: "EffectEnd",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Disposed, Panicked } from "@sekhmet/atum/effect-end";',
+			"",
+			"assertEquals(Disposed().isDisposed(), true);",
+			'assertEquals(Panicked("boom").panicked().unwrap(), "boom");',
+		].join("\n"),
+	},
+	{
 		entrypoint: "@sekhmet/machine/rejection",
 		mini: "packages/machine/src/rejection/mini/mod.ts",
 		output: "packages/machine/src/rejection/main/mod.ts",

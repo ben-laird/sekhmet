@@ -101,6 +101,10 @@ collection. The workspace is defined in the root `deno.json` with packages under
 
 Packages (`packages/`):
 
+- `@sekhmet/atum` (prototype, `"publish": false`): fine-grained,
+  SolidJS-style reactivity built from a graph of `@sekhmet/nun` nodes
+  (#342, being built in phases); its decision record will be
+  `docs/decisions/atum.md`
 - `@sekhmet/breaker` (prototype, `"publish": false`): a circuit breaker on
   `@sekhmet/machine`: `Closed({ failures, era })`, `Open(since)`,
   `HalfOpen(trials)`, with the trip rule, probe rule and clock as
@@ -484,7 +488,7 @@ fix(@sekhmet/primordials): correct Struct type inference
 
 **Types**: `feat`, `fix`, `test`, `refactor`, `docs`, `chore`, `perf`
 
-**Scopes**: Use package names: `@sekhmet/breaker`, `@sekhmet/dispatch`, `@sekhmet/effect`, `@sekhmet/enum`,
+**Scopes**: Use package names: `@sekhmet/atum`, `@sekhmet/breaker`, `@sekhmet/dispatch`, `@sekhmet/effect`, `@sekhmet/enum`,
 `@sekhmet/issue`, `@sekhmet/job`, `@sekhmet/lifetime`, `@sekhmet/machine`, `@sekhmet/matrix`, `@sekhmet/nun`, `@sekhmet/panic`, `@sekhmet/primordials`, `@sekhmet/schema`,
 `@sekhmet/vow`, `@sekhmet/workflow`, and `@sekhmet/add`, `@sekhmet/ci`, `@sekhmet/compat`, `@sekhmet/compat-smoke`,
 `@sekhmet/dv`, `@sekhmet/dv-plugin`, `@sekhmet/gen-main`, `@sekhmet/playground`,

@@ -222,6 +222,7 @@ them with the local source, and works for unpublished packages too:
 ```txt
 sekhmet/
 ├── packages/         # Framework packages
+│   ├── atum/         # Fine-grained reactivity on nun: realm, signal, memo, effect (prototype, unpublished)
 │   ├── breaker/      # Circuit breaker on machine, and the Recovery it guards (prototype, unpublished)
 │   ├── dispatch/     # Typed one-shot signals (DispatchController, DispatchSignal)
 │   ├── effect/       # Effect system (effects, fibers, runtime, scheduler)
@@ -1118,6 +1119,7 @@ type(scope): description
 
 Use package names as scopes:
 
+- `@sekhmet/atum`
 - `@sekhmet/breaker`
 - `@sekhmet/dispatch`
 - `@sekhmet/effect`

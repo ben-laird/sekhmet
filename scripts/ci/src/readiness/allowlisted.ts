@@ -2,6 +2,25 @@ import type { AllowlistEntry } from "./allowlist.ts";
 import { RATCHETED } from "./ratcheted.ts";
 
 /**
+ * Each atum file, its public type, and the cross-package type it names
+ * (#11; atum is #342).
+ */
+const ATUM_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
+	["effect-end/main/mod.ts", "EffectEnd.prototype.panicked", "Option"],
+	["effect-end/main/mod.ts", "EffectEnd.prototype.isDisposed", "Enum"],
+	["effect-end/main/mod.ts", "EffectEnd.prototype.isDisposed", "Isolate"],
+	["effect-end/mini/accessors.ts", "panicked", "Option"],
+	["effect-end/mini/core.ts", "Variants", "Split"],
+	["effect-end/mini/core.ts", "EffectEnd", "Enum"],
+	...["isDisposed", "isPanicked", "isPanickedAnd"].flatMap((predicate) => {
+		return [
+			["effect-end/mini/predicates.ts", predicate, "Enum"] as const,
+			["effect-end/mini/predicates.ts", predicate, "Isolate"] as const,
+		];
+	}),
+];
+
+/**
  * Each nun file, its public type, and the cross-package type it names
  * (#11; nun is #113). Re-exporting one moves the error to the types it names
  * (`PanicBoundary` to `PanicRuntime`, then `Vow` and `Outcome`), so they stay.
@@ -1146,6 +1165,11 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 			privateTypeRef("vow/src/mini/predicates.ts", predicate, "Enum"),
 			privateTypeRef("vow/src/mini/predicates.ts", predicate, "Isolate"),
 		];
+	}),
+	// @sekhmet/atum (prototype, #342): its enum and options name enum's,
+	// option's, panic's, lifetime's and dispatch's types (#11)
+	...ATUM_PRIVATE_TYPE_REFS.map(([file, publicType, privateType]) => {
+		return privateTypeRef(`atum/src/${file}`, publicType, privateType);
 	}),
 	// @sekhmet/nun (prototype, #113): its enums and views name enum's, option's,
 	// result's and lifetime's types, which it doesn't re-export (#11)
