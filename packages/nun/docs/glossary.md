@@ -257,7 +257,9 @@ and [variant](../../../docs/glossary.md#variant), and
 - **Cause**: the send a delivery names (`causes`), which queued it. A
   delivery that runs at once nests inside its send's span; one queued
   behind another delivery runs later, in another span, and still names
-  its own send.
+  its own send. A late observer's delivery (the end of a node that has
+  ended, or a replayed latest value) is a `Delivery` to one observer that
+  names the send it hears.
 - **Traced link**: a link between two nodes traced by the same tracer,
   recorded by the node read as `Linked` when the reader attaches and
   `Unlinked` when it detaches. A link to a node traced by another tracer,

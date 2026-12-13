@@ -247,12 +247,18 @@ export const CLOSED: unique symbol = Symbol("nun.closed");
  * A traced node's side of its trace: the tracer it reports to, the id the
  * tracer gave it, and the ids of the sends still in its mailbox, oldest
  * first, so each delivery names the send that queued it (`undefined` for
- * a send whose `begin` threw, so the rest stay in step).
+ * a send whose `begin` threw, so the rest stay in step). It also keeps
+ * the send of the end it delivered, and of the latest value it delivered,
+ * so a late observer's delivery names the send it hears.
  */
 interface NodeTrace {
 	readonly tracer: Tracer;
 	readonly id: SubjectId;
 	readonly sent: (EventId | undefined)[];
+	/** The send of the end the node delivered, once it has. */
+	endSent: EventId | undefined;
+	/** The send of the latest value a replaying node delivered. */
+	latestSent: EventId | undefined;
 }
 
 /**
@@ -314,7 +320,9 @@ type Mail<T, R> = Signal<T, R> | { readonly greet: Entry<T, R> } | (() => void);
  * - **Traced, if asked.** A node built with a `tracer` reports to it: it
  *   opens itself (`Opened`), wraps each send it takes in a `Sent` span and
  *   each delivery in a `Delivery` span that names the send that queued it
- *   (it does the work itself, between the tracer's `begin` and `end`),
+ *   (it does the work itself, between the tracer's `begin` and `end`;
+ *   a late observer's end or replayed value is a `Delivery` to one
+ *   observer, naming the send it hears),
  *   records each link to an operator's output traced by the same tracer
  *   (`Linked`, `Unlinked`) and its finish (`Finished`), and tells the
  *   tracer each handle it builds (`identify`). Each tracer call is
@@ -397,7 +405,7 @@ export class Nun<T, R> implements Feed {
 	observeLink({ observer, into }: Link<T, R>): Detach {
 		const end = this.#end;
 		if (this.#ended && end !== undefined) {
-			this.#call({ observer, signal: end });
+			this.#greetLate({ observer, signal: end });
 			return () => {};
 		}
 		const entry: Entry<T, R> = { observer, into, detached: false };
@@ -767,6 +775,11 @@ export class Nun<T, R> implements Feed {
 		readonly signal: Signal<T, R>;
 	}): void {
 		const sent = trace.sent.shift();
+		if (isEnded(signal)) {
+			trace.endSent = sent;
+		} else if (this.#latest !== undefined) {
+			trace.latestSent = sent;
+		}
 		this.#span({
 			trace,
 			record: Delivery({
@@ -788,17 +801,55 @@ export class Nun<T, R> implements Feed {
 			return;
 		}
 		if (this.#ended && end !== undefined) {
-			this.#call({ observer: entry.observer, signal: end });
+			this.#greetLate({ observer: entry.observer, signal: end });
 			return;
 		}
 		this.#attach(entry);
 		const latest = this.#latest;
 		if (
 			latest !== undefined &&
-			!this.#call({ observer: entry.observer, signal: Next(latest.value) })
+			!this.#greetLate({
+				observer: entry.observer,
+				signal: Next(latest.value),
+			})
 		) {
 			this.#detach(entry);
 		}
+	}
+
+	/**
+	 * Delivers to one observer what it missed (the end, or the latest
+	 * value), inside a `Delivery` span to that one observer, caused by the
+	 * send it hears, if the node is traced.
+	 *
+	 * @returns Whether the observer heard it without throwing
+	 */
+	#greetLate({
+		observer,
+		signal,
+	}: {
+		readonly observer: Observer<T, R>;
+		readonly signal: Signal<T, R>;
+	}): boolean {
+		const trace = this.#trace;
+		if (trace === undefined) {
+			return this.#call({ observer, signal });
+		}
+		const sent = isEnded(signal) ? trace.endSent : trace.latestSent;
+		let heard = false;
+		this.#span({
+			trace,
+			record: Delivery({
+				node: trace.id,
+				signal: kindOf(signal),
+				observers: 1,
+			}),
+			causes: sent === undefined ? [] : [sent],
+			work: () => {
+				heard = this.#call({ observer, signal });
+			},
+		});
+		return heard;
 	}
 
 	#call({
@@ -841,7 +892,10 @@ function traceOf({
 			});
 		},
 	});
-	return id === undefined ? undefined : { tracer, id, sent: [] };
+	if (id === undefined) {
+		return undefined;
+	}
+	return { tracer, id, sent: [], endSent: undefined, latestSent: undefined };
 }
 
 /** The `Tracer` member a node called: what a `nun/TracerThrew` names. */

@@ -491,3 +491,37 @@ Deno.test("a throwing end is reported each time, and the node works on", () => {
 		"each throwing end should be reported",
 	);
 });
+
+Deno.test("a late observer of an ended node hears the end in a Delivery span named after the end's send", () => {
+	// Given: a traced channel that has ended
+	const { tracer, heard } = recordingTracer();
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+		tracer,
+	});
+	sender.done();
+	const endSent = heard.find((call) => {
+		return call.record?.kind === "Sent" && call.record.signal === "Ended";
+	});
+	const before = heard.length;
+
+	// When: an observer subscribes late
+	const late = listen(receiver);
+
+	// Then: it heard the end, inside a Delivery to one observer caused by the end's send
+	assertEquals(late, ["end"], "the late observer should hear the end");
+
+	assertEquals(
+		heard.slice(before),
+		[
+			{
+				id: before + 1,
+				as: "begin",
+				record: { kind: "Delivery", node: 1, signal: "Ended", observers: 1 },
+				causes: [endSent?.id ?? 0],
+			},
+			{ id: before + 2, as: "end" },
+		],
+		"the late delivery should be traced, naming the end's send",
+	);
+});

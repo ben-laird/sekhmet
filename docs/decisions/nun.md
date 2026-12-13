@@ -1423,7 +1423,14 @@ representations, never access. Amended per phase of #356.
   moment before its delivery begins, and thoth delivers to consumers when
   the trace is quiet (thoth T8), so a consumer would run inside `deliver`,
   before the signal is posted, and a send from it would overtake the one
-  being made. As a span, the send and its delivery are one unit. `Sent`
+  being made. As a span, the send and its delivery are one unit.
+  _Amended after the phase 0-3 review (2026-12-13):_ an observer that
+  attaches to a node whose end was delivered hears the end at once, and
+  a replaying node greets each new observer with its latest value; both
+  were untraced. Each is now a `Delivery` span to that one observer
+  (`observers: 1`), caused by the send it hears: the node keeps the id of
+  its end's send, and of its latest value's, in its `NodeTrace`. This
+  covers an operator that ended as it was built (`operate`'s `ended`). `Sent`
   stays a span under `begin`/`end`: nun now drives it, posting between
   the two.
 - **The topology is traced where the kernel records a link** (phase 3,
