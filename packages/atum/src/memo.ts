@@ -8,6 +8,7 @@
 import type { Option } from "@sekhmet/enum/option";
 import { channel } from "@sekhmet/nun";
 import type { MemoCell } from "./cell.ts";
+import { journalMemo } from "./edges.ts";
 import { peek, read } from "./graph.ts";
 import { type Realm, type RealmState, stateOf } from "./realm.ts";
 import type { Equals, SignalReader } from "./signal.ts";
@@ -102,6 +103,8 @@ export function memoCell<T>({
 			bySource: new Map(),
 			// Forwards one mark until a read refreshes it; a later mark only strengthens
 			mark: (mark) => {
+				// A transaction must be able to put back the colour and flag this changes
+				journalMemo(cell);
 				const { computation } = cell;
 				if (mark === "Dirty" || computation.colour === "Clean") {
 					computation.colour = mark;

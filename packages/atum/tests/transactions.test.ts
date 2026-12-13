@@ -260,3 +260,133 @@ Deno.test("an atum write and a plain participant on one context abort together",
 
 	assertEquals(heard, [], "no commit hook should run");
 });
+
+/** A signal, the memo of ten times it, and what an effect read from that memo. */
+interface ThroughMemo {
+	/** The signal, starting at 1. */
+	readonly source: ReturnType<typeof signal<number>>;
+	/** The memo: ten times the signal. */
+	readonly tenfold: SignalReader<number>;
+	/** Each value the effect read from the memo. */
+	readonly seen: number[];
+}
+
+/**
+ * A signal, a memo of ten times it, and an effect recording the memo, so
+ * every change to the signal reaches the effect only through the memo's
+ * marks.
+ */
+function watchThroughMemo(world: Realm): ThroughMemo {
+	const source = signal({ realm: world, initial: 1 });
+	const tenfold = memo({
+		realm: world,
+		compute: () => source.reader.get() * 10,
+	});
+	const seen: number[] = [];
+	root({
+		realm: world,
+		run: () => {
+			effect({ realm: world, run: () => void seen.push(tenfold.get()) });
+		},
+	});
+	return { source, tenfold, seen };
+}
+
+/** Runs `run` as a batch that throws, and swallows the throw. */
+function abortedBatch({
+	world,
+	run,
+}: {
+	readonly world: Realm;
+	readonly run: () => void;
+}): void {
+	try {
+		batch({
+			realm: world,
+			run: () => {
+				run();
+				throw new Error("bail");
+			},
+		});
+	} catch {
+		// The batch rolled back
+	}
+}
+
+Deno.test("after a throwing batch, a later write still reaches the effect through a memo", () => {
+	/** The value written outside any transaction once the rollback is done. */
+	const LATER = 3;
+
+	// Given: an effect behind a memo, and a batch that wrote the signal, then threw
+	const { world } = transactionalWorld();
+	const { source, seen } = watchThroughMemo(world);
+	abortedBatch({ world, run: () => source.writer.set(2) });
+
+	// When: the signal is written outside any transaction
+	source.writer.set(LATER);
+
+	// Then: the memo forwarded the mark, and the effect ran
+	assertEquals(
+		seen,
+		[10, LATER * 10],
+		"the effect should hear the later write",
+	);
+});
+
+Deno.test("after an outer abort undoes a committed savepoint, a later write still reaches the effect through a memo", () => {
+	/** The value written outside any transaction once the rollback is done. */
+	const LATER = 3;
+
+	// Given: an effect behind a memo, and a savepoint that wrote and committed inside an outer that aborted
+	const { world, context } = transactionalWorld();
+	const { source, seen } = watchThroughMemo(world);
+	transact({
+		context,
+		run: () => {
+			transact({
+				context,
+				run: () => {
+					source.writer.set(2);
+					return Ok(undefined);
+				},
+			});
+			return Err("abort");
+		},
+	});
+
+	// When: the signal is written outside any transaction
+	source.writer.set(LATER);
+
+	// Then: the memo forwarded the mark, and the effect ran
+	assertEquals(
+		seen,
+		[10, LATER * 10],
+		"the effect should hear the later write",
+	);
+});
+
+Deno.test("after a batch throws past a memo read, a later write still reaches the effect through that memo", () => {
+	/** The value written outside any transaction once the rollback is done. */
+	const LATER = 3;
+
+	// Given: an effect behind a memo, and a batch that wrote the signal, read the memo, then threw
+	const { world } = transactionalWorld();
+	const { source, tenfold, seen } = watchThroughMemo(world);
+	abortedBatch({
+		world,
+		run: () => {
+			source.writer.set(2);
+			tenfold.get();
+		},
+	});
+
+	// When: the signal is written outside any transaction
+	source.writer.set(LATER);
+
+	// Then: the memo recomputed for it, and the effect ran
+	assertEquals(
+		seen,
+		[10, LATER * 10],
+		"the effect should hear the later write",
+	);
+});
