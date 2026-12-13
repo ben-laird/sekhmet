@@ -87,5 +87,3 @@ code names it. Terms Sekhmet's packages share, such as
 - **Async body** (`seshat/AsyncBody`): a body that returned a thenable. The
   transaction rolls back first, since writes after an `await` would land
   outside it.
-- **Foreign context** (`seshat/ForeignContext`): a value passed as a context
-  that this copy of seshat's `transactionContext()` didn't make.

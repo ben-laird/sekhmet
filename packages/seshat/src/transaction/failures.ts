@@ -2,8 +2,8 @@
  * The panics a transaction raises, each caused by a `seshat/…` issue: a
  * rollback whose entries threw (`seshat/RollbackFailed`), several commit
  * hooks that threw (`seshat/CommitHooksThrew`), a body that returned a
- * thenable (`seshat/AsyncBody`), and the misuses `seshat/TransactionSettled`,
- * `seshat/NotInnermost` and `seshat/ForeignContext`.
+ * thenable (`seshat/AsyncBody`), and the misuses `seshat/TransactionSettled`
+ * and `seshat/NotInnermost`.
  *
  * @module
  */
@@ -12,7 +12,6 @@ import { code, value as issueValue } from "@sekhmet/issue/issue/mini/accessors";
 import { type Issue, issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic, toPanic } from "@sekhmet/issue/issue/mini/raise";
 import { readIssue } from "@sekhmet/issue/issue/mini/read";
-import { describeThrown } from "@sekhmet/panic/mini/describe";
 import { Panic } from "@sekhmet/primordials/panic";
 import { RollbackReason } from "../rollback-reason/main/mod.ts";
 
@@ -195,20 +194,6 @@ export function raiseNotInnermost(
 		{
 			message: `tx.${info.operation} was called on depth ${info.depth} while depth ${info.innermost} was open`,
 		},
-	);
-}
-
-/** Panics for a value passed as a context that this copy of seshat didn't make. */
-export function raiseForeignContext(given: unknown): never {
-	return raiseToPanic(
-		issue({
-			code: "seshat/ForeignContext",
-			message:
-				"A context was not made by this copy of seshat's transactionContext().",
-			hint: "Make every context with transactionContext() from the one copy of @sekhmet/seshat its participants import.",
-			value: { given },
-		}),
-		{ message: `${describeThrown(given)} is not a TransactionContext` },
 	);
 }
 

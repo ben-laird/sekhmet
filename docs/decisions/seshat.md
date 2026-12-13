@@ -136,12 +136,11 @@ as its reason before it is thrown), named after its code:
 | `Panic (seshat/AsyncBody)`          | The body returned a thenable                                  | `undefined`                                  |
 | `Panic (seshat/TransactionSettled)` | A handle was used after its transaction settled               | `{ operation, depth }`                       |
 | `Panic (seshat/NotInnermost)`       | An outer handle was used while a savepoint inside it was open | `{ operation, depth, innermost }`            |
-| `Panic (seshat/ForeignContext)`     | A context this copy of seshat didn't make                     | `{ given }`                                  |
 
 - **A failed rollback is always a `RollbackFailed`,** even with one failure,
   and even when the body itself threw: the panic replaces the body's payload,
   which its `reason` keeps. `failures` are in the order the entries ran
-  (newest first).
+  (newest first). _Confirmed by the owner, 2026-12-12._
 - **A single throwing commit hook is rethrown unchanged,** so a boundary
   still recognizes a payload it already reported; several become one
   `CommitHooksThrew`, as `vow/DependentsThrew` does. Either way the rest of
@@ -149,11 +148,12 @@ as its reason before it is thrown), named after its code:
 - **`isRollbackFailedPanic` and `isCommitHooksThrewPanic`** recognize the two
   by their issue (`instanceof Panic`, then the cause read once with
   `readIssue`, its code and its fields), narrowing to a `Panic` of a mini
-  `Issue` of the exported info. The misuse infos are internal.
+  `Issue` of the exported info. The misuse infos are internal. _Confirmed
+  by the owner, 2026-12-12._
 
 ## 7. The rollback reason is an enum
 
-_Implemented 2026-12-12; open for the owner (#345)._
+_Implemented 2026-12-12; confirmed by the owner on 2026-12-12 (#345)._
 
 `RollbackFailedInfo.reason` says why the failed rollback ran:
 `RollbackReason` is `Aborted(err)` (the body returned `Err`) or
@@ -165,21 +165,21 @@ for an enum's own panic terminal (an `unknown` payload). Both payloads are
 root exports the class but not the constructors, so `Panicked` doesn't read
 as `Outcome`'s beside `@sekhmet/panic/outcome`.
 
-## 8. `seshat/ForeignContext` is a context this copy didn't make
+## 8. ~~`seshat/ForeignContext` is a context this copy didn't make~~
 
-_Implemented 2026-12-12; open for the owner (#345)._
+_Superseded by [decision 10](#10-seshatforeigncontext-is-reserved-not-raised-by-the-core)._
+
+_Implemented 2026-12-12; removed 2026-12-12._
 
 The design names the code without saying when it fires, and the core has no
-call that takes both a context and a transaction. As built, `transact` and
-`current` panic with it when the value passed as a context isn't an
-`instanceof TransactionContext` from this copy of seshat: a forgery only
-untyped code can pass, or a context from another copy, whose `Transaction`
-handles may differ in shape. The alternative is to drop the code from the
-core and keep it for adapters that take both a context and a transaction.
+call that takes both a context and a transaction. As first built,
+`transact` and `current` panicked with it when the value passed as a
+context wasn't an `instanceof TransactionContext` from this copy of seshat:
+a forgery only untyped code can pass, or a context from another copy.
 
-## 9. Small choices, open for the owner
+## 9. Small choices
 
-_Implemented 2026-12-12; open for the owner (#345)._
+_Implemented 2026-12-12; confirmed by the owner on 2026-12-12 (#345)._
 
 - **`tx.depth()` counts from `0`:** the outermost is depth `0`, a savepoint
   inside it `1`. A settled handle still answers `depth()`.
@@ -190,4 +190,17 @@ _Implemented 2026-12-12; open for the owner (#345)._
   `transact` and `current`), so its stack lives in no field anyone can read.
 - **Its cross-package types are allowlisted under #11,** as nun's are: the
   API names enum's `Result`, `Option` and `Enum` types, primordials'
-  `Struct` and issue's `Issue`, which seshat doesn't re-export.
+  `Struct` and issue's `Issue`, which seshat doesn't re-export
+  (`SESHAT_PRIVATE_TYPE_REFS` in `scripts/ci/src/readiness/allowlisted.ts`;
+  accepted by the owner, 2026-12-12).
+
+## 10. `seshat/ForeignContext` is reserved, not raised by the core
+
+_Decided by the owner on 2026-12-12 (#345). Implemented 2026-12-12._
+
+The core no longer checks that a context is an `instanceof
+TransactionContext`. A context is a `Struct` of closures, so one made by
+another copy of seshat works as it is: `transact` and `current` call its own
+closures. The code `seshat/ForeignContext` is reserved for a future adapter
+that takes both a context and a transaction, where the two can disagree;
+the core never raises it.

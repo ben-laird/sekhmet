@@ -19,7 +19,6 @@ import {
 import {
 	asyncBodyPanic,
 	raiseCommitHooksThrew,
-	raiseForeignContext,
 	raiseNotInnermost,
 	raiseRollbackFailed,
 	raiseTransactionSettled,
@@ -263,7 +262,7 @@ export function transactionContext(): TransactionContext {
  * ```
  */
 export function current(context: TransactionContext): Option<Transaction> {
-	return paramsOf(context).current();
+	return getStructParams(context).current();
 }
 
 /**
@@ -300,8 +299,7 @@ export function current(context: TransactionContext): Option<Transaction> {
  * @returns What `run` returned, as a main `Result`
  * @throws What `run` threw, after the rollback; `seshat/AsyncBody`,
  *   `seshat/RollbackFailed`, `seshat/CommitHooksThrew` or a single commit
- *   hook's throw, as above; `seshat/ForeignContext` for a context this copy
- *   of seshat didn't make
+ *   hook's throw, as above
  *
  * @example
  * ```ts
@@ -335,16 +333,7 @@ export function transact<T, E>({
 	readonly context: TransactionContext;
 	readonly run: (tx: Transaction) => mini.Result<T, E>;
 }): Result<T, E> {
-	return paramsOf(context).transact(run);
-}
-
-/**
- * A context's closures, once it is known to be one this copy of seshat
- * made: a forged or foreign value panics with `seshat/ForeignContext`.
- */
-function paramsOf(context: TransactionContext): TransactionContextParams {
-	if (!(context instanceof TransactionContext)) raiseForeignContext(context);
-	return getStructParams(context);
+	return getStructParams(context).transact(run);
 }
 
 /** Opens a transaction on `levels`, runs `run` in it, and settles it. */

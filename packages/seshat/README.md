@@ -77,8 +77,7 @@ assertEquals(notified, []); // and nobody heard about them
 - **Misuse panics:** a body that returns a promise (`seshat/AsyncBody`,
   after rolling back), a handle used after its transaction settled
   (`seshat/TransactionSettled`), an outer handle used while a savepoint is
-  open (`seshat/NotInnermost`), and a context seshat didn't make
-  (`seshat/ForeignContext`).
+  open (`seshat/NotInnermost`).
 
 ## Where a transaction lives
 

@@ -2,8 +2,8 @@
  * When participants fail: a throwing undo-log entry still lets the rest run,
  * then one `seshat/RollbackFailed` panic names why the transaction was
  * rolling back; throwing commit hooks leave the state committed; an async
- * body, a settled handle, an outer handle and a forged context each panic
- * with their own issue. Exercises `@sekhmet/seshat` and `@sekhmet/issue`.
+ * body, a settled handle and an outer handle each panic with their own
+ * issue. Exercises `@sekhmet/seshat` and `@sekhmet/issue`.
  */
 
 import { Err, Ok } from "@sekhmet/enum/result";
@@ -13,7 +13,6 @@ import {
 	isCommitHooksThrewPanic,
 	isRollbackFailedPanic,
 	type Transaction,
-	TransactionContext,
 	transact,
 	transactionContext,
 } from "@sekhmet/seshat";
@@ -262,25 +261,5 @@ Deno.test("a handle used after its transaction settled panics with TransactionSe
 		issueCode(thrown),
 		"seshat/TransactionSettled",
 		"a settled transaction should accept nothing",
-	);
-});
-
-Deno.test("a context seshat didn't make panics with ForeignContext", () => {
-	// Given: a value that isn't a context, as untyped code or another copy of
-	// seshat could pass (JSON.parse returns `any`)
-	const forged: TransactionContext = JSON.parse("{}");
-
-	// When: it is used to open a transaction
-	const thrown = thrownBy(() => {
-		return transact({ context: forged, run: () => Ok(undefined) });
-	});
-
-	// Then: it panicked with seshat/ForeignContext
-	assert(!(forged instanceof TransactionContext), "it should be a forgery");
-
-	assertEquals(
-		issueCode(thrown),
-		"seshat/ForeignContext",
-		"seshat should refuse a context it didn't make",
 	);
 });
