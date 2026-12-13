@@ -7,10 +7,16 @@
  * `meta.audience().observers()`). If nun exposes its event graph (#344),
  * this module is the seam that could read edges from nun instead.
  *
+ * Inside a transaction (`transaction.ts`), a subscription it opens gets an
+ * undo entry that closes it, a close waits for the commit, and a memo
+ * enlists its sources before they change.
+ *
  * @module
  */
 
-import type { Cell, Computation, Edge, Mark } from "./cell.ts";
+import type { Subscription } from "@sekhmet/nun";
+import type { Cell, Computation, Edge, Mark, MemoCell } from "./cell.ts";
+import { joinGraph } from "./transaction.ts";
 
 /** One run of a computation, collecting the sources it reads in order. */
 export interface Run {
@@ -128,7 +134,65 @@ export function detach(reader: Computation): void {
 	for (const edge of reader.edges) unsubscribe(edge);
 }
 
-/** Subscribes `reader` to `edge`'s source; a memo's first observer attaches it. */
+/**
+ * Enlists a memo in the open transaction, if any, before it changes: its
+ * cache, version, colour, flags and sources, with the version each source
+ * had and the subscription each held, so a rollback puts it back exactly.
+ * Restoring the cache with the version is what keeps a version a later
+ * write reuses from serving a value the rollback undid.
+ *
+ * @param cell The memo about to change
+ */
+export function journalMemo(cell: MemoCell<unknown>): void {
+	const tx = joinGraph(cell.realm);
+	tx?.enlist({ key: cell, participant: () => memoSnapshot(cell) });
+}
+
+/** A memo's participant: puts back everything a transaction may change. */
+function memoSnapshot(cell: MemoCell<unknown>): {
+	readonly rollback: () => void;
+} {
+	const { cache, version, validatedAt, forwarded } = cell;
+	const restoreComputation = snapshot(cell.computation);
+	return {
+		rollback: () => {
+			cell.cache = cache;
+			cell.version = version;
+			cell.validatedAt = validatedAt;
+			cell.forwarded = forwarded;
+			restoreComputation();
+		},
+	};
+}
+
+/**
+ * Snapshots a computation's colour, attachment and sources, and returns
+ * what restores them. The subscriptions a transaction closed are still
+ * open (their closes wait for the commit), so restoring the field is
+ * enough; the ones it opened close through their own undo entries.
+ */
+function snapshot(reader: Computation): () => void {
+	const { colour, attached } = reader;
+	const saved = reader.edges.map((edge) => {
+		return { edge, version: edge.version, subscription: edge.subscription };
+	});
+	return () => {
+		reader.colour = colour;
+		reader.attached = attached;
+		reader.edges = saved.map(({ edge }) => edge);
+		reader.bySource.clear();
+		for (const { edge, version, subscription } of saved) {
+			edge.version = version;
+			edge.subscription = subscription;
+			reader.bySource.set(edge.source, edge);
+		}
+	};
+}
+
+/**
+ * Subscribes `reader` to `edge`'s source; a memo's first observer attaches
+ * it. Inside a transaction, an undo entry closes the subscription again.
+ */
 function subscribe({
 	edge,
 	reader,
@@ -137,13 +201,20 @@ function subscribe({
 	readonly reader: Computation;
 }): void {
 	const { source } = edge;
+	const tx = joinGraph(source.realm);
 	const first = source.marks.receiver.meta.audience().observers() === 0;
 	// A changed signal must be recomputed from; a memo may not have changed
 	const mark: Mark = source.kind === "signal" ? "Dirty" : "Check";
-	edge.subscription = source.marks.receiver.subscribe((signal) => {
+	const subscription = source.marks.receiver.subscribe((signal) => {
 		if (signal.isNext()) reader.mark(mark);
 	});
+	edge.subscription = subscription;
+	tx?.onRollback(() => {
+		subscription.close();
+		if (edge.subscription === subscription) edge.subscription = undefined;
+	});
 	if (first && source.kind === "memo") {
+		journalMemo(source);
 		attach(source.computation);
 		// Read just now, so up to date until the next mark
 		source.computation.colour = "Clean";
@@ -151,15 +222,34 @@ function subscribe({
 	}
 }
 
-/** Closes `edge`; a memo that loses its last observer detaches. */
+/**
+ * Closes `edge`. Inside a transaction the close waits for the commit, so a
+ * rollback finds the edge still open; the edge forgets its subscription
+ * now either way.
+ */
 function unsubscribe(edge: Edge): void {
 	const { source, subscription } = edge;
 	if (subscription === undefined) return;
 	edge.subscription = undefined;
+	if (joinGraph(source.realm) === undefined) {
+		close({ source, subscription });
+		return;
+	}
+	source.realm.journal.closes.push(() => close({ source, subscription }));
+}
+
+/** Closes a subscription to `source`; a memo that loses its last observer detaches. */
+function close({
+	source,
+	subscription,
+}: {
+	readonly source: Cell;
+	readonly subscription: Subscription;
+}): void {
 	subscription.close();
 	if (source.kind !== "memo") return;
 	if (source.marks.receiver.meta.audience().observers() > 0) return;
 	const clean = source.computation.colour === "Clean";
 	detach(source.computation);
-	source.validatedAt = clean ? source.realm.transaction.writes : -1;
+	source.validatedAt = clean ? source.realm.writes : -1;
 }

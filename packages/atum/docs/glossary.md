@@ -18,11 +18,12 @@ says why each term is shaped the way it is.
 
 ## The world
 
-- **Realm** (`Realm`, `realm({ panics, scheduleFlush? })`): one reactive
-  world. Every cell and effect belongs to the realm it was made with. The
-  realm holds what Solid keeps in module globals: the computation reading
-  now, the owner making effects now, and the transaction. So a read tracks
-  with no module-level state.
+- **Realm** (`Realm`, `realm({ panics, scheduleFlush?, transactions? })`):
+  one reactive world. Every cell and effect belongs to the realm it was
+  made with. The realm holds what Solid keeps in module globals: the
+  computation reading now, the owner making effects now, and the queue of
+  effects to flush, with the transaction context its writes join. So a
+  read tracks with no module-level state.
 - **Cell**: a signal or a memo; anything a computation can read. Its state
   is a plain record: a value (a memo's _cache_), a _version_ and, for a
   memo, its sources and colour.
@@ -97,11 +98,22 @@ says why each term is shaped the way it is.
 
 ## Transactions
 
-- **Transaction**: how deep the realm is in writes and batches, and the
-  effects queued until the outermost one returns. Each `set` is one;
-  `batch({ realm, run })` makes one of many writes.
-- **Flush**: running the queued effects, in passes, once the outermost
-  write or batch returns, or when `scheduleFlush` calls it. An effect that
-  writes queues another pass.
+- **Transaction**: a `@sekhmet/seshat` transaction on the realm's
+  _transaction context_. Writes inside it are tentative: reads see them,
+  effects wait for the outermost commit, and a rollback (an `Err`, or a
+  throw) puts every signal and memo back. `batch({ realm, run })` is one;
+  so is an effect's first run. A write outside any transaction flushes on
+  its own.
+- **Transaction context** (`realm({ transactions? })`): the seshat context
+  a realm's writes join, its own unless one is passed in. Sharing one makes
+  atum commit and roll back together with other participants.
+- **Participant**: what joins a transaction to be undone or announced.
+  The realm takes part once per transaction (its commit flushes, its
+  rollback drops the effects queued since), and each cell it changes
+  takes part with a snapshot: a signal's value and version, a memo's cache,
+  version, colour and sources, an effect's colour and queued flag.
+- **Flush**: running the queued effects, in passes, once a write outside a
+  transaction returns or the outermost transaction commits, or when
+  `scheduleFlush` calls it. An effect that writes queues another pass.
 - **Pass limit** (100): how many passes one flush may take. Past it, the
   flush drops its queue and panics with `atum/RunawayFlush`.

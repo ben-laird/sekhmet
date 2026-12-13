@@ -5,9 +5,10 @@
  * @module
  */
 
+import { Ok } from "@sekhmet/enum/result";
 import { Lifetime } from "@sekhmet/lifetime";
+import { transact } from "@sekhmet/seshat";
 import { type Realm, stateOf, within } from "./realm.ts";
-import { transact } from "./transaction.ts";
 
 /** What `root` hands back: what its run returned, and the root's lifetime. */
 export interface Root<T> {
@@ -65,11 +66,17 @@ export function root<T>({
 }
 
 /**
- * Runs `run` as one transaction: the writes inside it mark their readers at
- * once, so a read inside sees them, but effects wait until the outermost
- * `batch` (or write) returns, and each runs once. If `run` throws, the
- * batch's effects still run, then the throw reaches the caller; this will
- * become a rollback of the batch's writes.
+ * Runs `run` as one transaction on the realm's context: the writes inside
+ * it mark their readers at once, so a read inside sees them, but effects
+ * wait until the outermost transaction commits, and each runs once. If
+ * `run` throws, every write it made is rolled back, no effect runs for
+ * them, and the throw reaches the caller. Inside another transaction on
+ * the same context, a `batch` is a savepoint: its throw rolls back only
+ * its own writes.
+ *
+ * A `batch` can't abort without throwing. To abort with a value, pass the
+ * realm a context of your own and call `@sekhmet/seshat`'s `transact` on
+ * it, whose body returns `Err` to roll back.
  *
  * @template T What `run` returns
  * @param options The realm, and the work to run
@@ -109,7 +116,10 @@ export function batch<T>({
 	readonly realm: Realm;
 	readonly run: () => T;
 }): T {
-	return transact({ transaction: stateOf(realm).transaction, run });
+	return transact({
+		context: stateOf(realm).transactions,
+		run: () => Ok(run()),
+	}).expect("a batch's body returns no Err: it aborts only by throwing");
 }
 
 /**

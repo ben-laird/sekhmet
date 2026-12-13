@@ -104,9 +104,9 @@ Packages (`packages/`):
 
 - `@sekhmet/atum` (prototype, `"publish": false`): fine-grained,
   SolidJS-style reactivity built from a graph of `@sekhmet/nun` nodes. A
-  `realm({ panics, scheduleFlush? })` holds what Solid keeps in module
-  globals (the reader now, the owner now, the transaction), so `a.get()`
-  tracks with no module state. `signal` (returns `{ reader, writer }`, as
+  `realm({ panics, scheduleFlush?, transactions? })` holds what Solid keeps
+  in module globals (the reader now, the owner now, the queue of effects),
+  so `a.get()` tracks with no module state. `signal` (returns `{ reader, writer }`, as
   nun's `channel` does: a covariant `SignalReader` with `get`/`peek` and a
   contravariant `SignalWriter` with `set`/`update`), lazy `memo` (a
   `SignalReader`; detached when
@@ -116,8 +116,19 @@ Packages (`packages/`):
   of `EffectEnd`, a main/mini feature at `@sekhmet/atum/effect-end`),
   `batch` and `untrack`. A write pushes `void` marks down nun edges (an
   edge is a nun subscription); reads pull to validate (Clean/Check/Dirty),
-  so a diamond runs its effect once per change. Effects flush when the
-  outermost write or `batch` returns, capped at 100 passes. Its panics
+  so a diamond runs its effect once per change. Effects flush when a write
+  outside any transaction returns, or the outermost transaction commits,
+  capped at 100 passes. atum hosts its own `@sekhmet/seshat` adapter
+  (`src/transaction.ts`): writes join the realm's context (passed as
+  `transactions`, or a private one), and under a transaction a write
+  enlists its cell (`{ value, version }`), a memo its cache, version,
+  colour and sources, a marked effect its colour and queued flag, a new
+  subscription an undo entry that closes it, while closes wait for the
+  commit; the realm's own participant flushes on commit and trims the
+  queue on rollback, so an `Err` or a throw leaves no trace and runs no
+  effect. `batch` is a `transact` on the realm's context that returns its
+  body's value and rolls back on a throw; an effect's first run is one
+  too, and a rollback disposes an effect made inside it. Its panics
   carry issues: `atum/RunawayFlush`, `atum/WriteInMemo`,
   `atum/CircularMemo` and `atum/Unowned`. Its decision record is
   `docs/decisions/atum.md`
@@ -326,9 +337,9 @@ Packages (`packages/`):
   unchanged), `seshat/AsyncBody`, `seshat/NotAResult`, and the misuses
   `seshat/TransactionSettled`, `seshat/NotInnermost` and
   `seshat/WriteDuringRollback` (a registration or `transact` from an undo
-  entry: a rollback runs on the stack). Its decision
-  record is
-  `docs/decisions/seshat.md`
+  entry: a rollback runs on the stack). Packages above it host their own
+  adapters: atum's realm is a participant (atum depends on seshat, never
+  the reverse). Its decision record is `docs/decisions/seshat.md`
 - `@sekhmet/vow`: `Vow`, a synchronous promise-like value built on `Enum`;
   the root is the main, method-chaining `Vow` (generated), `./mini` the
   tree-shakable free functions. When dependents throw, `resolve` rethrows a

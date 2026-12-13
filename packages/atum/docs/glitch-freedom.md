@@ -78,7 +78,7 @@ forwards a mark: the effect is `Check` and queued), then `b` (now `Dirty`,
 which forwards a mark: the effect is already marked, so nothing happens).
 Every edge is crossed at most once per change.
 
-**Pull: values, in order.** When the outermost write returns, the realm
+**Pull: values, in order.** When the write returns (or its transaction commits), the realm
 flushes its queue. A queued effect that is `Check` asks its sources, in the
 order it last read them, whether they changed: it refreshes each one and
 compares its version with the version it saw. Refreshing `a` recomputes
@@ -176,10 +176,11 @@ read twice with no write in between doesn't even ask.
 
 ## When effects run
 
-Each `set` is a transaction, and `batch` makes one of many writes. Marks
+A `set` outside any transaction flushes on its own, and `batch` (a
+`@sekhmet/seshat` transaction) makes one flush of many writes. Marks
 propagate at once, inside the write, so a memo read inside a batch is
-already up to date. Effects wait for the outermost write or batch to
-return, then run in passes: an effect that writes a signal marks more
+already up to date. Effects wait for the write to return, or the outermost
+transaction to commit, then run in passes: an effect that writes a signal marks more
 effects, which run in the next pass. A pass that never empties (an effect
 writing a signal it reads, without converging) is a runaway loop, and a
 flush panics with `atum/RunawayFlush` after 100 passes.

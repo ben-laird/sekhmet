@@ -12,11 +12,11 @@ import { definePanicRuntime, Panic } from "@sekhmet/panic";
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { effect } from "./effect.ts";
 import { Disposed } from "./effect-end/main/mod.ts";
+import { FLUSH_PASS_LIMIT } from "./flush.ts";
 import { memo } from "./memo.ts";
 import { type Realm, realm } from "./realm.ts";
 import { batch, root } from "./scope.ts";
 import { signal } from "./signal.ts";
-import { FLUSH_PASS_LIMIT } from "./transaction.ts";
 
 /** A fresh realm, and the panics its boundary reported. */
 function watchedRealm(): {
@@ -449,7 +449,7 @@ Deno.test("an effect that catches a memo's throw hears the memo recover", () => 
 	);
 });
 
-Deno.test("a batch whose body throws still runs its effects, then rethrows", () => {
+Deno.test("a batch whose body throws rolls its writes back, runs no effect, then rethrows", () => {
 	// Given: an effect reading a signal
 	const { world } = watchedRealm();
 	const s = signal({ realm: world, initial: 0 });
@@ -463,23 +463,28 @@ Deno.test("a batch whose body throws still runs its effects, then rethrows", () 
 			});
 		},
 	});
+	const thrown = new Error("bail");
 
 	// When: a batch writes the signal, then throws
-	assertThrows(
+	const caught = assertThrows(
 		() => {
 			batch({
 				realm: world,
 				run: () => {
 					s.writer.set(1);
-					throw new Error("bail");
+					throw thrown;
 				},
 			});
 		},
 		Error,
-		"bail",
+		undefined,
 		"the body's throw should reach the caller",
 	);
 
-	// Then: the effect ran for the write anyway
-	assertEquals(seen, [0, 1], "the batch's effect should still run");
+	// Then: the same throw arrived, the write is undone, and the effect never ran for it
+	assert(caught === thrown, "the batch should rethrow the body's own payload");
+
+	assertEquals(s.reader.peek(), 0, "the batch's write should be rolled back");
+
+	assertEquals(seen, [0], "no effect should run for a rolled-back batch");
 });

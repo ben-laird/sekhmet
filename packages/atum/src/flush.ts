@@ -1,0 +1,143 @@
+/**
+ * Internal: the flush. The effects a write marks wait in the realm's queue
+ * until the write's transaction commits, or, for a write made outside any
+ * transaction, until the write returns; then one flush runs them, pass by
+ * pass, until the queue is empty.
+ *
+ * This module knows nothing of transactions: `src/transaction.ts` decides
+ * when to {@linkcode settle}, and the graph only {@linkcode enqueue}s.
+ *
+ * @module
+ */
+
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+
+/**
+ * How many passes one flush may take. An effect that writes what it reads
+ * queues itself again; past this many passes the flush is a runaway loop.
+ */
+export const FLUSH_PASS_LIMIT = 100;
+
+/** Work an effect queued: run it at the flush, or drop it at a runaway. */
+export interface QueuedWork {
+	/** Validates the effect and runs it if a source changed. Never throws. */
+	readonly run: () => void;
+	/** Forgets the mark, so a later change queues the effect again. */
+	readonly drop: () => void;
+}
+
+/** The facts of an `atum/RunawayFlush` issue. */
+export interface RunawayFlushInfo {
+	/** The pass limit the flush ran into. */
+	readonly limit: number;
+	/** How many effects were still queued when it stopped. */
+	readonly queued: number;
+}
+
+/**
+ * A realm's queue of marked effects, and whether a flush is running or
+ * scheduled. Mutable, and held only by its realm.
+ */
+export interface Flush {
+	/** Whether a flush is running; work queued during it runs in a later pass. */
+	flushing: boolean;
+	/** Whether a deferred flush is already scheduled. */
+	scheduled: boolean;
+	/** The effects marked since the last pass, in the order they were marked. */
+	queue: QueuedWork[];
+	/** Defers a flush; runs it at once when absent. */
+	readonly scheduleFlush: ((flush: () => void) => void) | undefined;
+}
+
+/**
+ * A new, idle flush.
+ *
+ * @param scheduleFlush Defers each flush, or `undefined` to flush at once
+ * @returns The flush, with nothing queued
+ */
+export function flushState(
+	scheduleFlush: ((flush: () => void) => void) | undefined,
+): Flush {
+	return { flushing: false, scheduled: false, queue: [], scheduleFlush };
+}
+
+/**
+ * Queues an effect's work for the next pass.
+ *
+ * @param options The flush, and the work
+ */
+export function enqueue({
+	flush,
+	work,
+}: {
+	readonly flush: Flush;
+	readonly work: QueuedWork;
+}): void {
+	flush.queue.push(work);
+}
+
+/**
+ * Flushes now, or schedules a deferred flush, if work is queued and no
+ * flush is running. A deferred flush that arrives while `postpone` says
+ * so does nothing: a transaction is open, and settles the realm when it
+ * commits.
+ *
+ * @param options The flush, and whether a deferred flush must wait
+ */
+export function settle({
+	flush,
+	postpone,
+}: {
+	readonly flush: Flush;
+	readonly postpone: () => boolean;
+}): void {
+	if (flush.flushing || flush.queue.length === 0) return;
+	const { scheduleFlush } = flush;
+	if (scheduleFlush === undefined) {
+		runPasses(flush);
+		return;
+	}
+	if (flush.scheduled) return;
+	flush.scheduled = true;
+	scheduleFlush(() => {
+		flush.scheduled = false;
+		if (flush.flushing || postpone()) return;
+		runPasses(flush);
+	});
+}
+
+/** Runs passes until the queue is empty, or panics past the pass limit. */
+function runPasses(flush: Flush): void {
+	flush.flushing = true;
+	try {
+		let passes = 0;
+		while (flush.queue.length > 0) {
+			if (passes === FLUSH_PASS_LIMIT) runaway(flush);
+			passes++;
+			const pass = flush.queue;
+			flush.queue = [];
+			for (const work of pass) work.run();
+		}
+	} finally {
+		flush.flushing = false;
+	}
+}
+
+/** Drops the queue and panics with `atum/RunawayFlush`. */
+function runaway(flush: Flush): never {
+	const dropped = flush.queue;
+	flush.queue = [];
+	for (const work of dropped) work.drop();
+	return raiseToPanic(
+		issue<RunawayFlushInfo>({
+			value: { limit: FLUSH_PASS_LIMIT, queued: dropped.length },
+			code: "atum/RunawayFlush",
+			message: "A flush ran its pass limit with effects still queued.",
+			hint: "An effect that writes a signal it reads, without converging, queues itself forever: make the write conditional, or read the signal with peek.",
+		}),
+		{
+			message: `a flush ran ${FLUSH_PASS_LIMIT} passes with ${dropped.length} effect(s) still queued`,
+		},
+	);
+}

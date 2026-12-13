@@ -8,7 +8,9 @@ Status: **Proposed** (2026-12-12). The package is an unpublished prototype
 `feat/113-nun-integration` (main has no nun yet).
 [#342](https://github.com/ben-laird/sekhmet/issues/342) is the tracker; this
 file is the source of truth for the decisions. Phases 1 and 2 of the design's
-plan are built; the owner's decisions below are settled, and every choice
+plan are built, and atum takes part in `@sekhmet/seshat` transactions
+(seshat's phase 6, [#345](https://github.com/ben-laird/sekhmet/issues/345),
+P17 to P23); the owner's decisions below are settled, and every choice
 under "Made while prototyping" is a first choice for the owner to accept or
 replace.
 
@@ -22,8 +24,9 @@ subscription does. A write stores the value in the cell, ticks its version,
 and sends one mark; marks colour readers `Dirty` (from a signal) or `Check`
 (from a memo), a marked memo forwards one mark and then nothing until a
 read refreshes it, and a marked effect queues itself once until it runs.
-When the outermost
-write or batch returns, the realm flushes: each queued effect pulls, asking
+When a write
+outside any transaction returns, or the outermost transaction commits, the
+realm flushes: each queued effect pulls, asking
 its sources in the order it last read them whether their versions moved on,
 and runs only if one did. Values never travel through nun.
 
@@ -57,7 +60,9 @@ siblings, reported once by the realm's boundary, and says so through its
 ### O5. Effects flush synchronously, unless deferred
 
 They flush when the outermost write or `batch` returns;
-`realm({ panics, scheduleFlush? })` can defer them.
+`realm({ panics, scheduleFlush? })` can defer them. Since P17, "outermost"
+means a write outside any transaction, or the commit of the outermost
+seshat transaction.
 
 ### O6. A flush is capped at 100 passes
 
@@ -148,7 +153,9 @@ change it missed.
 
 ### P4. A detached memo validates against a write clock
 
-The realm's transaction counts every write that changed a signal. A memo
+The realm counts every write that changed a signal. A rollback never
+turns the count back (P21): a clock that only moves forward can only make a
+detached memo revalidate, never skip a revalidation it needs. A memo
 records the count when it last validated while detached (or when it detached
 `Clean`), and skips the pull when no write has happened since.
 
@@ -157,6 +164,7 @@ records the count when it last validated while detached (or when it detached
 `effect(...)` runs the body before returning, even inside a `batch`. The
 first run is a transaction, so a write it makes flushes when `effect`
 returns (and a self-feeding first run converges or hits the cap there).
+Since P18 that transaction is a seshat `transact` on the realm's context.
 
 ### P6. `ended` dispatches as the effect starts ending
 
@@ -220,7 +228,10 @@ lint, a type from a sibling package no longer counts as private, so the one
 entry left is `Realm`'s `RealmState`, allowlisted until #342 in
 `scripts/ci/src/readiness/allowlisted.ts`.
 
-### P14. A transaction level that throws still flushes, then rethrows
+### P14. ~~A transaction level that throws still flushes, then rethrows~~
+
+_Superseded by P17 (2026-12-13): a throwing `batch` rolls its writes back,
+then rethrows._
 
 Owner decision (2026-12-12), interim. A `batch` (or any transaction level)
 whose body throws flushes its queued effects in a `finally`, as Solid does,
@@ -253,15 +264,116 @@ destructure `{ reader, writer }`; with several, they keep each pair whole
 and write `celsius.reader.get()` and `celsius.writer.set(25)`, as nun's
 docs write `metrics.sender.send(…)`. For the owner to confirm.
 
+## Transactions (seshat's phase 6, #345)
+
+Settled by the owner in seshat's design (2026-12-12): the adapter lives in
+atum, which depends on seshat, and seshat never imports atum (OQ-3); the
+realm takes an optional context and makes a private one otherwise (OQ-10);
+rollback is exact, its cost accepted (OQ-4); undo entries restore directly
+(seshat decision 12); a sync `transact` returns `Result`, and a panic
+propagates after rollback (OQ-2). Every choice below was made while
+building it (2026-12-13), for the owner to accept or replace.
+
+### P17. atum is a seshat participant, and `batch` is a transaction
+
+`realm({ panics, scheduleFlush?, transactions? })` takes a seshat
+`TransactionContext`, or makes a private one. `src/transaction.ts` is the
+adapter; under an open transaction on the context:
+
+- **The realm enlists first**, keyed by its state, at its first change in
+  each transaction, so its rollback runs after every other atum undo entry
+  of that transaction. Its snapshot is the length of the queue and of the
+  deferred closes; its rollback trims both back (not clears them: a
+  savepoint's abort must keep what the outer transaction queued), and its
+  commit runs the deferred closes, then the one flush.
+- **A write enlists its cell** with `{ value, version }`.
+- **A memo enlists before it changes,** when marked or when a read is about
+  to refresh it, not only when it recomputes, with its cache, version,
+  colour, `forwarded` flag, `validatedAt`, attachment, and each source's
+  edge, version and subscription. Restoring the colour and flag too means
+  a rollback leaves no memo marked for a change that never happened.
+- **A marked effect enlists** its colour and queued flag.
+- **A subscription opened** gets an undo entry that closes it; **one
+  closed** waits in the realm's deferred closes for the commit, so a
+  rollback finds it still open. Observer counts never drop inside a
+  transaction, so a memo never detaches in one.
+
+A write outside any transaction applies and flushes at once, as before:
+there is no implicit transaction per write, so a plain `set` pays nothing
+for rollback. `batch({ realm, run })` is
+`transact({ context, run: () => Ok(run()) })`: it returns its body's value,
+and a throw rolls its writes back and rethrows (superseding P14). It
+stays as sugar, a transaction that aborts only by throwing; a `Result`
+abort is seshat's `transact` on a context the caller made and passed to
+the realm. Inside another transaction on the same context, a `batch` is a
+savepoint: its throw undoes only its writes, and the outer body may catch
+it and commit. atum's own batch depth is gone.
+
+### P18. An effect's first run is a transaction; later runs aren't
+
+P5's first run is a seshat `transact` on the realm's context, so its
+writes flush when `effect` returns, through the same commit as any
+transaction; made inside an open one, it is a savepoint. A body that panics
+is caught by the effect's boundary inside that transaction, so the
+transaction commits and the run's writes stay, as they do for a run at a
+flush. Runs at a flush are not transactions: each re-run of a parent
+disposes the effects its last run made, and disposal can't be undone
+(P20), and every memo a run refreshed would pay a snapshot. Making every
+run a transaction, so a panicking run's writes roll back, is the
+alternative.
+
+### P19. An effect made inside a transaction runs at once, and a rollback disposes it
+
+It keeps P5: the first run happens before `effect` returns, so it sees the
+transaction's tentative values, like any read in the body, and its side
+effects can't be undone. A rollback of the transaction that made it ends
+its lifetime, running its cleanups, since that transaction never happened.
+The alternative was to defer its first run to the commit, which changes P5
+inside every `batch`.
+
+### P20. An effect disposed inside a transaction keeps its edges until the outermost settles
+
+Disposal isn't transactional: a lifetime that ended stays ended. Closing
+the effect's edges at once would let its sources' memos detach, and a
+rollback would then restore memos that think they are attached with
+closed subscriptions. So the effect stops hearing marks at once, and its
+edges close when the outermost transaction commits or rolls back. A
+savepoint's rollback whose parent has no realm entry leaves them for the
+realm's next write outside a transaction, or next commit; seshat has no
+hook that runs once the outermost settles either way.
+
+### P21. The write clock never turns back
+
+A rollback restores versions, caches and `validatedAt`, but not the
+realm's write count (P4), so a detached memo always revalidates after a
+rollback.
+
+### P22. atum's own undo entries change the graph directly
+
+While an atum undo entry runs (disposing an effect a rolled-back
+transaction made), closing and detaching are direct, never registered, as
+seshat decision 12 requires. seshat offers no way to ask whether a
+transaction is rolling back short of registering and catching the panic,
+so the realm keeps its own `restoring` flag for this. A write during a
+rollback still goes to seshat and panics with `seshat/WriteDuringRollback`,
+as from a user's undo entry or an effect's cleanup run by such a disposal.
+
+### P23. A deferred flush that arrives inside a transaction joins it
+
+With `scheduleFlush`, a flush that arrives while a transaction is open on
+the realm's context enlists the realm in it and waits, so the commit
+flushes; a rollback keeps what was queued before the transaction.
+
 ## Seams for later
 
-- **Transactions (#345).** `src/transaction.ts` holds the batch depth, the
-  queue and the flush. The graph calls only `begin`, `end` (which flushes
-  when outermost), `transact` around both, `recordWrite` (ticks the write
-  clock and sends the mark) and `enqueue`; nothing else flushes or notifies.
-  Every write goes through one function, `write({ cell, value })` in
-  `src/graph.ts`, and each cell's state is a plain record (`src/cell.ts`):
-  value or cache, version, and a memo's sources and colour.
+- **Transactions (#345).** `src/transaction.ts` is the seshat adapter
+  (`join`, the realm participant, the deferred closes and the ended
+  computations); `src/flush.ts` holds only the queue and the flush, and
+  knows nothing of transactions. Every write goes through one function,
+  `write({ cell, value })` in `src/graph.ts`, and each cell's state is a
+  plain record (`src/cell.ts`): value or cache, version, and a memo's
+  sources and colour, which is what its snapshot copies. The benchmark
+  (phase 6) measures what exact rollback costs (seshat OQ-4).
 - **nun's event graph (#344).** `src/edges.ts` is the only module that calls
   nun's graph API (`subscribe`, `close`, `meta.audience().observers()`).
 
