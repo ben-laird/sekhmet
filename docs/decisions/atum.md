@@ -231,7 +231,7 @@ still run if its body throws, and that this will become a rollback.
 
 ### P15. The writer's `update` sees a second type parameter
 
-O10 asks for a contravariant writer that also has `update`, and those
+Owner-confirmed (2026-12-12). O10 asks for a contravariant writer that also has `update`, and those
 conflict: `update(step: (previous: T) => T)` hands the step a `T`, so `T`
 sits in both positions and `SignalWriter<in T>` fails TypeScript's variance
 check (TS2636). It is unsound too: a writer of animals narrowed to a writer
@@ -246,7 +246,7 @@ were an invariant writer (losing O10's variance) or `update` off the writer
 
 ### P16. The pair is a `SignalPair<T>`, and examples keep it whole
 
-What `signal` returns is named `SignalPair<T>`, not `Signal<T>` (nun's is
+Owner-confirmed (2026-12-12). What `signal` returns is named `SignalPair<T>`, not `Signal<T>` (nun's is
 `Channel<T>`, after its function): reusing `Signal` for the pair would read
 like the combined type O10 removed. Examples and tests with one signal may
 destructure `{ reader, writer }`; with several, they keep each pair whole
