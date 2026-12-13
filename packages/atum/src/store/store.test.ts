@@ -136,3 +136,38 @@ Deno.test("a store hands out frozen objects, and refuses a primitive root", () =
 		"a boxed primitive should be refused as a class instance",
 	);
 });
+
+/** The value the async recipe writes, before and after its `await`. */
+const WRITTEN = 77;
+
+Deno.test("an async recipe panics before its commit, and its rejection is handled", async () => {
+	// Given: a store at n = 1
+	const world = realm({ panics: definePanicRuntime() });
+	const pair = store({ realm: world, initial: { n: 1 } });
+
+	// When: an update's recipe is async, writing before and after an await
+	const panic = assertThrows(
+		() => {
+			pair.writer.update(async (draft) => {
+				draft.n = WRITTEN;
+				await null;
+				// The draft is dead by now: this write rejects the promise
+				draft.n = WRITTEN;
+			});
+		},
+		Panic,
+		undefined,
+		"an async recipe should panic",
+	);
+	// A rejection left unhandled would fail this test once the loop turns
+	await new Promise((resolve) => setTimeout(resolve, 0));
+
+	// Then: it panicked with atum/AsyncRecipe and committed nothing
+	assertEquals(
+		readIssue(panic.cause)?.code(),
+		"atum/AsyncRecipe",
+		"the panic should carry atum/AsyncRecipe",
+	);
+
+	assertEquals(pair.reader.peek().n, 1, "nothing should be committed");
+});

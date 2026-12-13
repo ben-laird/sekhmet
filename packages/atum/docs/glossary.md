@@ -157,7 +157,9 @@ says why each term is shaped the way it is.
   live only while the recipe runs (after, `atum/DraftEscaped`). Its first
   write copies the node, **copy-on-write**, with its ancestors.
 - **Update**: one call of `writer.update(recipe)`, committed as one write:
-  each changed field's readers are marked, and the effects flush once.
+  each changed field's readers are marked, and the effects flush once. Its
+  recipe is synchronous: one that returns a thenable panics with
+  `atum/AsyncRecipe`, and nothing commits.
 - **Lineage**: a node and the copies updates made of it. A copy keeps its
   base's _record_: the cells made for its keys and its view. A draft moved
   within its own container keeps its lineage; placed anywhere else, it is

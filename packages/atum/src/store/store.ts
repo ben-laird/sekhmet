@@ -95,8 +95,9 @@ export interface StoreWriter<in out T> {
 	 *   `atum/NestedUpdate` from inside an update of the same store,
 	 *   `atum/NotPlainData` for a value that isn't plain data, a hole in an
 	 *   array or a cycle, `atum/DraftEscaped` when the draft is used after
-	 *   the recipe returned, and `seshat/WriteDuringRollback` during a
-	 *   rollback
+	 *   the recipe returned, `atum/AsyncRecipe` when the recipe returns a
+	 *   thenable (nothing commits), and `seshat/WriteDuringRollback` during
+	 *   a rollback
 	 */
 	update(recipe: (draft: Draft<T>) => void): void;
 }

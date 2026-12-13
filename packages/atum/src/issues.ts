@@ -140,3 +140,21 @@ export function nestedUpdate(): never {
 		}),
 	);
 }
+
+/**
+ * Panics with `atum/AsyncRecipe`: an update's recipe returned a thenable,
+ * whose writes after an `await` would land on a dead draft.
+ *
+ * @returns Never
+ */
+export function asyncRecipe(): never {
+	return raiseToPanic(
+		issue<undefined>({
+			value: undefined,
+			code: "atum/AsyncRecipe",
+			message:
+				"A store's update recipe returned a thenable; it must be synchronous.",
+			hint: "Await first, then update with what you awaited: an update commits when its recipe returns.",
+		}),
+	);
+}

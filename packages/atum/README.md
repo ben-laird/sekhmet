@@ -250,6 +250,8 @@ Misuse panics with an issue as the cause:
 - `atum/ReaderWrite`: a store's read-only view was written (`{ path }`).
 - `atum/DraftEscaped`: a draft was used after its recipe returned.
 - `atum/NestedUpdate`: a store was updated from its own update's recipe.
+- `atum/AsyncRecipe`: an update's recipe returned a thenable (an async
+  recipe); nothing commits.
 
 ## Not yet
 

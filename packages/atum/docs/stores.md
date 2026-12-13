@@ -174,8 +174,10 @@ in an array and cycles. Parse outside data with a schema first.
 
 - `atum/ReaderWrite`: a write through the view (`{ path }`). Write through
   the writer.
-- `atum/DraftEscaped`: a draft kept and used after its recipe returned,
-  including after an `await`; a recipe is synchronous.
+- `atum/DraftEscaped`: a draft kept and used after its recipe returned.
+- `atum/AsyncRecipe`: a recipe that returns a thenable, such as an `async`
+  one. Nothing commits, not even its writes before the first `await`.
+  Await first, then update with what you awaited.
 - `atum/NestedUpdate`: an update of the same store from inside its recipe.
   Make every change in the one draft.
 - `atum/WriteInMemo`: an update inside a memo's compute, as for a signal.

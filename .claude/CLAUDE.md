@@ -147,7 +147,8 @@ Packages (`packages/`):
   carry issues: `atum/RunawayFlush`, `atum/WriteInMemo`,
   `atum/CircularMemo`, `atum/Unowned`, and the store's
   `atum/NotPlainData` (`{ path, found }`), `atum/ReaderWrite`
-  (`{ path }`), `atum/DraftEscaped` and `atum/NestedUpdate`. Its decision
+  (`{ path }`), `atum/DraftEscaped`, `atum/NestedUpdate` and
+  `atum/AsyncRecipe`. Its decision
   record is `docs/decisions/atum.md`
 - `@sekhmet/breaker` (prototype, `"publish": false`): a circuit breaker on
   `@sekhmet/machine`: `Closed({ failures, era })`, `Open(since)`,

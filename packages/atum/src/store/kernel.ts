@@ -5,7 +5,12 @@
  * @module
  */
 
-import { nestedUpdate, notPlainData, writeInMemo } from "../issues.ts";
+import {
+	asyncRecipe,
+	nestedUpdate,
+	notPlainData,
+	writeInMemo,
+} from "../issues.ts";
 import type { RealmState } from "../realm.ts";
 import { metaOf } from "../signal.ts";
 import { join } from "../transaction.ts";
@@ -23,6 +28,8 @@ import type {
 } from "./store.ts";
 
 const { freeze } = Object;
+const { apply: reflectApply, get: reflectGet } = Reflect;
+const promiseThen = Promise.prototype.then;
 
 /**
  * Internal: builds a store, returning its kernel with its pair, so a unit
@@ -70,7 +77,10 @@ export function storeKernel<T extends object>({
 	});
 	const writer: StoreWriter<T> = freeze({
 		update: (recipe: (draft: Draft<T>) => void): void => {
-			update({ kernel, recipe: (draft) => recipe(described<Draft<T>>(draft)) });
+			update({
+				kernel,
+				recipe: (draft): unknown => recipe(described<Draft<T>>(draft)),
+			});
 		},
 	});
 	return { pair: freeze({ reader, writer }), kernel };
@@ -82,7 +92,7 @@ function update({
 	recipe,
 }: {
 	readonly kernel: StoreKernel;
-	readonly recipe: (draft: object) => void;
+	readonly recipe: (draft: object) => unknown;
 }): void {
 	const { state } = kernel;
 	if (state.frame.inMemo) writeInMemo();
@@ -97,15 +107,51 @@ function update({
 		path: ROOT_PATH,
 	});
 	kernel.updating = true;
+	let returned: unknown;
 	try {
-		recipe(root.proxy);
+		returned = recipe(root.proxy);
 	} finally {
 		live.live = false;
 		kernel.updating = false;
 	}
+	if (isThenable(returned)) {
+		quiet(returned);
+		asyncRecipe();
+	}
 	const prepared = prepare({ kernel, root, lineage: tx !== undefined });
 	if (prepared !== undefined) apply({ kernel, prepared });
 }
+
+/** Whether a recipe's return has a callable `then`; a throwing getter is no. */
+function isThenable(value: unknown): value is object {
+	if (
+		(typeof value !== "object" || value === null) &&
+		typeof value !== "function"
+	) {
+		return false;
+	}
+	try {
+		return typeof reflectGet(value, "then") === "function";
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Handles a refused promise's rejection, so its dead draft's panic isn't
+ * reported unhandled. The captured `then` brand-checks: a thenable that
+ * isn't a native promise is left alone, and none of its methods is called.
+ */
+function quiet(thenable: object): void {
+	try {
+		reflectApply(promiseThen, thenable, [undefined, ignore]);
+	} catch {
+		// Not a native promise: no rejection to track
+	}
+}
+
+/** Drops a refused promise's settlement. */
+function ignore(): void {}
 
 /**
  * Hands out a store's node or view at the static type it describes: the

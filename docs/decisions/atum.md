@@ -670,6 +670,21 @@ per written node, only inside transactions. A row pushed inside a
 transaction that aborts has no node to go back to: its view, if one was
 read, keeps the row's last data, as a view of a removed row does.
 
+### Fixed after review (2026-12-13)
+
+#### S19. An async recipe panics with `atum/AsyncRecipe`, and nothing commits
+
+As first built, a recipe that returned a promise committed its writes
+before the first `await` and dropped the rest: the draft was dead by
+then, so the later writes rejected the promise with `atum/DraftEscaped`,
+reported as an unhandled rejection. Now `update` reads what the recipe
+returned, as seshat's `transact` does for `seshat/AsyncBody`: a thenable
+(anything with a callable `then`, read once, a throwing getter counting
+as none) panics with `atum/AsyncRecipe` before the commit, so nothing
+commits. A native promise's rejection is handled first, through a
+`Promise.prototype.then` captured at load, which brand-checks, so no
+method of the caller's object is called.
+
 ## Seams for later
 
 - **Transactions (#345).** `src/transaction.ts` is the seshat adapter
