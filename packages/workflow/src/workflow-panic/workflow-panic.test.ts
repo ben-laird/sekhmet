@@ -8,7 +8,7 @@
 import { None, type Option, Some } from "@sekhmet/enum/option";
 import { issue } from "@sekhmet/issue/issue";
 import { Panic } from "@sekhmet/panic";
-import { assertEquals, assertThrows } from "@std/assert";
+import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
 import { invariant, invariantInfo } from "@/src/invariant/invariant.ts";
 import {
 	todo,
@@ -121,9 +121,9 @@ Deno.test("an accessor hands out the issue's value itself, as a main Some", () =
 		"todoInfo should hand out the issue's value, and unimplementedInfo None",
 	);
 
-	assertEquals(
-		todo.unwrap() === INFO,
-		true,
+	assertStrictEquals(
+		todo.unwrap(),
+		INFO,
 		"the info should be the issue's value object, not a copy",
 	);
 });

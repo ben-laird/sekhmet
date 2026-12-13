@@ -125,7 +125,7 @@ Deno.test("matchesShape lets a throwing getter's error reach its caller", () => 
 
 	// When: checking it
 
-	// Then: the getter's error propagates, for the guard's try/catch to turn into false
+	// Then: the getter's error propagates, for the info accessor's try/catch to turn into None
 	assertThrows(
 		() => matchesShape({ value: hostile, shape: ITEM }),
 		Error,
