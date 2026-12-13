@@ -9,7 +9,7 @@ import type { Option } from "@sekhmet/enum/option";
 import { channel } from "@sekhmet/nun";
 import type { MemoCell } from "./cell.ts";
 import { peek, read } from "./graph.ts";
-import { type Realm, stateOf } from "./realm.ts";
+import { type Realm, type RealmState, stateOf } from "./realm.ts";
 import type { Equals, ReadonlySignal } from "./signal.ts";
 
 /** What a memo is made of. */
@@ -65,7 +65,30 @@ export function memo<T>({
 	compute,
 	equals = Object.is,
 }: MemoOptions<T>): ReadonlySignal<T> {
-	const state = stateOf(realm);
+	const cell = memoCell({ state: stateOf(realm), compute, equals });
+	return {
+		get: () => read(cell),
+		peek: () => peek(cell),
+	};
+}
+
+/**
+ * Internal: builds a memo's cell, the plain record {@linkcode memo} reads
+ * through. Tests use it to see the cell's edges.
+ *
+ * @template T The type of the value
+ * @param options The realm's state, the compute, and the equality
+ * @returns The cell
+ */
+export function memoCell<T>({
+	state,
+	compute,
+	equals,
+}: {
+	readonly state: RealmState;
+	readonly compute: (previous: Option<T>) => T;
+	readonly equals: Equals<T>;
+}): MemoCell<T> {
 	const marks = channel<void>({ panics: state.panics });
 	const cell: MemoCell<T> = {
 		kind: "memo",
@@ -94,8 +117,5 @@ export function memo<T>({
 		compute,
 		equals,
 	};
-	return {
-		get: () => read(cell),
-		peek: () => peek(cell),
-	};
+	return cell;
 }

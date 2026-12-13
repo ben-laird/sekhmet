@@ -81,6 +81,7 @@ export function endRun(run: Run): void {
 		unsubscribe(edge);
 	}
 	reader.edges = run.edges;
+	closeIfDetached(reader);
 }
 
 /**
@@ -93,6 +94,17 @@ export function abandonRun(run: Run): void {
 	const { reader } = run;
 	const kept = reader.edges.filter((edge) => !run.seen.has(edge.source));
 	reader.edges = [...run.edges, ...kept];
+	closeIfDetached(reader);
+}
+
+/**
+ * Closes the edges a run subscribed to if its reader detached while it ran
+ * (an effect that ended its own owner): detaching closed only the edges it
+ * had before the run.
+ */
+function closeIfDetached(reader: Computation): void {
+	if (reader.attached) return;
+	for (const edge of reader.edges) unsubscribe(edge);
 }
 
 /**

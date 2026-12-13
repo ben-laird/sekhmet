@@ -7,7 +7,7 @@
 import { channel } from "@sekhmet/nun";
 import type { SignalCell } from "./cell.ts";
 import { peek, read, write } from "./graph.ts";
-import { type Realm, stateOf } from "./realm.ts";
+import { type Realm, type RealmState, stateOf } from "./realm.ts";
 
 /**
  * Whether two values are the same for change detection: a write, or a
@@ -98,19 +98,38 @@ export function signal<T>({
 	initial,
 	equals = Object.is,
 }: SignalOptions<T>): Signal<T> {
-	const state = stateOf(realm);
-	const cell: SignalCell<T> = {
+	const cell = signalCell({ state: stateOf(realm), initial, equals });
+	return {
+		get: () => read(cell),
+		peek: () => peek(cell),
+		set: (value) => write({ cell, value }),
+		update: (step) => write({ cell, value: step(cell.value) }),
+	};
+}
+
+/**
+ * Internal: builds a signal's cell, the plain record {@linkcode signal}
+ * reads and writes through. Tests use it to count its observers.
+ *
+ * @template T The type of the value
+ * @param options The realm's state, the first value, and the equality
+ * @returns The cell
+ */
+export function signalCell<T>({
+	state,
+	initial,
+	equals,
+}: {
+	readonly state: RealmState;
+	readonly initial: T;
+	readonly equals: Equals<T>;
+}): SignalCell<T> {
+	return {
 		kind: "signal",
 		realm: state,
 		value: initial,
 		version: 0,
 		marks: channel<void>({ panics: state.panics }),
 		equals,
-	};
-	return {
-		get: () => read(cell),
-		peek: () => peek(cell),
-		set: (value) => write({ cell, value }),
-		update: (step) => write({ cell, value: step(cell.value) }),
 	};
 }
