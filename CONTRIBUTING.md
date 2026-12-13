@@ -232,7 +232,7 @@ sekhmet/
 │   ├── machine/      # State machines over enums (prototype, unpublished)
 │   ├── matrix/       # Cartesian-product test case generation
 │   ├── panic/        # The panic runtime and Outcome (hook, catchUnwind); re-exports Panic
-│   ├── primordials/  # Core primitives (Struct, Subtle, Panic, scoping helpers)
+│   ├── primordials/  # Core primitives (Struct, sealer, Subtle, Panic, scoping helpers)
 │   ├── schema/       # Typed validation and transformation (Schema, composites, algebra)
 │   ├── vow/          # Synchronous promise-like values
 │   └── workflow/     # Workflow helpers (todo/unimplemented, unreachable, invariant checks)

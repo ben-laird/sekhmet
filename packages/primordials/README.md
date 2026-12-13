@@ -3,11 +3,13 @@
 The small building blocks the other Sekhmet packages are made of:
 
 - `@sekhmet/primordials/struct`: `Struct`, a base class that keeps its data
-  behind a symbol, and `getStructParams` to read it.
+  behind a symbol, and `getStructParams` to read it. A struct's params are
+  subtle API: any code can read and write them.
 - `@sekhmet/primordials/seal`: `sealer`, which puts a value in an opaque box
   only the same sealer opens, so a package keeps its intrinsics out of reach.
-- `@sekhmet/primordials/subtle`: `Subtle`, which hides a creator function behind
-  `useSubtle`.
+- `@sekhmet/primordials/subtle`: `Subtle`, which wraps a creator function
+  called with `useSubtle`. It is slated for retirement
+  ([#357](https://github.com/ben-laird/sekhmet/issues/357)).
 - `@sekhmet/primordials/scoping`: `block` and `define`, two expression helpers.
 - `@sekhmet/primordials/panic`: the `Panic` class, and `panic` and
   `panicWithoutCause`, which throw it.
@@ -60,8 +62,10 @@ assertEquals(
 
 Copies of this package that store data the same way share one key, so each reads
 the other's structs ([Concepts](./docs/concepts.md#one-key-for-every-copy) has
-the limits; version 0.1.0 doesn't share it). The data is out of the way, not
-protected: any code can reach it.
+the limits; version 0.1.0 doesn't share it). The params are subtle API, out of
+the way but not protected: any code can read and write them. For state no
+other code may touch, use a `#private` field or a [sealer](#seal)
+([Concepts](./docs/concepts.md#access-tiers) has the three tiers).
 
 ## Seal
 
@@ -100,6 +104,11 @@ package makes other sealers), or one built through `box.constructor`. Each
 package turns that into an issue of its own.
 
 ## Subtle
+
+`Subtle` is slated for retirement
+([#357](https://github.com/ben-laird/sekhmet/issues/357)): nothing uses it, and
+it hides nothing, since its key is exported. Subtle API becomes a tier: struct
+params, and a package's optional `…/subtle` export.
 
 ```ts
 import { assertEquals } from "@std/assert";
@@ -165,9 +174,10 @@ assertEquals(
 
 ## Learn more
 
-- **Explanation:** [Concepts](./docs/concepts.md) covers why `Struct` keeps its
-  data behind a symbol that copies of the package share, why `Subtle` hides a
-  creator, what `block` and
+- **Explanation:** [Concepts](./docs/concepts.md) covers the three access
+  tiers, why `Struct` keeps its data behind a symbol that copies of the
+  package share, how a sealer seals a package's intrinsics, why `Subtle` is
+  being retired, what `block` and
   `define` are for, and why `Panic` is here.
 - **Reference:** the
   [API reference on JSR](https://jsr.io/@sekhmet/primordials/doc) documents

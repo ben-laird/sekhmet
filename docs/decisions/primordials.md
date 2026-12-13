@@ -6,7 +6,9 @@
 > on [JSR](https://jsr.io/@sekhmet/primordials/doc).
 
 This record starts with the shared struct key
-([#164](https://github.com/ben-laird/sekhmet/issues/164)); the move of `Panic`
+([#164](https://github.com/ben-laird/sekhmet/issues/164)), and records the
+access tiers and sealers
+([#357](https://github.com/ben-laird/sekhmet/issues/357)); the move of `Panic`
 here is [panic's decision 3](./panic.md#3-the-panic-class-lives-in-primordials-164).
 The decisions are numbered in the order they were made. Later ones refine or
 replace earlier ones; where they do, the earlier text stays, marked _superseded_
@@ -101,3 +103,161 @@ a second Node comparison of 9 rounds found the same (+5.1%, +4.1%, +3.0%). `??`
 to the cold function cost as much (+3.7%, +3.5%, +3.2%). The effect workloads
 stayed within the noise. Importing `Panic` would also grow a minified bundle of
 `Struct` alone from 141 to 854 bytes. Bun's runs were too noisy to tell.
+
+## 3. Three access tiers, and sealers (#357)
+
+_Decided by the owner on 2026-12-13, except where marked "for the owner to
+confirm". Phase 0 implemented the same day: `@sekhmet/primordials/seal`, the
+reach walk in `tests/support/reach.ts`, and these docs. The packages move
+over in later phases._
+
+Every value a Sekhmet package hands out sits in one of three tiers:
+
+1. **Ordinary API (tier 1):** every export path except a `…/subtle` one, and
+   every value those paths hand out. Holding a value never grants more than
+   you were handed. **Representations** (graph handles, snapshots, trace
+   events and records, `meta`) are tier 1 with two rules: nothing reachable
+   from one is a capability, and nothing in one can be changed.
+2. **Subtle API (tier 2):** a documented way into low-level structure that
+   users reach on purpose: struct params through `getStructParams`, and a
+   package's optional `@sekhmet/<pkg>/subtle` export. It is public API like
+   any other, under the same compatibility rules (semver, Records,
+   decision records); it is only lower-level. Each package says which of its
+   guarantees survive a tier-2 write, and usually they don't: "immutable"
+   means immutable through tier 1. It is the only tier shared across copies
+   of a package and across packages.
+3. **Intrinsics (tier 3):** where a package's guarantees live, behind
+   `#private` fields, closures or a sealed box. They are sealed per package
+   and per copy: only that package's own code, in that copy, reaches them.
+
+**The promise.** Nothing a sekhmet package hands you, nor anything reachable
+from it by any route (properties, symbol keys, prototypes, `getStructParams`,
+Proxies, the functions you pass in), reaches that package's intrinsics, and
+nothing exported from a published path does. Importing a file a package
+doesn't export, by URL or file path, or patching JavaScript's built-ins before
+sekhmet loads, is outside every guarantee.
+
+- **Hardened JS (SES) is the only full enforcement.** Without a module loader
+  that confines each package, no mechanism tells another sekhmet package apart
+  from a user, so "no one but sekhmet" becomes "no one but the package that
+  owns it". Anything one package exports for another, a user imports too, so
+  there are no intrinsics shared across packages: a shared "intrinsics"
+  package would be tier 2 in disguise.
+- **What JavaScript enforces.** `#private` fields, closures and a module value
+  never exported are sealed against reflection and Proxies, but cross neither
+  copies nor packages. A symbol used as a property key, registered or not,
+  hides and doesn't seal: `Reflect.ownKeys` and spread reach it. `Object.freeze`
+  gives integrity, not secrecy. Export maps keep users on the supported
+  surface but seal nothing (the spike below).
+
+**The rules that follow** (the full list is in `.claude/patterns.md`,
+"Access tiers"):
+
+1. Anything read across copies isn't tier 3: sharing needs a key both copies
+   can name, and then a user can name it too.
+2. A symbol used as a property key is no secret.
+3. Never pass a secret to a function read off a value the caller handed you.
+   Verify the value first, then call only functions your package created.
+4. A kernel object never passes itself, or anything with write methods, to a
+   callback it can't verify. Pass a view made of closures.
+5. No sekhmet-only intrinsics across packages without a loader.
+6. Exporting a mechanism isn't exporting an instance: `sealer()` is public,
+   because each package keeps its own unsealer private.
+
+**Tier 3's mechanism: `sealer()`.** `@sekhmet/primordials/seal` exports
+`sealer<T>()`, `Sealer<T>`, `Sealed` and `sealed`. Each call makes a new class
+with `#private` fields, so each sealer has a brand of its own and holds no
+collection of its boxes; a module-level `const kernel = sealer()` holds no
+mutable state. `seal(value)` returns a frozen box with no own keys;
+`unseal(box)` returns the value for a box that sealer made, and `undefined`
+for anything else: a forged object, a Proxy of a real box (a Proxy has no
+private fields), another sealer's box, another copy's (whose sealers are other
+sealers), or one built through `box.constructor`. A box's prototype names
+`Sealed` as its constructor, so no box leads back to its sealer's class, and
+that class's constructor also wants a token only `seal` holds. `unseal`
+returns `undefined` rather than panicking, so primordials stays free of
+issues and each package raises its own.
+
+- **Why not a cast.** The sketch narrowed with `box as Box`; the class has a
+  static `open` that narrows with `#minted in box`, so there is no cast.
+- **A copied real box grants only what holding its value already granted.**
+- **`Sealed` is a type with no members,** so TypeScript takes any object
+  where it wants one; `unseal` checks at run time, which is what counts. A
+  real `#private` member on `Sealed` would make the type nominal, at the cost
+  of a field on every box. Left out, for the owner to confirm.
+
+**Tier 2 in primordials.** `Subtle`/`useSubtle` will be retired (nothing uses
+them, and their docs claimed only `useSubtle` reaches the creator while the
+key is exported), and `getStructParams` and the struct key will move to
+`@sekhmet/primordials/subtle`, so every tier-2 use is greppable. Both are
+breaking, so they wait for phase 5 and a codemod; phase 0 only documents
+`Subtle` as slated for retirement and struct params as subtle API.
+
+**Built as recommended, for the owner to confirm:**
+
+- **The key a box lives under (Q6):** the public registered `sealed` symbol,
+  `Symbol.for("@sekhmet/sealed@1")`, so public types name only `Sealed` and
+  `sealed`. A value holds one box, and all hidden symbol keys go.
+- **An unseal failure (Q7):** each package raises `<pkg>/Foreign<Thing>`
+  (`nun/ForeignView`, `atum/ForeignRealm`), and never calls a function read off
+  the unverified value.
+- **How far freezing goes (Q8):** inspection outputs only (representations),
+  frozen all the way down. Freezing every enum would cost the hot paths 3 to
+  6% (decision 2's measurements).
+- **Where the reach walk lives (Q11):** `tests/support/reach.ts`, the root
+  suite's helpers. How a package's own tests import it (the `@~/` root
+  alias, or a move) is settled in phase 1, the first to need it.
+- **Identity side channels (Q13):** out of scope. Handle identity may reveal
+  which views share a node; that is information, not a capability.
+
+**How it is proven.** The reach walk starts from public values and walks
+every own key (symbols and non-enumerable ones included), prototypes below the
+built-in ones, struct params and enum payloads; it calls each function with
+no arguments and with probes (a recording function, and a recording Proxy
+whose every property is another probe), walks what each returns or throws,
+and reports every value reached and every argument handed to a probe. A
+package's access test asserts none is one of its intrinsics. Its own test
+finds a capability planted behind a hidden symbol key, in struct params and
+an enum payload, returned by a getter, thrown, and handed to a probe callback,
+and doesn't open a sealed box. Forgery, integrity and cross-copy tests, and
+the readiness rules (`hidden-keys`, `tier-one-docs`, `intrinsic-exports`),
+come with the phases that need them; readiness can't prove a tier holds,
+since reachability is a run-time property.
+
+**The export-map spike** (2026-12-13, Deno 2.9.9 and Node 26.15, against
+`@sekhmet/enum@0.15.0` from JSR, whose `src/poll/mini/impl.ts` is the one
+published file no export lists):
+
+| Claim                                                                                   | Found                                                                                                                   |
+| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| A `jsr:` specifier refuses a subpath the package doesn't export                         | Confirmed: `Unknown export './src/poll/mini/impl.ts' for '@sekhmet/enum@0.15.0'`                                        |
+| A direct `https://jsr.io/…` URL imports any published file, as the same module instance | Confirmed: its `map` is the very function `jsr:@sekhmet/enum@0.15.0/poll/mini` hands out, and so is `core.ts`'s `Ready` |
+| npm in Node refuses a deep bare import not in `exports`                                 | Confirmed: `ERR_PACKAGE_PATH_NOT_EXPORTED` (installed from `npm.jsr.io`)                                                |
+| A file path into `node_modules` bypasses it                                             | Confirmed: it loads, and its `map` is the exported one                                                                  |
+
+So a sealer kept in an unexported module is reachable as the real one by a
+URL or file-path import. Export maps can't close that, which is why the
+promise puts such imports outside every guarantee.
+
+**The cost of a seal** (2026-12-13, Apple M3 Max, nothing else running; Deno
+2.9.9's `deno bench`, and Node 26.15 as the median of 5 rounds of
+20,000,000; the benchmark isn't committed, since the repo has no bench
+convention):
+
+| Operation                        | Deno    | Node    |
+| -------------------------------- | ------- | ------- |
+| A plain object literal           | 6.1 ns  | 4.5 ns  |
+| A frozen object literal          | 23.8 ns | 25.3 ns |
+| `seal`                           | 24.1 ns | 25.9 ns |
+| Read a hidden symbol key         | 4.0 ns  | 4.0 ns  |
+| `unseal` of its own box          | 4.0 ns  | 4.3 ns  |
+| `unseal` of another sealer's box | 16.1 ns | 17.7 ns |
+| `unseal` of a Proxy of a box     | 17.6 ns | 19.0 ns |
+| `unseal` of a primitive          | 3.9 ns  | n/a     |
+| `sealer()`                       | 1.2 µs  | n/a     |
+
+A box costs what any frozen object costs, so a value pays it once when built.
+Opening one's own box costs what reading a hidden symbol key does. Refusing
+another sealer's box or a Proxy takes 16 to 19 ns, paid only on a forgery or
+a value from another copy. Making a sealer takes about
+1.2 µs, once per kind of value per package.
