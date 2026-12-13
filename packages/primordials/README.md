@@ -89,7 +89,7 @@ import {
 const secrets = sealer<{ token: string }>();
 
 class Account {
-	declare readonly [sealed]: Sealed;
+	declare readonly [sealed]: Sealed<{ token: string }>;
 
 	constructor(token: string) {
 		sealInto({ target: this, box: secrets.seal({ token }) });

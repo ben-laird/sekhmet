@@ -280,11 +280,15 @@ import {
 	type Sealed,
 } from "@sekhmet/primordials/seal";
 
+interface Controller {
+	readonly stop: () => void;
+}
+
 // At module load, in a module the package's export map doesn't list
-const controllers = sealer<{ readonly stop: () => void }>();
+const controllers = sealer<Controller>();
 
 class Session {
-	declare readonly [sealed]: Sealed;
+	declare readonly [sealed]: Sealed<Controller>;
 
 	constructor(stop: () => void) {
 		// Not `this[sealed] = …`: `readonly` doesn't stop a holder swapping it
