@@ -11,7 +11,8 @@
  * const ignore: Tracer = {
  * 	open: () => 0,
  * 	fact: (): EventId => 0,
- * 	span: ({ run }) => run(0),
+ * 	begin: (): EventId => 0,
+ * 	end: () => {},
  * };
  * ```
  *
@@ -19,10 +20,11 @@
  */
 
 export type {
+	Begin,
 	EventId,
 	Fact,
 	Identity,
-	Span,
+	SpanEnd,
 	SubjectId,
 	Tracer,
 } from "./trace.ts";

@@ -288,12 +288,13 @@ Packages (`packages/`):
   (nodes numbered in walk order, `{ from, to }` links). A sender is no
   node: `graphNode` and `meta.node()` are on receivers and operator sinks
   (a main sender's `meta` is a `Meta`, theirs a `NodeMeta`). A node can
-  report to a `Tracer` (`@sekhmet/nun/trace`: `open`, `fact`, `span`,
-  contravariant in its records), passed as `channel({ panics, tracer })`
-  and inherited by operators under an internal key (`TRACER`): it opens
-  itself (`Opened`) and wraps each send in a `Sent` span and each delivery
-  in a `Delivery` span naming its send (a FIFO of send ids beside the
-  mailbox), and records the topology: `Linked`/`Unlinked({ from, to })`
+  report to a `Tracer` (`@sekhmet/nun/trace`: `open`, `fact`, `begin`,
+  `end`, contravariant in its records), passed as `channel({ panics,
+  tracer })` and inherited by operators under an internal key (`TRACER`):
+  it opens itself (`Opened`) and wraps each send in a `Sent` span and each
+  delivery in a `Delivery` span naming its send (a FIFO of send ids beside
+  the mailbox), doing the work itself between `begin` and an `end` in a
+  `finally`, so a tracer holds none of it, and records the topology: `Linked`/`Unlinked({ from, to })`
   as a reader on the same tracer attaches and detaches, `Finished({ node
   })`; an optional `identify({ subject, handle })` hears each graph handle
   as it is built. Its records are a `NunRecord` enum
@@ -394,8 +395,10 @@ Packages (`packages/`):
   graph handle of either form by its subject id (a main `Option`, through
   `identify`), and `graph(events)` (`@sekhmet/thoth/graph`) folds the
   topology records into `{ nodes, links }`. Ids are dense per recorder; it
-  hands out main records and holds no module state. Its panic carries
-  `thoth/InvalidKeep`. Its decision record is `docs/decisions/thoth.md`
+  hands out main records and holds no module state. Its panics carry
+  `thoth/InvalidKeep` and `thoth/NotInnermostSpan` (an `end` naming a
+  span that isn't the innermost open). Its decision record is
+  `docs/decisions/thoth.md`
 - `@sekhmet/vow`: `Vow`, a synchronous promise-like value built on `Enum`;
   the root is the main, method-chaining `Vow` (generated), `./mini` the
   tree-shakable free functions. When dependents throw, `resolve` rethrows a

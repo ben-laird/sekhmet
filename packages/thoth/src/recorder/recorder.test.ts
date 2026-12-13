@@ -1,7 +1,7 @@
 /**
  * The recorder: a traced channel and the operators over it report each
  * send and each delivery, a delivery names the send that queued it even
- * when it runs later, spans close when their work throws, and the trace
+ * when it runs later, spans end innermost first, and the trace
  * is plain data with dense ids. Consumers hear it once the graph is quiet,
  * each isolated from the others.
  */
@@ -164,25 +164,13 @@ Deno.test("an untraced channel reports nothing, and a traced one opens its node 
 	);
 });
 
-Deno.test("a span closes when its work throws, marked aborted", () => {
-	// Given: a recorder's tracer
+Deno.test("a span ended aborted is closed, marked aborted", () => {
+	// Given: a recorder's tracer, with a span begun
 	const { tracer, trace } = tracing({ panics: definePanicRuntime() });
+	const span = tracer.begin({ record: Sent({ node: 1, signal: "Next" }) });
 
-	// When: a span's work throws
-	assertThrows(
-		() => {
-			tracer.span({
-				record: Sent({ node: 1, signal: "Next" }),
-				run: () => {
-					panicWithoutCause({ message: "the work failed" });
-				},
-			});
-		},
-		Panic,
-		"the work failed",
-		"the span should rethrow what its work threw",
-	);
-
+	// When: the span ends, its work having thrown
+	tracer.end({ of: span, aborted: true });
 	const after = trace.mark("after");
 
 	// Then: the span ended aborted, and the next event sits in no span
@@ -190,7 +178,7 @@ Deno.test("a span closes when its work throws, marked aborted", () => {
 
 	assertEquals(
 		events.at(1)?.record,
-		End({ of: 1, aborted: true }),
+		End({ of: span, aborted: true }),
 		"the span should end, marked aborted",
 	);
 
@@ -198,6 +186,33 @@ Deno.test("a span closes when its work throws, marked aborted", () => {
 		events.at(-1)?.id === after && events.at(-1)?.parent === undefined,
 		true,
 		"the span should be closed, so a later event has no parent",
+	);
+});
+
+Deno.test("ending a span that isn't the innermost one open panics, and records nothing", () => {
+	// Given: a recorder's tracer, with a span open inside another
+	const { tracer, trace } = tracing({ panics: definePanicRuntime() });
+	const outer = tracer.begin({ record: Sent({ node: 1, signal: "Next" }) });
+	tracer.begin({ record: Sent({ node: 1, signal: "Next" }) });
+	const before = trace.events().length;
+
+	// When: the outer span is ended first
+	const endOuter = (): void => {
+		tracer.end({ of: outer, aborted: false });
+	};
+
+	// Then: it panics with thoth/NotInnermostSpan, and the trace is unchanged
+	assertThrows(
+		endOuter,
+		Panic,
+		"innermost open",
+		"ending the outer span first should panic",
+	);
+
+	assertEquals(
+		trace.events().length,
+		before,
+		"a refused end should record nothing",
 	);
 });
 

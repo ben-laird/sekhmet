@@ -10,9 +10,10 @@ import { issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import { channel, type Receiver, type Sender } from "@sekhmet/nun";
 import type {
+	Begin,
 	EventId,
 	Identity,
-	Span,
+	SpanEnd,
 	SubjectId,
 	Tracer,
 } from "@sekhmet/nun/trace";
@@ -145,6 +146,15 @@ interface InvalidKeepInfo {
 }
 
 /**
+ * The facts of a `thoth/NotInnermostSpan` issue: the span an `end` named,
+ * and the innermost one open, if any.
+ */
+interface NotInnermostSpanInfo {
+	readonly of: EventId;
+	readonly innermost: EventId | undefined;
+}
+
+/**
  * Makes a recorder and hands out its two halves: a `tracer`, which nun
  * reports to (`channel({ panics, tracer })`), and a `trace`, which reads
  * what it recorded. Recording is synchronous and in program order; each
@@ -268,22 +278,31 @@ export function tracing(options: TracingOptions): Tracing {
 				causes,
 			});
 		},
-		span: <T>({ record: begun, run, causes = [] }: Span<Recorded, T>): T => {
+		begin: ({ record: begun, causes = [] }: Begin<Recorded>): EventId => {
 			const id = record({
 				phase: "begin",
 				record: NunRecord.fromMini(begun),
 				causes,
 			});
 			stack.push(id);
-			let aborted = true;
-			try {
-				const value = run(id);
-				aborted = false;
-				return value;
-			} finally {
-				stack.pop();
-				record({ phase: "end", record: End({ of: id, aborted }), causes: [] });
+			return id;
+		},
+		end: ({ of, aborted }: SpanEnd): void => {
+			const innermost = stack.at(-1);
+			if (innermost !== of) {
+				raiseToPanic(
+					issue<NotInnermostSpanInfo>({
+						value: { of, innermost },
+						code: "thoth/NotInnermostSpan",
+						message: "A span ends only while it is the innermost one open.",
+					}),
+					{
+						message: `ended span ${describeThrown(of)}, innermost open ${describeThrown(innermost)}`,
+					},
+				);
 			}
+			stack.pop();
+			record({ phase: "end", record: End({ of, aborted }), causes: [] });
 		},
 		identify: ({ subject, handle }: Identity): void => {
 			identities.set(handle, subject);

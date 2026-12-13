@@ -310,7 +310,8 @@ type Mail<T, R> = Signal<T, R> | { readonly greet: Entry<T, R> } | (() => void);
  *   asked for.
  * - **Traced, if asked.** A node built with a `tracer` reports to it: it
  *   opens itself (`Opened`), wraps each send it takes in a `Sent` span and
- *   each delivery in a `Delivery` span that names the send that queued it,
+ *   each delivery in a `Delivery` span that names the send that queued it
+ *   (it does the work itself, between the tracer's `begin` and `end`),
  *   records each link to an operator's output traced by the same tracer
  *   (`Linked`, `Unlinked`) and its finish (`Finished`), and tells the
  *   tracer each handle it builds (`identify`). An untraced node pays one
@@ -425,15 +426,30 @@ export class Nun<T, R> implements Feed {
 		if (trace === undefined) {
 			this.#post(signal);
 		} else {
-			trace.tracer.span({
-				record: Sent({ node: trace.id, signal: kindOf(signal) }),
-				run: (id) => {
-					trace.sent.push(id);
-					this.#post(signal);
-				},
-			});
+			this.#tracedPost({ trace, signal });
 		}
 		return Ok(undefined);
+	}
+
+	/** Posts a signal inside a `Sent` span, which its delivery names. */
+	#tracedPost({
+		trace,
+		signal,
+	}: {
+		readonly trace: NodeTrace;
+		readonly signal: Signal<T, R>;
+	}): void {
+		const id = trace.tracer.begin({
+			record: Sent({ node: trace.id, signal: kindOf(signal) }),
+		});
+		trace.sent.push(id);
+		let aborted = true;
+		try {
+			this.#post(signal);
+			aborted = false;
+		} finally {
+			trace.tracer.end({ of: id, aborted });
+		}
 	}
 
 	/**
@@ -683,17 +699,21 @@ export class Nun<T, R> implements Feed {
 		readonly signal: Signal<T, R>;
 	}): void {
 		const sent = trace.sent.shift();
-		trace.tracer.span({
+		const id = trace.tracer.begin({
 			record: Delivery({
 				node: trace.id,
 				signal: kindOf(signal),
 				observers: this.#entries.size,
 			}),
 			causes: sent === undefined ? [] : [sent],
-			run: () => {
-				this.#broadcast(signal);
-			},
 		});
+		let aborted = true;
+		try {
+			this.#broadcast(signal);
+			aborted = false;
+		} finally {
+			trace.tracer.end({ of: id, aborted });
+		}
 	}
 
 	/** Attaches an observer in its turn, and greets it with the latest value. */

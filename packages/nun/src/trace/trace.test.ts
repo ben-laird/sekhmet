@@ -40,12 +40,13 @@ function recordingTracer(): {
 			heard.push({ id, as: "fact", record: record.toJSON(), causes });
 			return id;
 		},
-		span: ({ record, run, causes = [] }) => {
+		begin: ({ record, causes = [] }) => {
 			const id = next();
 			heard.push({ id, as: "begin", record: record.toJSON(), causes });
-			const value = run(id);
+			return id;
+		},
+		end: () => {
 			heard.push({ id: next(), as: "end" });
-			return value;
 		},
 	};
 	return { tracer, heard };
@@ -151,5 +152,59 @@ Deno.test("an operator reports to its source's tracer, and a presence stream rep
 		),
 		[1, 2],
 		"the value should be delivered by the channel's node, then the filter's",
+	);
+});
+
+Deno.test("a tracer is handed no work of the node's: the node delivers each value once, whatever the tracer does", () => {
+	/** The value sent. */
+	const VALUE = 7;
+
+	// Given: a tracer that keeps every argument a node hands it and does nothing else
+	const handed: object[] = [];
+	let next = 0;
+	const tracer: Tracer = {
+		open: () => ++next,
+		fact: (fact) => {
+			handed.push(fact);
+			return ++next;
+		},
+		begin: (begin) => {
+			handed.push(begin);
+			return ++next;
+		},
+		end: (end) => {
+			handed.push(end);
+		},
+	};
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+		tracer,
+	});
+	const values: number[] = [];
+	receiver.subscribe((signal) => {
+		signal.inspect((n) => void values.push(n));
+	});
+
+	// When: a value is sent, then the stream is done
+	sender.send(VALUE);
+	sender.done();
+
+	// Then: the value was delivered once, and nothing the tracer kept can run the node's work
+	const callable = handed.flatMap((argument) => {
+		return Object.values(argument).filter((field) => {
+			return typeof field === "function";
+		});
+	});
+
+	assertEquals(
+		values,
+		[VALUE],
+		"the node should deliver the value once, though the tracer ran nothing",
+	);
+
+	assertEquals(
+		callable,
+		[],
+		"no argument a tracer is handed should hold a function",
 	);
 });

@@ -232,10 +232,12 @@ and [variant](../../../docs/glossary.md#variant), and
 
 - **Tracer** (`Tracer<E>`, `@sekhmet/nun/trace`): the write side of a
   trace, which a traced node calls as it works: `open` (register a subject
-  and get its id), `fact` (record an instant event) and `span` (wrap work
-  in a begin and an end, ending it even when the work throws). Its
-  arguments are plain data and ids, never a node, view, subscription,
-  observer or internal key, so a tracer grants nothing. Contravariant in
+  and get its id), `fact` (record an instant event), and `begin` and `end`
+  (record a span: the node calls `begin`, does the work itself, and calls
+  `end` in a `finally`, `aborted` when the work threw). Its arguments are
+  plain data and ids, never a node, view, subscription, observer,
+  internal key or the node's work, so a tracer grants nothing and can't
+  repeat, skip or delay what the node does. Contravariant in
   the records it takes. Passed to `channel({ panics, tracer })`; nun never
   reads a trace.
 - **Traced node**: a node built with a tracer: a channel's, or an
@@ -249,7 +251,7 @@ and [variant](../../../docs/glossary.md#variant), and
   writes its kind beside its fields.
 - **Subject id**, **event id** (`SubjectId`, `EventId`): numbers a tracer
   hands back: a subject's from `open`, named by every record about it, and
-  an event's from `fact` and `span`.
+  an event's from `fact` and `begin`.
 - **Cause**: the send a delivery names (`causes`), which queued it. A
   delivery that runs at once nests inside its send's span; one queued
   behind another delivery runs later, in another span, and still names

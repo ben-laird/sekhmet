@@ -24,7 +24,9 @@ in [nun's glossary](https://github.com/ben-laird/sekhmet/blob/main/packages/nun/
   trace: a log, a stack of open spans and two id counters, held in the
   value `tracing()` returns, which hands out the two halves,
   `{ tracer, trace }`. A `keep` that isn't a whole number of at least 1
-  panics with a `thoth/InvalidKeep` issue.
+  panics with a `thoth/InvalidKeep` issue, and an `end` that names a span
+  other than the innermost open one panics with `thoth/NotInnermostSpan`,
+  recording nothing.
 
 - **Consumer** (`trace.receiver()`): whatever subscribes to a receiver of
   the trace's events. It hears each event recorded after it asked, in

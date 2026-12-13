@@ -36,19 +36,28 @@ export interface Fact<out E> {
 }
 
 /**
- * Work wrapped in a begin and an end: a record, the work, and what pushed
- * it, where that isn't the span it happened in.
+ * A span's begin: a record of the work a node is about to do, and what
+ * pushed it, where that isn't the span it begins in. The node does the
+ * work itself, then calls `end` with the id `begin` returned.
  *
  * @template E The type of the record
- * @template T The type of what the work returns
  */
-export interface Span<out E, out T> {
+export interface Begin<out E> {
 	/** What the work is. */
 	readonly record: E;
-	/** The work, handed the id of the span's begin. */
-	readonly run: (id: EventId) => T;
 	/** The events that pushed it; none for a root. */
 	readonly causes?: readonly EventId[];
+}
+
+/**
+ * A span's end: the id its `begin` returned, and whether the node's work
+ * threw, so the span closed early.
+ */
+export interface SpanEnd {
+	/** The id `begin` returned for the span. */
+	readonly of: EventId;
+	/** Whether the node's work threw before the span closed. */
+	readonly aborted: boolean;
 }
 
 /**
@@ -67,13 +76,17 @@ export interface Identity {
  * The write side of a trace: what a node built with one calls as it
  * works. nun builds its records (`NunRecord`) and calls; it never reads a
  * trace, and it hands a tracer plain data and ids alone, never a node, a
- * view, a subscription, an observer or an internal key (a graph handle
- * is a representation, never a way in). So anyone may implement one, and
+ * view, a subscription, an observer, an internal key or its own work (a
+ * graph handle is a representation, never a way in, and `open`'s
+ * `describe` only builds a record). A node does a span's work itself,
+ * between a `begin` and an `end` it calls in a `try`/`finally`, so a
+ * tracer can't repeat, skip or delay it. So anyone may implement one, and
  * a tracer grants nothing.
  *
  * Contravariant in its record type: a tracer that takes more kinds of
  * record (atum's and nun's, say) is a tracer of nun's. A node calls it
- * synchronously, in program order; it never calls a node back.
+ * synchronously, in program order, and ends its spans innermost first;
+ * it never calls a node back.
  *
  * Pass one to `channel({ panics, tracer })`; operators built over a traced
  * receiver are traced by the same tracer, as they inherit its `panics`.
@@ -101,10 +114,11 @@ export interface Identity {
  * 		seen.push(record.toJSON());
  * 		return ++next;
  * 	},
- * 	span: ({ record, run }) => {
+ * 	begin: ({ record }) => {
  * 		seen.push(record.toJSON());
- * 		return run(++next);
+ * 		return ++next;
  * 	},
+ * 	end: () => {},
  * };
  *
  * const { sender, receiver } = channel<number>({ panics: definePanicRuntime(), tracer });
@@ -126,10 +140,15 @@ export interface Tracer<in E = NunRecord> {
 	/** Records an instant event, and returns its id. */
 	readonly fact: (fact: Fact<E>) => EventId;
 	/**
-	 * Records a span's begin, runs its work, and records its end, even when
-	 * the work throws; returns what the work returns.
+	 * Records a span's begin, and returns its id: the node does the span's
+	 * work next, then calls `end` with that id.
 	 */
-	readonly span: <T>(span: Span<E, T>) => T;
+	readonly begin: (begin: Begin<E>) => EventId;
+	/**
+	 * Records a span's end, called by the node in a `finally` once its work
+	 * is done, `aborted` when the work threw. Spans end innermost first.
+	 */
+	readonly end: (end: SpanEnd) => void;
 	/**
 	 * Hears each graph handle a traced node builds, of either form, with
 	 * the node's subject id; a tracer that names no handles leaves it out.

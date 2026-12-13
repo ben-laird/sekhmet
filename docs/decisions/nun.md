@@ -1355,10 +1355,20 @@ representations, never access. Amended per phase of #356.
   holds `Tracer<in E = NunRecord>`: `open(describe)` registers a subject
   and returns its id (the tracer picks the id, and records what
   `describe(id)` builds), `fact({ record, causes? })` records an instant,
-  `span({ record, run, causes? })` records a begin, runs the work and
-  records the end even when the work throws. Contravariant in its record
+  `begin({ record, causes? })` records a span's begin and returns its id,
+  and `end({ of, aborted })` records its end. Contravariant in its record
   type, so a tracer of atum's records and nun's is a tracer of nun's. nun
   never reads a trace or holds a log.
+- **nun keeps its work in its own hands** (owner, #357's two tiers,
+  amended after the phase 0-3 review, 2026-12-13). The protocol first had
+  `span({ record, run, causes? })`, handing the tracer a closure that
+  posted or broadcast the signal: a tracer could keep it and call it
+  again (a review probe made an observer hear one value three times) or
+  never call it (the signal was lost). Now nun calls `begin`, does the
+  work itself, and calls `end` in a `finally`, `aborted` when the work
+  threw, so spans end innermost first. Nothing nun hands a tracer can
+  call into nun: records are data, `describe` only builds a record, and a
+  handle is a representation. An inspection protocol has no break-glass.
 - **Records are a repo enum** (owner, 2026-12-13): `NunRecord`
   (`@sekhmet/nun/trace-record`, main/mini, main generated), structured
   like `Option`, with a `toJSON` method on the mini class that writes its
@@ -1392,7 +1402,9 @@ representations, never access. Amended per phase of #356.
   moment before its delivery begins, and thoth delivers to consumers when
   the trace is quiet (thoth T8), so a consumer would run inside `deliver`,
   before the signal is posted, and a send from it would overtake the one
-  being made. As a span, the send and its delivery are one unit.
+  being made. As a span, the send and its delivery are one unit. `Sent`
+  stays a span under `begin`/`end`: nun now drives it, posting between
+  the two.
 - **The topology is traced where the kernel records a link** (phase 3,
   #344's deferred option C as records): as an observer that feeds
   another node attaches, the node it reads records
