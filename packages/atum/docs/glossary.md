@@ -168,7 +168,8 @@ says why each term is shaped the way it is.
   tracked read and kept while the lineage lives; an update writes it when
   that key's value changed (a leaf by `Object.is`, a child node by
   lineage). An object's **keys cell** tracks its set of keys; an array's
-  `length` cell does that job.
+  `length` cell does that job. A **presence cell** per (lineage, key)
+  tracks `in`: an update writes it only when the key comes or goes.
 - **Path**: where a value sits, from the root `$`: `$.cart.items[2].qty`.
   Issue values name paths; a field cell's label is the store's label and
   the path its node was first read through (`shop.cart.items[2].qty`).

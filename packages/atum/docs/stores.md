@@ -50,10 +50,16 @@ assertEquals(greetings, ["Hi, Ada", "Hi, Grace"]);
 What counts as a read:
 
 - a property, `view.user.name`, tracks that key;
-- `in` tracks the key, even one that isn't there yet, so adding it reruns
-  the reader;
-- `Object.keys`, spread and `for…in` track the object's set of keys; on an
-  array, they and `length` track its length;
+- `in` tracks whether the key is there, even one that isn't yet: adding
+  or removing it reruns the reader, and changing its value doesn't;
+- listing keys (`Object.keys`, `for…in`, `Reflect.ownKeys`,
+  `Object.getOwnPropertyDescriptors`) tracks the object's set of keys
+  only, so a change of a value doesn't rerun it; on an array, listing and
+  `length` track its length;
+- spread, `Object.entries`, `Object.assign` and `JSON.stringify` read each
+  value too, so they track each key as well as the set;
+- `Object.getOwnPropertyDescriptor(view, key).value` is the snapshot's
+  value, untracked (a node, not a view): read the property instead;
 - array methods (`map`, `reduce`, `find`) read through the view, so they
   track each index and the length they touch;
 - on an object, every key is tracked, even one named like a prototype's

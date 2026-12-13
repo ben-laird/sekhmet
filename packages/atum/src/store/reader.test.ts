@@ -142,7 +142,10 @@ Deno.test("has, ownKeys and getOwnPropertyDescriptor agree with the node and the
 		"length should be reported as the shell has it",
 	);
 
-	assert(user?.value === view.user, "a descriptor should hold the child view");
+	assert(
+		user?.value === pair.reader.peek().user,
+		"a descriptor should hold the snapshot's node, not a view",
+	);
 
 	assert("user" in view && !("missing" in view), "in should answer per key");
 
@@ -313,5 +316,135 @@ Deno.test("an object's key named like a prototype's is tracked, and adding it re
 		asked,
 		[false, true],
 		"in on a prototype-named key should rerun when the key is added",
+	);
+});
+
+/** A user who may have an email. */
+interface User {
+	name: string;
+	email?: string;
+}
+
+/** A store over a user, with a helper that runs a counted effect. */
+function userStore(): {
+	readonly pair: StorePair<{ user: User }>;
+	readonly counted: (read: (user: User) => unknown) => { runs: number };
+} {
+	const world = realm({ panics: definePanicRuntime() });
+	const { pair } = storeKernel<{ user: User }>({
+		state: stateOf(world),
+		initial: { user: { name: "Ada" } },
+		label: undefined,
+	});
+	const counted = (read: (user: User) => unknown): { runs: number } => {
+		const counter = { runs: 0 };
+		root({
+			realm: world,
+			run: () => {
+				effect({
+					realm: world,
+					run: () => {
+						counter.runs++;
+						void read(pair.reader.get().user);
+					},
+				});
+			},
+		});
+		return counter;
+	};
+	return { pair, counted };
+}
+
+Deno.test("in depends on the key's presence, not its value", () => {
+	/** The email the user gets, then changes to. */
+	const EMAILS = ["ada@example.com", "ada@example.org"] as const;
+
+	// Given: an effect asking whether the user has an email
+	const { pair, counted } = userStore();
+	const asking = counted((user) => "email" in user);
+
+	// When: the name changes, the email is added, changed, then removed
+	pair.writer.update((draft) => {
+		draft.user.name = "Grace";
+	});
+	const afterName = asking.runs;
+	pair.writer.update((draft) => {
+		draft.user.email = EMAILS[0];
+	});
+	const afterAdd = asking.runs;
+	pair.writer.update((draft) => {
+		draft.user.email = EMAILS[1];
+	});
+	const afterChange = asking.runs;
+	pair.writer.update((draft) => {
+		delete draft.user.email;
+	});
+
+	// Then: it reran when the key came and went, and not for a value
+	assertEquals(
+		[afterName, afterAdd, afterChange, asking.runs],
+		[1, 2, 2, 3],
+		"in should rerun only when the key's presence changes",
+	);
+});
+
+Deno.test("listing keys depends on the keys only", () => {
+	// Given: effects listing the user's keys four ways
+	const { pair, counted } = userStore();
+	const listings = [
+		counted((user) => Object.keys(user)),
+		counted((user) => {
+			const keys: string[] = [];
+			for (const key in user) keys.push(key);
+			return keys;
+		}),
+		counted((user) => Reflect.ownKeys(user)),
+		counted((user) => Object.getOwnPropertyDescriptors(user)),
+	];
+
+	// When: a value changes, then a key is added
+	pair.writer.update((draft) => {
+		draft.user.name = "Grace";
+	});
+	const afterValue = listings.map(({ runs }) => runs);
+	pair.writer.update((draft) => {
+		draft.user.email = "grace@example.com";
+	});
+
+	// Then: none reran for the value, and each did for the key
+	assertEquals(
+		afterValue,
+		[1, 1, 1, 1],
+		"listing keys should not rerun when a value changes",
+	);
+
+	assertEquals(
+		listings.map(({ runs }) => runs),
+		[2, 2, 2, 2],
+		"listing keys should rerun when a key is added",
+	);
+});
+
+Deno.test("a descriptor's value is untracked, and spread or entries track values", () => {
+	// Given: an effect reading a descriptor's value, and two reading values
+	const { pair, counted } = userStore();
+	const described = counted((user) => {
+		return Object.getOwnPropertyDescriptor(user, "name")?.value;
+	});
+	const spread = counted((user) => ({ ...user }));
+	const entries = counted((user) => Object.entries(user));
+
+	// When: the name changes
+	pair.writer.update((draft) => {
+		draft.user.name = "Grace";
+	});
+
+	// Then: the descriptor's reader didn't rerun; the spread and entries did
+	assertEquals(described.runs, 1, "a descriptor's value should be untracked");
+
+	assertEquals(
+		[spread.runs, entries.runs],
+		[2, 2],
+		"spread and Object.entries should track each value",
 	);
 });

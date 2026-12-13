@@ -506,8 +506,9 @@ dog through a `Cat` draft. The variance is the type's honest one.
   cell made lazily inside a transaction would keep a tentative value
   after a rollback.
 - **Made on the first tracked read** of a (node, key): an untracked read
-  allocates nothing. `in` tracks the key's cell; `Object.keys`, spread and
-  `for…in` track the node's keys cell (an array's is its `length` cell).
+  allocates nothing. `in` tracks the key's presence cell, and listing
+  keys the node's keys cell (an array's is its `length` cell); S20 says
+  why (owner, 2026-12-13).
   A symbol key and an array's prototype keys (`map`, `Symbol.iterator`)
   are untracked; on an object every string key is tracked, even one named
   like a prototype's (`constructor`, `toString`), since a recipe may add it
@@ -556,7 +557,8 @@ wait for phase 4 and a scenario that needs them.
 Built as recommended (OQ-8). In a store made with a `label`, each cell's
 nun channel is labeled with the store's label and the path its node was
 first read through: `shop.cart.items[2].qty`, the keys cell
-`shop.cart.{keys}`, an array's `shop.cart.items.length`. Lineage can move
+`shop.cart.{keys}`, an array's `shop.cart.items.length`, and a presence
+cell (S20) `shop.user.email{in}`. Lineage can move
 a node, so the label says where it was first read, not where it is now.
 A store with no label leaves its cells unlabeled, as `signal` does.
 
@@ -687,6 +689,31 @@ as none) panics with `atum/AsyncRecipe` before the commit, so nothing
 commits. A native promise's rejection is handled first, through a
 `Promise.prototype.then` captured at load, which brand-checks, so no
 method of the caller's object is called.
+
+#### S20. Listing keys tracks the keys only, and `in` tracks presence only (owner, 2026-12-13)
+
+As first built, the `getOwnPropertyDescriptor` trap tracked the key's
+value cell, and made the child's record and view, because `Object.keys`
+and `for…in` ask it for each key's enumerability; so a reader listing
+keys reran on any value's change. And `in` tracked the value cell, so it
+reran when a value changed though its answer can't. The owner's
+decision:
+
+- **The descriptor trap tracks the keys cell** (an array's `length`
+  cell), makes no child record or view, and its `value` is the
+  snapshot's own value, untracked. So `Object.keys`, `for…in`,
+  `Reflect.ownKeys` and `Object.getOwnPropertyDescriptors` rerun only
+  when keys change. Spread, `Object.entries`, `JSON.stringify` and
+  `Object.assign` still `[[Get]]` each value, so they track each key.
+  A direct `Object.getOwnPropertyDescriptor(view, key).value` is
+  untracked, as documented in the guide.
+- **`in` tracks a presence cell** per (lineage, key), in its own map on
+  the record beside the value cells. A commit writes it only when the
+  key's own presence differs between the base and next node, and it is
+  kept, enlisted and labeled as a value cell is (`{in}` after the path).
+  On an object, `in` for a prototype-named key (`constructor`) tracks its
+  own presence too, so adding the own key reruns it even though the
+  answer stays `true`.
 
 ## Seams for later
 

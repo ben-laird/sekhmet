@@ -22,6 +22,7 @@ import {
 	type StoreRecord,
 	trackKey,
 	trackKeys,
+	trackPresence,
 } from "./record.ts";
 
 const { freeze, hasOwn } = Object;
@@ -103,7 +104,8 @@ function viewHandler({
 			if (isArray(node) && !hasOwn(node, key) && reflectHas(node, key)) {
 				return true;
 			}
-			trackKey({ kernel, record, key });
+			// Presence only: a change of the key's value doesn't change the answer
+			trackPresence({ kernel, record, key });
 			return reflectHas(node, key);
 		},
 		ownKeys: (): (string | symbol)[] => {
@@ -116,7 +118,8 @@ function viewHandler({
 		): PropertyDescriptor | undefined => {
 			const node = record.current;
 			if (typeof key === "symbol") return undefined;
-			trackKey({ kernel, record, key });
+			// Listing keys (Object.keys, for…in) asks this per key: track the keys only
+			trackKeys({ kernel, record });
 			if (key === "length" && isArray(node)) {
 				// As the shell has it: non-configurable, so reported so
 				return {
@@ -127,8 +130,9 @@ function viewHandler({
 				};
 			}
 			if (!hasOwn(node, key)) return undefined;
+			// The snapshot's own value, untracked: no child record or view is made
 			return {
-				value: child(key),
+				value: reflectGet(node, key),
 				writable: false,
 				enumerable: true,
 				configurable: true,

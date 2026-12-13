@@ -18,7 +18,7 @@ import { apply, prepare } from "./commit.ts";
 import { draftOf, session } from "./draft.ts";
 import { cloneData, isNode, ROOT_PATH } from "./plain.ts";
 import { viewOf } from "./reader.ts";
-import { type StoreKernel, storeCell } from "./record.ts";
+import { newRecord, type StoreKernel, storeCell } from "./record.ts";
 import type {
 	Draft,
 	StorePair,
@@ -57,13 +57,7 @@ export function storeKernel<T extends object>({
 		label,
 		records: new WeakMap(),
 		views: new WeakMap(),
-		root: {
-			current: node,
-			cells: new Map(),
-			keys: undefined,
-			view: undefined,
-			path: ROOT_PATH,
-		},
+		root: newRecord({ node, path: ROOT_PATH }),
 		commit: storeCell({ state, label }),
 		updating: false,
 	};

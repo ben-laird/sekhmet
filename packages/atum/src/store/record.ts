@@ -27,6 +27,8 @@ export interface StoreRecord {
 	current: object;
 	/** A cell per key read inside a computation, made on that first read. */
 	readonly cells: Map<string, SignalCell<void>>;
+	/** A cell per key asked about with `in`, which ticks when it comes or goes. */
+	readonly presence: Map<string, SignalCell<void>>;
 	/** The cell for an object's set of keys; an array uses its `length`. */
 	keys: SignalCell<void> | undefined;
 	/** The read-only view of this lineage, made on first need. */
@@ -118,6 +120,7 @@ export function newRecord({
 	return {
 		current: node,
 		cells: new Map(),
+		presence: new Map(),
 		keys: undefined,
 		view: undefined,
 		path,
@@ -142,7 +145,40 @@ export function trackKey({
 }): void {
 	const { run } = kernel.state.frame;
 	if (run === undefined) return;
-	track({ run, source: cellAt({ kernel, record, key }) });
+	track({
+		run,
+		source: cellAt({ kernel, cells: record.cells, record, key, suffix: "" }),
+	});
+}
+
+/**
+ * Tracks an `in` of `key` on a record by the computation running now, if
+ * any: its presence cell, which a commit writes only when the key comes
+ * or goes, never for a change of its value.
+ *
+ * @param options The kernel, the record, and the key asked about
+ */
+export function trackPresence({
+	kernel,
+	record,
+	key,
+}: {
+	readonly kernel: StoreKernel;
+	readonly record: StoreRecord;
+	readonly key: string;
+}): void {
+	const { run } = kernel.state.frame;
+	if (run === undefined) return;
+	track({
+		run,
+		source: cellAt({
+			kernel,
+			cells: record.presence,
+			record,
+			key,
+			suffix: "{in}",
+		}),
+	});
 }
 
 /**
@@ -173,17 +209,21 @@ export function trackKeys({
 	track({ run, source: record.keys });
 }
 
-/** A key's cell on a record, made on first ask. */
+/** A key's cell in one of a record's maps, made on first ask. */
 function cellAt({
 	kernel,
+	cells,
 	record,
 	key,
+	suffix,
 }: {
 	readonly kernel: StoreKernel;
+	readonly cells: Map<string, SignalCell<void>>;
 	readonly record: StoreRecord;
 	readonly key: string;
+	readonly suffix: string;
 }): SignalCell<void> {
-	const known = record.cells.get(key);
+	const known = cells.get(key);
 	if (known !== undefined) return known;
 	const path = childPath({
 		path: record.path,
@@ -192,9 +232,9 @@ function cellAt({
 	});
 	const cell = storeCell({
 		state: kernel.state,
-		label: labelOf({ kernel, path }),
+		label: labelOf({ kernel, path: `${path}${suffix}` }),
 	});
-	record.cells.set(key, cell);
+	cells.set(key, cell);
 	return cell;
 }
 

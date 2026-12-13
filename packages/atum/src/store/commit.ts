@@ -141,6 +141,9 @@ export function prepare({
 		for (const [key, cell] of record.cells) {
 			if (changedAt({ base, next, key, origin })) changed.push(cell);
 		}
+		for (const [key, cell] of record.presence) {
+			if (hasOwn(base, key) !== hasOwn(next, key)) changed.push(cell);
+		}
 		if (record.keys !== undefined && keysDiffer({ base, next })) {
 			changed.push(record.keys);
 		}
