@@ -23,6 +23,17 @@ the code names it. Terms Sekhmet's packages share, such as
 - **Struct layout**: what a struct stores: its params, as given, in one own
   property that can be reassigned. Its version is the number in the struct key,
   and changes only when that does. The shape of the params isn't part of it.
+- **Sealer** (`sealer<T>()`, `Sealer<T>`): a pair of functions over a
+  private brand of its own: `seal` puts a value in a sealed box, and `unseal`
+  opens only the boxes that sealer made, returning `undefined` for anything
+  else. A package keeps its sealers private; see
+  [Sealer](../../../docs/glossary.md#sealer) in the root glossary.
+- **Sealed box** (`Sealed`): what `seal` returns, a frozen object with no own
+  properties. Only the sealer that made it opens it: not a Proxy of it, a
+  forged look-alike, or a box built through its `constructor`.
+- **Sealed key** (`sealed`): the registered symbol
+  `Symbol.for("@sekhmet/sealed@1")` a value holds its one sealed box under.
+  Anyone can name it; it guards nothing, since only the sealer opens the box.
 - **Subtle** (`Subtle<T, U>`): a wrapper that keeps a capability, such as a
   controller or an implementation hook, off the public surface of the object
   that carries it. Only code that calls `useSubtle` reaches it.

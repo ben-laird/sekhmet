@@ -4,6 +4,7 @@
 	"license": "MIT",
 
 	"exports": {
+		"./seal": "./seal.ts",
 		"./subtle": "./subtle.ts",
 		"./struct": "./struct.ts",
 		"./scoping": "./scoping.ts",
