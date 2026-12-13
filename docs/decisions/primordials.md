@@ -149,6 +149,11 @@ doesn't export, by URL or file path, or patching JavaScript's built-ins before
   package that calls a built-in with an intrinsic in hand captures that
   built-in the same way (patterns.md, "Access tiers", rule 7), and makes its
   sealers at module load.
+  A `Struct`'s params are tier 2, so a prototype setter planted after load
+  may see them as a constructor assigns them. Defining them instead was tried
+  and reverted (2026-12-13): it made every struct construction about 32×
+  slower. A package whose params carry something sensitive installs it after
+  `super` returns, as nun's receivers do (#357).
 - **Hardened JS (SES) is the only full enforcement.** Without a module loader
   that confines each package, no mechanism tells another sekhmet package apart
   from a user, so "no one but sekhmet" becomes "no one but the package that
