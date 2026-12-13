@@ -278,14 +278,16 @@ Packages (`packages/`):
   `Subscriber()`, a main/mini enum at `@sekhmet/nun/listener`; as many as
   `observers()`) and `ended()`. A handle is a representation, never a way
   in: a frozen object of closures returning plain data or handles, so
-  nothing reachable from it subscribes, sends or closes. A sender's node is
+  nothing reachable from it subscribes, sends or closes.
+  `snapshot({ from, direction, depth? })` walks handles into plain data
+  (nodes numbered in walk order, `{ from, to }` links). A sender's node is
   the one it delivers into, a derived sender's its origin's. The async edge is
   `values({ rejectErr, preventCancel })`, which yields values and holds the
   end in `ended`; a panic rejects the loop. A
   `Scheduler` is always passed in (`realScheduler()`, `VirtualScheduler`).
   Its enum unwraps panic through enum's `assertIsolated`, and its own panics
-  carry issues: `nun/InvalidDelay`, `nun/InvalidBatchSize` and
-  `nun/InvalidBatchWait`, and `VirtualScheduler`'s `nun/InvalidAdvance`
+  carry issues: `nun/InvalidDelay`, `nun/InvalidBatchSize`,
+  `nun/InvalidBatchWait` and `nun/InvalidSnapshotDepth`, and `VirtualScheduler`'s `nun/InvalidAdvance`
   and `nun/RunawayTimeline` (a drive past its task limit; drives are
   `run`, `advanceBy` and their `…Async` forms). Its decision record is
   `docs/decisions/nun.md`

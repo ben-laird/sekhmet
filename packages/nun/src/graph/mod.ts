@@ -1,7 +1,8 @@
 /**
  * nun's event graph, read-only: the {@linkcode GraphNode} handle each node
- * hands out, a representation of it, never a way in, and the main
- * `Listener` its `listeners()` lists. Get a handle with mini's
+ * hands out, a representation of it, never a way in; the main `Listener`
+ * its `listeners()` lists; and {@linkcode snapshot}, the graph around some
+ * nodes as plain data. Get a handle with mini's
  * `graphNode(view)` or main's `view.meta.node()`.
  *
  * @example

@@ -199,6 +199,16 @@ and [variant](../../../docs/glossary.md#variant), and
   observer attached to a node, as `listeners()` lists it: an operator,
   carrying the handle of the node it feeds, or a plain subscription. A
   node's listeners are as many as its audience's `observers()`.
+- **Snapshot** (`snapshot({ from, direction, depth? })`, `GraphSnapshot`):
+  the event graph around some nodes as plain data, read once: a
+  breadth-first walk from `from`, `"down"` through listeners, `"up"`
+  through sources or `"both"`, at most `depth` links out. Its nodes
+  (`SnapshotNode`: `id`, `label`, `ended`, `observers`, `subscribers`) are
+  numbered densely in walk order, and its links (`SnapshotLink`:
+  `{ from, to }`, the node read and the node reading it) are those between
+  nodes walked. It holds no handle, so it serializes. A `depth` that is not
+  a whole number of at least 0 panics with a `nun/InvalidSnapshotDepth`
+  issue.
 - **The node a sender delivers into**: a sender's graph node. A channel's
   sender's is its receiver's node, a self-built sender's the node its
   audience counts, and a derived sender's (`preprocess`, `filter`,

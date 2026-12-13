@@ -19,7 +19,8 @@
  *   helpers `stamp` and `unwrap`; write your own with `operator`.
  * - **The event graph, read-only.** A view's `meta.node()` is its node's
  *   `GraphNode` handle: what it reads (`sources()`) and what reads it
- *   (`listeners()`), a representation of the node, never a way in.
+ *   (`listeners()`), a representation of the node, never a way in;
+ *   `snapshot` walks it into plain data.
  * - **Time passed in.** A `Scheduler` is always an argument: the real one,
  *   or a `VirtualScheduler` whose `run()` plays a timeline synchronously.
  *
@@ -76,10 +77,16 @@ export {
 	type EndingVariants,
 } from "./src/ending/main/mod.ts";
 export {
+	type Direction,
 	type GraphNode,
+	type GraphSnapshot,
 	Listener,
 	type ListenerVariants,
 	type OperatorListener,
+	type SnapshotLink,
+	type SnapshotNode,
+	type SnapshotOptions,
+	snapshot,
 } from "./src/graph/mod.ts";
 export {
 	type Headcount,

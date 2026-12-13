@@ -100,6 +100,52 @@ assertEquals(map?.label, "map");
 assertEquals(map?.sources()[0]?.label, "prices");
 ```
 
+## How to draw the graph
+
+`snapshot({ from, direction, depth? })` walks the graph from some handles
+into plain data, read once: `"down"` through listeners, `"up"` through
+sources, or `"both"`, at most `depth` links out. Nodes are numbered in the
+order the walk reaches them, so the same graph always gives the same
+snapshot, and a snapshot holds no handle, so a devtools panel can receive
+it as JSON.
+
+```ts
+import { definePanicRuntime } from "@sekhmet/panic";
+import { channel } from "@sekhmet/nun";
+import { snapshot } from "@sekhmet/nun/graph";
+import { assertEquals } from "@std/assert";
+
+const { receiver } = channel<number>({
+	panics: definePanicRuntime(),
+	label: "clicks",
+});
+const merged = receiver
+	.map((n) => n * 2)
+	.merge([receiver.filter((n) => n > 0)]);
+merged.subscribe(() => {});
+
+const { nodes, links } = snapshot({
+	from: [receiver.meta.node()],
+	direction: "down",
+});
+const edges = links.map(({ from, to }) => {
+	return `${nodes[from]?.label} -> ${nodes[to]?.label}`;
+});
+assertEquals(edges, [
+	"clicks -> map",
+	"clicks -> filter",
+	"map -> merge",
+	"filter -> merge",
+]);
+
+merged.close();
+const after = snapshot({ from: [receiver.meta.node()], direction: "down" });
+assertEquals(
+	after.nodes.map(({ label }) => label),
+	["clicks", "map", "filter"],
+);
+```
+
 ## How to see what a node reads
 
 `sources()` lists the nodes a node reads, one per link. A channel reads

@@ -419,7 +419,11 @@ doubled.close();
 assertEquals(source.listeners().length, 0);
 ```
 
-See the [inspecting the graph](./docs/inspecting-the-graph.md) guide.
+To see more than one node at a time, `snapshot({ from, direction, depth? })`
+(`@sekhmet/nun/graph`) walks the graph from some handles, `"down"`,
+`"up"` or `"both"`, into plain data: nodes numbered in walk order, with
+their labels and counts, and the links between them, ready to draw or to
+compare in a test. See the [inspecting the graph](./docs/inspecting-the-graph.md) guide.
 
 ## Closing order and the async edge
 

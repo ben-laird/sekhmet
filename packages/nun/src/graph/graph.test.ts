@@ -1,15 +1,25 @@
 /**
  * nun's event graph from main: each view's `meta.node()`, the one handle of
  * its node, on a receiver, a sender (a channel's, a self-built one and a
- * derived one) and an operator's sink, listing main `Listener`s.
+ * derived one) and an operator's sink, listing main `Listener`s, each
+ * carrying its label; and `snapshot`, the graph around some nodes as
+ * plain data, numbered in walk order.
  */
 
-import { definePanicRuntime } from "@sekhmet/panic";
-import { assert, assertEquals, assertStrictEquals, fail } from "@std/assert";
+import { definePanicRuntime, Panic } from "@sekhmet/panic";
+import {
+	assert,
+	assertEquals,
+	assertStrictEquals,
+	assertThrows,
+	fail,
+} from "@std/assert";
 import { channel } from "@/src/channel/channel.ts";
 import { Listener } from "@/src/listener/main/mod.ts";
 import { type OperatorSink, operator } from "@/src/receiver/main/operator.ts";
+import type { Receiver } from "@/src/receiver/main/receiver.ts";
 import { Sender } from "@/src/sender/main/mod.ts";
+import { snapshot } from "./graph.ts";
 
 /** The label of a channel in these tests. */
 const PRICES = "prices";
@@ -142,4 +152,139 @@ Deno.test("an operator's sink hands out its output's node", () => {
 		[receiver.meta.node()],
 		"the output should read the channel",
 	);
+});
+
+/** A diamond: a source read by a map and a filter, merged, with a subscriber. */
+function diamond(): {
+	readonly source: Receiver<number>;
+	readonly merged: Receiver<number>;
+} {
+	const { receiver } = channel<number>({
+		panics: definePanicRuntime(),
+		label: PRICES,
+	});
+	const merged = receiver
+		.map((n) => n * 2)
+		.merge([receiver.filter(isPositive)]);
+	merged.subscribe(() => {});
+	return { source: receiver, merged };
+}
+
+/** Whether a number is above 0. */
+function isPositive(n: number): boolean {
+	return n > 0;
+}
+
+Deno.test("a diamond's snapshot has four nodes and four links, numbered in walk order", () => {
+	// Given: a diamond
+	const { source } = diamond();
+
+	// When: it is walked down from its source
+	const { nodes, links } = snapshot({
+		from: [source.meta.node()],
+		direction: "down",
+	});
+
+	// Then: the source, the map, the filter and the merge, linked as drawn
+	assertEquals(
+		nodes,
+		[
+			{ id: 0, label: PRICES, ended: false, observers: 2, subscribers: 0 },
+			{ id: 1, label: "map", ended: false, observers: 1, subscribers: 0 },
+			{ id: 2, label: "filter", ended: false, observers: 1, subscribers: 0 },
+			{ id: 3, label: "merge", ended: false, observers: 1, subscribers: 1 },
+		],
+		"the nodes should be numbered in the order the walk reached them",
+	);
+
+	assertEquals(
+		links,
+		[
+			{ from: 0, to: 1 },
+			{ from: 0, to: 2 },
+			{ from: 1, to: 3 },
+			{ from: 2, to: 3 },
+		],
+		"each link should run from the node read to the node reading it",
+	);
+});
+
+Deno.test("a snapshot walks up, and stops at its depth", () => {
+	// Given: a diamond
+	const { source, merged } = diamond();
+
+	// When: it is walked up from the merge, and down one link from the source
+	const up = snapshot({ from: [merged.meta.node()], direction: "up" });
+	const near = snapshot({
+		from: [source.meta.node()],
+		direction: "down",
+		depth: 1,
+	});
+
+	// Then: up numbers the merge first; one link down leaves the merge out
+	assertEquals(
+		up.nodes.map(({ label }) => label),
+		["merge", "map", "filter", PRICES],
+		"walking up should reach the merge's arms, then their source",
+	);
+
+	assertEquals(
+		near.links,
+		[
+			{ from: 0, to: 1 },
+			{ from: 0, to: 2 },
+		],
+		"a depth of 1 should keep only the links one step from the source",
+	);
+
+	assertThrows(
+		() => snapshot({ from: [], direction: "both", depth: -1 }),
+		Panic,
+		"a depth of -1",
+		"a negative depth should panic with nun/InvalidSnapshotDepth",
+	);
+});
+
+Deno.test("after the merge closes, nothing links downstream of its arms", () => {
+	// Given: a diamond
+	const { source, merged } = diamond();
+
+	// When: the merge closes, and the graph is walked down again
+	merged.close();
+	const { nodes, links } = snapshot({
+		from: [source.meta.node()],
+		direction: "down",
+	});
+
+	// Then: the arms remain, reading the source, but nothing reads them
+	assertEquals(
+		nodes.map(({ label, observers }) => [label, observers]),
+		[
+			[PRICES, 2],
+			["map", 0],
+			["filter", 0],
+		],
+		"the merge should be gone, and the arms should have no listeners",
+	);
+
+	assertEquals(
+		links,
+		[
+			{ from: 0, to: 1 },
+			{ from: 0, to: 2 },
+		],
+		"only the links into the arms should remain",
+	);
+});
+
+Deno.test("a snapshot is plain data", () => {
+	// Given: a diamond's snapshot both ways from the merge
+	const { merged } = diamond();
+	const taken = snapshot({ from: [merged.meta.node()], direction: "both" });
+
+	// When: it is sent through JSON
+	const copied: unknown = JSON.parse(JSON.stringify(taken));
+
+	// Then: nothing was lost: it held only numbers, strings and booleans
+	assertEquals(copied, taken, "a snapshot should survive JSON unchanged");
 });
