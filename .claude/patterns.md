@@ -182,28 +182,47 @@ capability, and nothing in one can be changed (frozen all the way down).
    intrinsic in hand.** `const { freeze, defineProperty } = Object;` at the
    top of the module, as `seal.ts` does: a patch made later can't then watch
    the call or skip it. Make a package's sealers at module load too.
+8. **A slot that holds a box can't be written, redefined or deleted.**
+   `readonly` is TypeScript's alone: with a plain `this[sealed] = box`, anyone
+   holding a shared value can swap its box for one of their own and rebind it
+   for every other holder. Fill the slot with `sealInto({ target, box })`,
+   once, and declare it with `declare readonly [sealed]: Sealed`.
 
 ### Sealing a package's intrinsics
 
 ```ts ignore
 // src/internal/kernel.ts: not in the export map
-import { sealed, sealer, type Sealed } from "@sekhmet/primordials/seal";
+import { sealed, sealer, sealInto } from "@sekhmet/primordials/seal";
 import { raiseToPanic } from "@sekhmet/issue/issue";
 
 interface ViewKernel {
 	readonly observe: (sink: Sink) => Unsubscribe;
 }
 
+// At module load, so it exists before any caller's code runs
 const views = sealer<ViewKernel>();
 
-export function viewBox(kernel: ViewKernel): Sealed {
-	return views.seal(kernel);
+/** Puts a view's kernel in its slot, for good; call it in the view's constructor. */
+export function sealView({
+	view,
+	kernel,
+}: {
+	view: object;
+	kernel: ViewKernel;
+}): void {
+	sealInto({ target: view, box: views.seal(kernel) });
 }
 
 /** Opens a caller's view, or panics with this package's foreign issue. */
-export function openView(view: { readonly [sealed]?: unknown }): ViewKernel {
-	const kernel = views.unseal(view[sealed]);
+export function openView(view: unknown): ViewKernel {
+	const kernel = block(() => {
+		if (typeof view !== "object" || view === null) {
+			return undefined;
+		}
+		return views.unseal(Reflect.get(view, sealed));
+	});
 	if (kernel === undefined) {
+		// Also for null and primitives: a foreign value, never a TypeError
 		return raiseToPanic(foreignView(view));
 	}
 	return kernel;
@@ -212,8 +231,8 @@ export function openView(view: { readonly [sealed]?: unknown }): ViewKernel {
 
 1. One sealer per kind of value, in an internal module the export map
    doesn't list.
-2. Each value holds **one** box, under the registered `sealed` key; no hidden
-   symbol keys.
+2. Each value holds **one** box in its slot, the registered `sealed` key,
+   put there by `sealInto` (rule 8); no hidden symbol keys.
 3. Every entry point that takes a caller's value unseals it first. On
    failure it raises `<pkg>/Foreign<Thing>` (`nun/ForeignView`,
    `atum/ForeignRealm`) and never calls a function read off the unverified

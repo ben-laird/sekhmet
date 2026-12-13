@@ -72,29 +72,42 @@ other code may touch, use a `#private` field or a [sealer](#seal)
 A sealer is a pair of functions over a private brand of its own: `seal` puts a
 value in a box, and `unseal` opens only the boxes that sealer made. A box is
 frozen and has no own properties, so nothing reaches what's inside it by
-reflection. A package makes its own sealer and never exports it, and keeps
-each value's box under the registered `sealed` key.
+reflection. A package makes its own sealer at module load and never exports
+it, and puts each value's box in its slot, the registered `sealed` key, with
+`sealInto`, which makes the slot impossible to write, redefine or delete
+(TypeScript's `readonly` doesn't stop any of that at run time).
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { sealed, sealer, type Sealed } from "@sekhmet/primordials/seal";
+import {
+	sealed,
+	sealer,
+	sealInto,
+	type Sealed,
+} from "@sekhmet/primordials/seal";
 
 const secrets = sealer<{ token: string }>();
 
 class Account {
-	readonly [sealed]: Sealed;
+	declare readonly [sealed]: Sealed;
 
 	constructor(token: string) {
-		this[sealed] = secrets.seal({ token });
+		sealInto({ target: this, box: secrets.seal({ token }) });
 	}
 }
 
-const box = new Account("t-1")[sealed];
+const account = new Account("t-1");
+const box = account[sealed];
 
 assertEquals(
-	[secrets.unseal(box)?.token, sealer().unseal(box), Reflect.ownKeys(box)],
-	["t-1", undefined, []],
-	"only the sealer that made a box should open it, and the box shows nothing",
+	[
+		secrets.unseal(box)?.token,
+		sealer().unseal(box),
+		Reflect.ownKeys(box),
+		Reflect.set(account, sealed, secrets.seal({ token: "t-2" })),
+	],
+	["t-1", undefined, [], false],
+	"only the box's own sealer should open it, it should show nothing, and it should stay put",
 );
 ```
 

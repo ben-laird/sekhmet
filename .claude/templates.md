@@ -273,16 +273,22 @@ state no caller may reach, keep a box from a private sealer (patterns.md,
 "Access tiers"):
 
 ```ts ignore
-import { sealed, sealer, type Sealed } from "@sekhmet/primordials/seal";
+import {
+	sealed,
+	sealer,
+	sealInto,
+	type Sealed,
+} from "@sekhmet/primordials/seal";
 
-// In a module the package's export map doesn't list
+// At module load, in a module the package's export map doesn't list
 const controllers = sealer<{ readonly stop: () => void }>();
 
 class Session {
-	readonly [sealed]: Sealed;
+	declare readonly [sealed]: Sealed;
 
 	constructor(stop: () => void) {
-		this[sealed] = controllers.seal({ stop });
+		// Not `this[sealed] = …`: `readonly` doesn't stop a holder swapping it
+		sealInto({ target: this, box: controllers.seal({ stop }) });
 	}
 }
 

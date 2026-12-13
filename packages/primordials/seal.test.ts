@@ -5,8 +5,14 @@
  * `box.constructor`.
  */
 
-import { assert, assertEquals, assertStrictEquals } from "@std/assert";
-import { Sealed, sealed, sealer } from "./seal.ts";
+import {
+	assert,
+	assertEquals,
+	assertFalse,
+	assertStrictEquals,
+	assertThrows,
+} from "@std/assert";
+import { Sealed, sealed, sealer, sealInto } from "./seal.ts";
 
 /** What a package keeps in a box: the state behind one of its values. */
 interface KernelState {
@@ -217,5 +223,64 @@ Deno.test("a patch to built-ins after the module loads sees nothing", () => {
 		result.kernel.unseal(result.box)?.count,
 		1,
 		"the box should open with its own sealer",
+	);
+});
+
+/** A value whose box sits in its slot, put there by `sealInto`. */
+class Account {
+	declare readonly [sealed]: Sealed;
+
+	constructor({ box }: { readonly box: Sealed }) {
+		sealInto({ target: this, box });
+	}
+}
+
+Deno.test("a slot filled by sealInto can't be written, redefined or deleted", () => {
+	// Given: a value shared with many holders, and a box of a holder's own
+	const kernel = sealer<KernelState>();
+	const shared = new Account({ box: kernel.seal({ count: 1 }) });
+	const theirs = kernel.seal({ count: 2 });
+
+	// When: a holder tries every way to swap the shared value's box
+	const written = Reflect.set(shared, sealed, theirs);
+	const redefined = Reflect.defineProperty(shared, sealed, { value: theirs });
+	const deleted = Reflect.deleteProperty(shared, sealed);
+
+	// Then: each is refused, and the value still opens to its own state
+	assertFalse(written, "the slot should not be writable");
+
+	assertFalse(redefined, "the slot should not be redefinable");
+
+	assertFalse(deleted, "the slot should not be deletable");
+
+	assertEquals(
+		kernel.unseal(shared[sealed])?.count,
+		1,
+		"the value should keep the box it was built with",
+	);
+
+	assertEquals(
+		Object.getOwnPropertyDescriptor(shared, sealed),
+		{
+			value: shared[sealed],
+			writable: false,
+			enumerable: true,
+			configurable: false,
+		},
+		"the slot should be a non-writable, non-configurable data property",
+	);
+});
+
+Deno.test("filling a slot twice throws", () => {
+	// Given: a value whose slot is already filled
+	const kernel = sealer<KernelState>();
+	const account = new Account({ box: kernel.seal({ count: 1 }) });
+
+	// When / Then: filling it again is a bug in the caller, and throws
+	assertThrows(
+		() => sealInto({ target: account, box: kernel.seal({ count: 2 }) }),
+		TypeError,
+		undefined,
+		"a second sealInto on one value should throw",
 	);
 });
