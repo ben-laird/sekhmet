@@ -111,6 +111,31 @@ design recommends and flagged here:
 - **Timers are roots** for now: a timer firing has no cause (question 12).
 - **The log is unbounded**, with `keep?` for a ring buffer (question 13).
 
+The fixes after the phase 0-3 review (2026-12-13) settled four questions
+with the owner (nun drives spans itself, a throwing tracer is isolated
+and reported, quiet is per recorder with an optional scheduler, and
+records freeze all the way down) and built these choices the owner
+hasn't decided; each is _for the owner to confirm_:
+
+- **`Sent` stays a span,** now driven by nun with `begin` and `end`
+  (nun R31), not an instant.
+- **`end({ of, aborted })` takes one object,** per the named-arguments
+  rule, with `aborted` required: nun always knows it. The review sketched
+  `end(id, { aborted? })`.
+- **`open(describe)` keeps its callback:** `describe` only builds a
+  record and reaches no node, so it can't call into nun. The
+  alternative, `open()` returning an id and an `Opened` fact after it,
+  makes two calls of one.
+- **A tracer that threw is still called,** each throw reported (nun
+  R31).
+- **An `end` out of order panics** with `thoth/NotInnermostSpan` and
+  records nothing (T7).
+- **The recorder freezes the records,** not nun's constructors or
+  gen-main's `fromMini`, so other enums are untouched (T3).
+- **A scheduled drain that finds a span open waits** for the next quiet
+  moment's task (T8).
+- T6, T8's last bullet and T9's `identify` were already flagged.
+
 ## T6. Each record family is an enum where it is emitted; the envelope is plain data around it
 
 _Built 2026-12-13 (#356, phase 1), settling T2's open part; for the owner
@@ -264,3 +289,9 @@ topology stream, as trace records; for the owner to confirm._
   the handle, which T3 forbids on inspection outputs). `identify` is
   optional, so a tracer that never maps handles leaves it out. For the
   owner to confirm.
+- **`identify` is open to anyone holding the `tracer`** (write side,
+  accepted): the `tracer` `tracing()` returns is public, so a caller can
+  call `identify` with a handle and a false subject id and poison
+  `idOf`, as it can call `fact` with false records. The trace records
+  what its writers tell it; T3 keeps the read side, not the write side,
+  free of access.
