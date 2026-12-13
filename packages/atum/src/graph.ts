@@ -127,7 +127,7 @@ function refreshCell(cell: Cell): void {
 }
 
 /**
- * Brings a memo up to date and returns its cache. Attached, its colour says
+ * Brings a memo up to date and returns its cache. Attached, its color says
  * what to do; detached, it hears no marks, so it validates whenever a write
  * happened since it last did.
  */
@@ -136,7 +136,7 @@ function refresh<T>(cell: MemoCell<T>): { readonly value: T } {
 	const { computation, realm } = cell;
 	const { cache } = cell;
 	if (cache !== undefined && !cell.forwarded) {
-		if (computation.attached && computation.colour === "Clean") return cache;
+		if (computation.attached && computation.color === "Clean") return cache;
 		if (!computation.attached && cell.validatedAt === realm.writes) {
 			return cache;
 		}
@@ -151,9 +151,9 @@ function refresh<T>(cell: MemoCell<T>): { readonly value: T } {
 		return fresh;
 	}
 	if (computation.attached) {
-		if (computation.colour === "Clean") return cache;
-		if (computation.colour === "Check" && !sourcesChanged(computation)) {
-			computation.colour = "Clean";
+		if (computation.color === "Clean") return cache;
+		if (computation.color === "Check" && !sourcesChanged(computation)) {
+			computation.color = "Clean";
 			return cache;
 		}
 		return recompute(cell);
@@ -200,7 +200,7 @@ function recompute<T>(cell: MemoCell<T>): { readonly value: T } {
 		cell.computing = false;
 		if (returned) endRun(run);
 		else abandonRun(run);
-		computation.colour = settled ? "Clean" : "Dirty";
+		computation.color = settled ? "Clean" : "Dirty";
 		if (!settled) cell.cache = undefined;
 	}
 }

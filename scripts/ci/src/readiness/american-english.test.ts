@@ -4,7 +4,7 @@
  * reads. This file names British words on purpose, so the check skips it.
  */
 
-import { assert, assertEquals } from "@std/assert";
+import { assertEquals } from "@std/assert";
 import {
 	BRITISH_SPELLINGS,
 	checkAmericanEnglish,
@@ -164,6 +164,9 @@ Deno.test("isAmericanEnglishCheckedPath reads TypeScript and markdown in the rep
 		"packages/enum/src/option/mini/core.ts",
 		"scripts/ci/src/readiness/glossary.test.ts",
 		"tests/e2e/shutdown-mid-flight.test.ts",
+		"packages/nun/src/receiver.ts",
+		"packages/atum/README.md",
+		"packages/seshat/mod.ts",
 	];
 
 	// When: deciding which to check
@@ -173,7 +176,7 @@ Deno.test("isAmericanEnglishCheckedPath reads TypeScript and markdown in the rep
 	assertEquals(unchecked, [], "repo source and docs should be checked");
 });
 
-Deno.test("isAmericanEnglishCheckedPath skips history, scratch, generated pages, the word list and pending packages", () => {
+Deno.test("isAmericanEnglishCheckedPath skips history, scratch, generated pages and the word list", () => {
 	// Given: files the check must not read
 	const paths = [
 		"packages/enum/CHANGELOG.md",
@@ -185,9 +188,6 @@ Deno.test("isAmericanEnglishCheckedPath skips history, scratch, generated pages,
 		"scripts/docs-site/content/enum/index.md",
 		"scripts/ci/src/readiness/american-english.ts",
 		"scripts/ci/src/readiness/american-english.test.ts",
-		"packages/nun/src/receiver.ts",
-		"packages/atum/README.md",
-		"packages/seshat/mod.ts",
 	];
 
 	// When: deciding which to check
@@ -195,15 +195,4 @@ Deno.test("isAmericanEnglishCheckedPath skips history, scratch, generated pages,
 
 	// Then: none is checked
 	assertEquals(checked, [], "skipped files should never be checked");
-});
-
-Deno.test("isAmericanEnglishCheckedPath skips only the pending packages themselves", () => {
-	// Given: a package whose name starts like a pending one
-	const path = "packages/nunjucks/mod.ts";
-
-	// When: deciding whether to check it
-	const checked = isAmericanEnglishCheckedPath(path);
-
-	// Then: it is checked
-	assert(checked, "a package that only shares a prefix should be checked");
 });

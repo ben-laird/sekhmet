@@ -26,7 +26,7 @@ says why each term is shaped the way it is.
   read tracks with no module-level state.
 - **Cell**: a signal or a memo; anything a computation can read. Its state
   is a plain record: a value (a memo's _cache_), a _version_ and, for a
-  memo, its sources and colour.
+  memo, its sources and color.
 - **Version**: a number a cell ticks each time its value changes. A
   computation remembers the version of each source it read; a different
   version later is how it knows the source changed.
@@ -61,16 +61,16 @@ says why each term is shaped the way it is.
 ## Propagation
 
 - **Computation**: the reading side of a memo or an effect: the sources it
-  read, in order, its colour, and whether it is attached.
+  read, in order, its color, and whether it is attached.
 - **Source**: a cell a computation read on its last run.
 - **Mark**: a `void` message on a cell's nun channel saying "I may have
   changed". Values never travel through nun; marks do.
 - **Edge**: a computation's nun subscription to a source's mark channel.
   Tracking a read adds one, dropping a read closes it.
-- **Colour** (`Clean`, `Check`, `Dirty`): what a computation knows about
+- **Color** (`Clean`, `Check`, `Dirty`): what a computation knows about
   its sources. A mark from a signal makes it `Dirty` (it must recompute); a
   mark from a memo makes it `Check` (it must ask that memo first). Marking
-  only moves a colour up; a marked memo forwards one mark, then nothing
+  only moves a color up; a marked memo forwards one mark, then nothing
   until a read refreshes it, and a marked effect queues once until it runs.
 - **Push and pull**: a write _pushes_ marks down the edges; a read _pulls_,
   asking each source in the order it was last read whether its version
@@ -114,7 +114,7 @@ says why each term is shaped the way it is.
   The realm takes part once per transaction (its commit flushes, its
   rollback drops the effects queued since), and each cell it changes
   takes part with a snapshot: a signal's value and version, a memo's cache,
-  version, colour and sources, an effect's colour and queued flag.
+  version, color and sources, an effect's color and queued flag.
 - **Flush**: running the queued effects, in passes, once a write outside a
   transaction returns or the outermost transaction commits, or when
   `scheduleFlush` calls it. An effect that writes queues another pass.

@@ -112,7 +112,7 @@ function describeEnd(outcome: Outcome<Result<Ending, RowError>>): string {
 				Ok: (ending) => {
 					return core.match(ending)({
 						Done: () => "imported",
-						Closed: ({ by }) => `cancelled by ${by}`,
+						Closed: ({ by }) => `canceled by ${by}`,
 					});
 				},
 			});
@@ -252,7 +252,7 @@ Deno.test("the end reads with main methods too: status, outcome, result, ending"
 	);
 });
 
-Deno.test("the importer cancelling the import is a clean end, not a failure", () => {
+Deno.test("the importer canceling the import is a clean end, not a failure", () => {
 	// Given: a fail-fast import with a progress view
 	const parser = channel<Result<Row, RowError>>({
 		panics: definePanicRuntime(),
@@ -270,7 +270,7 @@ Deno.test("the importer cancelling the import is a clean end, not a failure", ()
 	// which wasn't closed, still took the late row
 	assertEquals(
 		view.shown,
-		["ada owes 1250", "cancelled by receiver"],
+		["ada owes 1250", "canceled by receiver"],
 		"closing the fail-fast view should end it, by the receiver",
 	);
 

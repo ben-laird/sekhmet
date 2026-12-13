@@ -97,17 +97,17 @@ export function memoCell<T>({
 		cache: undefined,
 		version: 0,
 		computation: {
-			colour: "Dirty",
+			color: "Dirty",
 			attached: false,
 			edges: [],
 			bySource: new Map(),
 			// Forwards one mark until a read refreshes it; a later mark only strengthens
 			mark: (mark) => {
-				// A transaction must be able to put back the colour and flag this changes
+				// A transaction must be able to put back the color and flag this changes
 				journalMemo(cell);
 				const { computation } = cell;
-				if (mark === "Dirty" || computation.colour === "Clean") {
-					computation.colour = mark;
+				if (mark === "Dirty" || computation.color === "Clean") {
+					computation.color = mark;
 				}
 				if (cell.forwarded) return;
 				cell.forwarded = true;

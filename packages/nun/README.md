@@ -381,7 +381,7 @@ assertEquals([listening, observers()], [false, 0]);
 
 - **Bind the receiver first and the sender second.** `using` disposes in
   reverse, so the sender closes first and every subscriber hears
-  `Closed({ by: "sender" })`. The other way round, the receiver closes
+  `Closed({ by: "sender" })`. The other way around, the receiver closes
   first, its subscribers hear `Closed({ by: "receiver" })`, and the sender's
   close is refused.
 

@@ -13,7 +13,7 @@ import { describeThrown } from "@sekhmet/panic/mini/describe";
 /**
  * Cancels scheduled work that hasn't run.
  *
- * @returns Whether the work was still pending, so this call cancelled it
+ * @returns Whether the work was still pending, so this call canceled it
  */
 export type Cancel = () => boolean;
 
@@ -301,10 +301,10 @@ export class VirtualScheduler implements Scheduler {
 
 	/**
 	 * Lists when each pending task is due, in the order the drives will run
-	 * them: by due time, then by scheduling order. A cancelled task isn't
+	 * them: by due time, then by scheduling order. A canceled task isn't
 	 * pending, nor is one that has run; one scheduled while running is. The
 	 * count of pending tasks is its `length`, so a test can show that a
-	 * release cancelled its timer.
+	 * release canceled its timer.
 	 *
 	 * @returns A fresh, read-only snapshot of the due times, in milliseconds
 	 *

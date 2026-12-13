@@ -731,7 +731,7 @@ Deno.test("an observable gauge is polled only while an exporter reads the collec
 	metrics.scheduler.run();
 
 	// Then: it was polled at 1300 and 2300, and once the exporter left the
-	// collector cancelled its timer, so nothing was left to run
+	// collector canceled its timer, so nothing was left to run
 	assertEquals(
 		exporter.lines,
 		["[0,1300) cpu.load{} last=10", "[0,2300) cpu.load{} last=20"],
@@ -847,7 +847,7 @@ Deno.test("shutting down sends the partial window, then refuses a late recording
 	const late = errors.add({ value: 1 });
 
 	// Then: the empty first window, the partial second one, then the end;
-	// the late add was refused as shut down, and the timer was cancelled
+	// the late add was refused as shut down, and the timer was canceled
 	assertEquals(
 		exporter.lines,
 		["[0,1000) (empty)", "[1000,1700) errors{} sum=1"],

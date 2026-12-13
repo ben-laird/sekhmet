@@ -10,7 +10,7 @@ import { expectReady } from "@sekhmet/enum/poll/mini";
 import type { Lifetime } from "@sekhmet/lifetime";
 import * as outcome from "@sekhmet/panic/outcome/mini";
 import { poll } from "@sekhmet/vow/mini";
-import type { Colour, Computation } from "./cell.ts";
+import type { Color, Computation } from "./cell.ts";
 import { abandonRun, beginRun, detach, endRun } from "./edges.ts";
 import { Disposed, type EffectEnd, Panicked } from "./effect-end/main/mod.ts";
 import { enqueue, type QueuedWork } from "./flush.ts";
@@ -109,7 +109,7 @@ export function effect({ realm, run }: EffectOptions): Effect {
 	let current: Lifetime | undefined;
 
 	const computation: Computation = {
-		colour: "Dirty",
+		color: "Dirty",
 		attached: true,
 		edges: [],
 		bySource: new Map(),
@@ -117,8 +117,8 @@ export function effect({ realm, run }: EffectOptions): Effect {
 		mark: (mark) => {
 			if (!alive) return;
 			joinGraph(state)?.enlist({ key: computation, participant: marked });
-			if (mark === "Dirty" || computation.colour === "Clean") {
-				computation.colour = mark;
+			if (mark === "Dirty" || computation.color === "Clean") {
+				computation.color = mark;
 			}
 			if (queued) return;
 			queued = true;
@@ -126,13 +126,13 @@ export function effect({ realm, run }: EffectOptions): Effect {
 		},
 	};
 
-	// Its participant in a transaction that marks it: puts back its colour and queued flag
+	// Its participant in a transaction that marks it: puts back its color and queued flag
 	const marked = (): { readonly rollback: () => void } => {
-		const colour: Colour = computation.colour;
+		const color: Color = computation.color;
 		const wasQueued = queued;
 		return {
 			rollback: () => {
-				computation.colour = colour;
+				computation.color = color;
 				queued = wasQueued;
 			},
 		};
@@ -148,13 +148,13 @@ export function effect({ realm, run }: EffectOptions): Effect {
 
 	// Validates, then runs the body with a fresh run lifetime
 	const body = (): void => {
-		if (!alive || computation.colour === "Clean") return;
-		if (computation.colour === "Check" && !sourcesChanged(computation)) {
-			computation.colour = "Clean";
+		if (!alive || computation.color === "Clean") return;
+		if (computation.color === "Check" && !sourcesChanged(computation)) {
+			computation.color = "Clean";
 			return;
 		}
 		current?.end();
-		computation.colour = "Clean";
+		computation.color = "Clean";
 		const owned: Lifetime = lifetime.child({ value: undefined });
 		current = owned;
 		const tracking = beginRun(computation);
@@ -188,7 +188,7 @@ export function effect({ realm, run }: EffectOptions): Effect {
 
 	const work: QueuedWork = {
 		run: step,
-		// Keeps its colour, and rearms the memos that marked it, so the next change re-queues it
+		// Keeps its color, and rearms the memos that marked it, so the next change re-queues it
 		drop: () => {
 			queued = false;
 			rearm(computation);

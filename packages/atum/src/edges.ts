@@ -137,7 +137,7 @@ export function detach(reader: Computation): void {
 
 /**
  * Enlists a memo in the open transaction, if any, before it changes: its
- * cache, version, colour, flags and sources, with the version each source
+ * cache, version, color, flags and sources, with the version each source
  * had and the subscription each held, so a rollback puts it back exactly.
  * Restoring the cache with the version is what keeps a version a later
  * write reuses from serving a value the rollback undid.
@@ -167,18 +167,18 @@ function memoSnapshot(cell: MemoCell<unknown>): {
 }
 
 /**
- * Snapshots a computation's colour, attachment and sources, and returns
+ * Snapshots a computation's color, attachment and sources, and returns
  * what restores them. The subscriptions a transaction closed are still
  * open (their closes wait for the commit), so restoring the field is
  * enough; the ones it opened close through their own undo entries.
  */
 function snapshot(reader: Computation): () => void {
-	const { colour, attached } = reader;
+	const { color, attached } = reader;
 	const saved = reader.edges.map((edge) => {
 		return { edge, version: edge.version, subscription: edge.subscription };
 	});
 	return () => {
-		reader.colour = colour;
+		reader.color = color;
 		reader.attached = attached;
 		reader.edges = saved.map(({ edge }) => edge);
 		reader.bySource.clear();
@@ -218,7 +218,7 @@ function subscribe({
 		journalMemo(source);
 		attach(source.computation);
 		// Read just now, so up to date until the next mark
-		source.computation.colour = "Clean";
+		source.computation.color = "Clean";
 		source.forwarded = false;
 	}
 }
@@ -250,7 +250,7 @@ function close({
 	subscription.close();
 	if (source.kind !== "memo") return;
 	if (source.marks.receiver.meta.audience().observers() > 0) return;
-	const clean = source.computation.colour === "Clean";
+	const clean = source.computation.color === "Clean";
 	detach(source.computation);
 	source.validatedAt = clean ? source.realm.writes : -1;
 }

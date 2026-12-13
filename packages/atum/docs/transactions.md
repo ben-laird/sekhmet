@@ -133,7 +133,7 @@ const ordered = signal({ realm: world, initial: 0 });
 const stock = signal({ realm: world, initial: 3 });
 const shipped = signal({ realm: world, initial: 0 });
 
-const { value: fulfil } = root({
+const { value: fulfill } = root({
 	realm: world,
 	run: () => {
 		return effect({
@@ -157,7 +157,7 @@ const { value: fulfil } = root({
 ordered.writer.set(5); // more than the stock
 
 assertEquals([stock.reader.peek(), shipped.reader.peek()], [3, 0]);
-assert(fulfil.ended.poll().isReady()); // the effect ended Panicked
+assert(fulfill.ended.poll().isReady()); // the effect ended Panicked
 ```
 
 A throw is a panic: it ends the effect. For a failure the effect should

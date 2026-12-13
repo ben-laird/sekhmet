@@ -792,6 +792,6 @@ Deno.test("tail sampling flushes a trace whose root never ends, and what it hold
 	assertEquals(
 		shutdownPending,
 		[],
-		"the straggler's timeout should have been cancelled at the end",
+		"the straggler's timeout should have been canceled at the end",
 	);
 });

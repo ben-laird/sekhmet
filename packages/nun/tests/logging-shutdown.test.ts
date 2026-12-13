@@ -335,7 +335,7 @@ Deno.test("shutting down mid-window logs the dropped count before the end", () =
 	records.sender.close();
 
 	// Then: the summary came just before the end, and the window's timer
-	// was cancelled, so nothing is left to run
+	// was canceled, so nothing is left to run
 	assertEquals(
 		heard,
 		["0 first", "0 rate limit dropped 1 records", "end"],
@@ -345,7 +345,7 @@ Deno.test("shutting down mid-window logs the dropped count before the end", () =
 	assertEquals(
 		scheduler.pending(),
 		[],
-		"the window's timer should be cancelled",
+		"the window's timer should be canceled",
 	);
 });
 

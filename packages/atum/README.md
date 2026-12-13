@@ -142,7 +142,7 @@ assertEquals([a.reader.peek(), b.reader.peek()], [1, 2]);
 
 ## Ubiquitous language
 
-The package's terms, from _realm_ and _mark_ to _colour_ and _flush_, are
+The package's terms, from _realm_ and _mark_ to _color_ and _flush_, are
 defined in its [glossary](./docs/glossary.md).
 
 ## API

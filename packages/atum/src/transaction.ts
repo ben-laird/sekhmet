@@ -7,9 +7,9 @@
  *   rollback trims the queue and the deferred closes back to where the
  *   transaction found them, and its commit closes what the transaction
  *   stopped reading, then flushes.
- * - A write enlists its cell, a memo enlists its cache, version, colour
+ * - A write enlists its cell, a memo enlists its cache, version, color
  *   and sources before a mark or a refresh changes them, and a marked
- *   effect enlists its colour and queued flag (in `graph.ts`, `memo.ts`,
+ *   effect enlists its color and queued flag (in `graph.ts`, `memo.ts`,
  *   `edges.ts` and `effect.ts`).
  * - A subscription opened gets an undo entry that closes it; one closed
  *   waits for the commit.

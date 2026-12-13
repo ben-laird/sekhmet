@@ -90,7 +90,7 @@ Deno.test("adopt the sender, then hang the wait on its lifetime: shutdown finish
 });
 
 Deno.test("hang the wait on the sender's lifetime, then adopt it: shutdown finishes", async () => {
-	// Given: the same app, registered the other way round
+	// Given: the same app, registered the other way around
 	const { app, log, shipper } = startApp();
 	log.sender.lifetime().defer(async () => void (await shipper.done));
 	app.adopt({ child: log.sender.lifetime(), fromParent: () => undefined });

@@ -82,7 +82,7 @@ function batches<T>({
  * Sends each value `delay` later, on the scheduler's clock, and passes the
  * source's end on at once. Its `release` cancels the timers still pending,
  * and runs on the output's end as well as its close, so a value still
- * waiting when the source ends is dropped, its timer cancelled.
+ * waiting when the source ends is dropped, its timer canceled.
  */
 function delayEach<T>({
 	delay,
@@ -286,7 +286,7 @@ Deno.test("closing an operator's output stops it hearing its source", () => {
 	);
 });
 
-Deno.test("an operator's release runs when its output ends, cancelling its timers", () => {
+Deno.test("an operator's release runs when its output ends, canceling its timers", () => {
 	/** How long each value waits before it is sent on. */
 	const DELAY_MS = 50;
 
@@ -308,7 +308,7 @@ Deno.test("an operator's release runs when its output ends, cancelling its timer
 	scheduler.run();
 
 	// Then: the end came through at once, and the waiting value's timer was
-	// cancelled by the release, never firing
+	// canceled by the release, never firing
 	assertEquals(heard, ["done"], "the end should pass on at once");
 
 	assertEquals(fired, [], "the release should cancel the pending timer");

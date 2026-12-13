@@ -123,7 +123,7 @@ Packages (`packages/`):
   (`src/transaction.ts`): writes join the realm's context (passed as
   `transactions`, or a private one, read with `realm.transactions()`), and under a transaction a write
   enlists its cell (`{ value, version }`), a memo, before a mark or a
-  refresh, its cache, version, colour and sources, a marked effect its colour and queued flag, a new
+  refresh, its cache, version, color and sources, a marked effect its color and queued flag, a new
   subscription an undo entry that closes it, while closes wait for the
   commit; the realm's own participant flushes on commit and trims the
   queue on rollback, so an `Err` or a throw leaves no trace and runs no

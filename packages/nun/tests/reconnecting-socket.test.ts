@@ -292,7 +292,7 @@ Deno.test("closing the feed while it waits to redial cancels the redial", () => 
 		"the app should hear its close",
 	);
 
-	assertEquals(dials(), 1, "the wait's redial should be cancelled");
+	assertEquals(dials(), 1, "the wait's redial should be canceled");
 });
 
 Deno.test("a bug inside a connection reaches the app as a panic, not a close", () => {

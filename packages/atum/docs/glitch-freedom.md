@@ -61,7 +61,7 @@ so an edge of the graph is exactly a nun subscription. A write stores the
 value in the signal itself, ticks its version, and sends one `void` mark.
 The mark says only "I may have changed".
 
-Each computation has a **colour**:
+Each computation has a **color**:
 
 - `Clean`: up to date.
 - `Check`: a memo it read may have changed; ask it first.
@@ -72,7 +72,7 @@ A mark from a signal makes its reader `Dirty`; a mark from a memo makes it
 more until a read refreshes it. A marked effect queues itself on the realm,
 once until it runs.
 
-Because marking only ever moves a colour up, the order nun delivers in no
+Because marking only ever moves a color up, the order nun delivers in no
 longer matters. In the diamond, `s`'s mark reaches `a` (now `Dirty`, which
 forwards a mark: the effect is `Check` and queued), then `b` (now `Dirty`,
 which forwards a mark: the effect is already marked, so nothing happens).

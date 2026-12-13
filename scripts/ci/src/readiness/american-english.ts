@@ -273,20 +273,6 @@ export const WORD_LIST_FILES: ReadonlySet<string> = new Set([
 	"scripts/ci/src/readiness/american-english.test.ts",
 ]);
 
-/**
- * Directories whose American English pass is still to come, with the issue
- * that does it. Their current versions live on the integration branch of
- * #113, which runs its own pass and deletes this list.
- */
-export const PENDING_PASS: readonly {
-	readonly dir: string;
-	readonly until: `#${number}`;
-}[] = [
-	{ dir: "packages/atum", until: "#351" },
-	{ dir: "packages/nun", until: "#351" },
-	{ dir: "packages/seshat", until: "#351" },
-];
-
 /** Root directories of generated or scratch files, never checked. */
 const SKIPPED_ROOTS: readonly string[] = [
 	"playground/",
@@ -299,8 +285,8 @@ const SKIPPED_NAMES: ReadonlySet<string> = new Set(["CHANGELOG.md"]);
 /**
  * Whether the check reads a file: every `.ts` and `.md` file except release
  * history (`CHANGELOG.md`), files in a dot-directory (`.scratch/`, agent
- * worktrees), `playground/`, the assembled docs site, the
- * {@linkcode WORD_LIST_FILES} and the {@linkcode PENDING_PASS} directories.
+ * worktrees), `playground/`, the assembled docs site and the
+ * {@linkcode WORD_LIST_FILES}.
  */
 export function isAmericanEnglishCheckedPath(path: string): boolean {
 	if (!path.endsWith(".ts") && !path.endsWith(".md")) return false;
@@ -309,8 +295,7 @@ export function isAmericanEnglishCheckedPath(path: string): boolean {
 	if (SKIPPED_NAMES.has(name)) return false;
 	if (segments.some((segment) => segment.startsWith("."))) return false;
 	if (SKIPPED_ROOTS.some((root) => path.startsWith(root))) return false;
-	if (WORD_LIST_FILES.has(path)) return false;
-	return !PENDING_PASS.some(({ dir }) => path.startsWith(`${dir}/`));
+	return !WORD_LIST_FILES.has(path);
 }
 
 /** A British word or phrase found in a text, and where it starts. */

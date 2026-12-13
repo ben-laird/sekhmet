@@ -21,7 +21,7 @@ Every block on this page is a whole program that runs under
 | a timer that re-arms itself (a periodic job)      | `advanceBy(ms)`      | [Periodic timers](#periodic-timers)                               |
 | code that `await`s: `for await`, `await sleep(…)` | `runAsync()`         | [Code that awaits](#code-that-awaits)                             |
 | async code on a periodic timer                    | `advanceByAsync(ms)` | [Async code on a periodic timer](#async-code-on-a-periodic-timer) |
-| that a release cancelled its timer                | `pending()`          | [What is still queued](#what-is-still-queued)                     |
+| that a release canceled its timer                 | `pending()`          | [What is still queued](#what-is-still-queued)                     |
 | anything, and the drive panics                    |                      | [When a drive panics](#when-a-drive-panics)                       |
 
 ## How the clock moves
@@ -317,7 +317,7 @@ assertEquals(shipped, [40, 80, 120, 160, 200]);
 ## What is still queued
 
 `pending()` lists the due times of the tasks still queued, in the order the
-drives will run them, so a test can show that a release cancelled its
+drives will run them, so a test can show that a release canceled its
 timer: a closed `debounce` leaves nothing behind.
 
 ```ts
@@ -334,7 +334,7 @@ sender.send("draft");
 assertEquals(scheduler.pending(), [40]);
 
 debounced.close();
-assertEquals(scheduler.pending(), [], "closing it cancelled its timer");
+assertEquals(scheduler.pending(), [], "closing it canceled its timer");
 ```
 
 ## When a drive panics

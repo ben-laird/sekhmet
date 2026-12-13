@@ -1,7 +1,7 @@
 /**
  * Internal: the records the reactive graph is made of. Each cell's state is
  * a plain record (value, version and, for a memo, its cache, sources and
- * colour), so it can be read or snapshotted without running anything.
+ * color), so it can be read or snapshotted without running anything.
  *
  * @module
  */
@@ -18,10 +18,10 @@ import type { RealmState } from "./realm.ts";
 export type Mark = "Check" | "Dirty";
 
 /**
- * A computation's colour: `Clean` (up to date), or the strongest mark it
+ * A computation's color: `Clean` (up to date), or the strongest mark it
  * heard since it last ran.
  */
-export type Colour = "Clean" | Mark;
+export type Color = "Clean" | Mark;
 
 /** A cell's change channel: a nun node carrying `void` marks, never values. */
 export interface Marks {
@@ -66,7 +66,7 @@ export interface MemoCell<T> {
 	cache: { readonly value: T } | undefined;
 	/** Ticks each time a recompute changes the value. */
 	version: number;
-	/** Its sources, colour and attachment. */
+	/** Its sources, color and attachment. */
 	readonly computation: Computation;
 	/** The write clock when it last validated while detached; -1 when stale. */
 	validatedAt: number;
@@ -104,7 +104,7 @@ export interface Edge {
 /** A memo's or an effect's reading side. */
 export interface Computation {
 	/** `Clean`, or the strongest mark heard since it last ran. */
-	colour: Colour;
+	color: Color;
 	/** Whether it holds subscriptions to its sources (it is observed). */
 	attached: boolean;
 	/** Its sources, in the order it last read them. */

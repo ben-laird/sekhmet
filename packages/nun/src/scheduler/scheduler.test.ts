@@ -73,7 +73,7 @@ Deno.test("work scheduled while running joins the same timeline", () => {
 	);
 });
 
-Deno.test("cancelling a pending task removes it, once", () => {
+Deno.test("canceling a pending task removes it, once", () => {
 	// Given: a scheduled task
 	const scheduler = new VirtualScheduler();
 	const heard: string[] = [];
@@ -82,7 +82,7 @@ Deno.test("cancelling a pending task removes it, once", () => {
 		delay: 10,
 	});
 
-	// When: it is cancelled twice, then the scheduler runs
+	// When: it is canceled twice, then the scheduler runs
 	const first = cancel();
 	const second = cancel();
 	scheduler.run();
@@ -91,10 +91,10 @@ Deno.test("cancelling a pending task removes it, once", () => {
 	assertEquals(
 		[first, second],
 		[true, false],
-		"cancelling should remove the task, once",
+		"canceling should remove the task, once",
 	);
 
-	assertEquals(heard, [], "a cancelled task should never run");
+	assertEquals(heard, [], "a canceled task should never run");
 });
 
 Deno.test("a delay that is negative or not finite is a panic", () => {
@@ -127,8 +127,8 @@ Deno.test("the real scheduler runs work on the runtime's timers", async () => {
 	const scheduler = realScheduler();
 	const start = scheduler.now();
 
-	// When: work is scheduled, and another task is scheduled and cancelled
-	const cancelled = scheduler.schedule({ work: () => {}, delay: 1_000 });
+	// When: work is scheduled, and another task is scheduled and canceled
+	const canceled = scheduler.schedule({ work: () => {}, delay: 1_000 });
 	const ranAt = await new Promise<number>((resolve) => {
 		scheduler.schedule({ work: () => resolve(scheduler.now()), delay: 1 });
 	});
@@ -141,12 +141,12 @@ Deno.test("the real scheduler runs work on the runtime's timers", async () => {
 	);
 
 	assertEquals(
-		cancelled(),
+		canceled(),
 		true,
-		"the cancelled task should be reported cancelled",
+		"the canceled task should be reported canceled",
 	);
 
-	assertEquals(cancelled(), false, "a task that ran should not be cancellable");
+	assertEquals(canceled(), false, "a task that ran should not be cancelable");
 });
 
 Deno.test("an empty virtual scheduler has nothing pending", () => {
@@ -199,26 +199,26 @@ Deno.test("pending lists due times in the order run will run them", () => {
 	);
 });
 
-Deno.test("a cancelled task is no longer pending", () => {
+Deno.test("a canceled task is no longer pending", () => {
 	/** The delay of the task that stays. */
 	const KEPT = 10;
 
-	/** The delay of the task that is cancelled. */
-	const CANCELLED = 20;
+	/** The delay of the task that is canceled. */
+	const CANCELED = 20;
 
 	// Given: two scheduled tasks
 	const scheduler = new VirtualScheduler();
 	scheduler.schedule({ work: () => {}, delay: KEPT });
-	const cancel = scheduler.schedule({ work: () => {}, delay: CANCELLED });
+	const cancel = scheduler.schedule({ work: () => {}, delay: CANCELED });
 
-	// When: one is cancelled
+	// When: one is canceled
 	cancel();
 
 	// Then: only the other is pending
 	assertEquals(
 		scheduler.pending(),
 		[KEPT],
-		"a cancelled task should not be pending",
+		"a canceled task should not be pending",
 	);
 });
 

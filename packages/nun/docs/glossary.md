@@ -259,7 +259,7 @@ and [variant](../../../docs/glossary.md#variant), and
 - **Virtual time** (`VirtualScheduler`): a scheduler whose clock moves only
   when a test drives it, which nun's synchronous internals make
   deterministic. `pending()` lists the due times of the tasks still queued,
-  in run order, so a test can see a cancelled timer. The guide
+  in run order, so a test can see a canceled timer. The guide
   [Testing with virtual time](./testing-with-virtual-time.md) shows which
   drive to use when.
 - **Drive** (`run`, `advanceBy`, `runAsync`, `advanceByAsync`): one call
