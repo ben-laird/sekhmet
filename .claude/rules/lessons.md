@@ -65,3 +65,9 @@ Rules learned from corrections in this repo. Each carries a one-line _why_.
   when the test removes it, and the removal fails with os error 66. _Why: the
   commit gate's tests flaked this way at least seven times before #132's fix
   (2026-11-28 to 2026-12-01)._
+- **Sekhmet writes American English,** in docs, comments, identifiers, tests
+  and commit messages: color, behavior, canceled, "the other way around".
+  Readiness `american-english` flags British spellings in `.ts` and `.md`
+  files; commit messages it can't see, so check those yourself. _Why: the
+  owner caught colour and "the other way round" in the docs (#351,
+  2026-12-13)._
