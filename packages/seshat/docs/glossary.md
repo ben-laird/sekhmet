@@ -39,6 +39,16 @@ code names it. Terms Sekhmet's packages share, such as
 - **Commit hook** (`tx.onCommit(publish)`): a notification held until the
   outermost transaction commits, then run in registration order, once the
   stack is empty. A rollback drops it.
+- **Keyed participant** (`tx.enlist({ key, participant })`, `Enlistment`,
+  `Participant`): a participant that registers once per transaction,
+  however many writes it sees. The first `enlist` of a key calls the
+  factory, which takes a snapshot and returns a `Participant`: a
+  `rollback` that restores it (one undo-log entry) and an optional
+  `commit` that announces the change (one commit hook). Later enlists of
+  the key in the same transaction do nothing.
+- **Snapshot**: what a keyed participant saves when it enlists, so its
+  `rollback` can put the resource back in one step. A snapshot is one
+  undo-log entry, so the undo-log and snapshot styles mix freely.
 
 ## Settling
 
@@ -50,4 +60,7 @@ code names it. Terms Sekhmet's packages share, such as
   context. Only its commit makes anything permanent, and fires the hooks.
 - **Savepoint**: a transaction opened inside another on the same context.
   Its rollback undoes only what it registered; its commit is provisional
-  until the outermost commits.
+  until the outermost commits, and hands its undo log and commit hooks to
+  its parent. A keyed participant for a key the parent already has is
+  dropped then (the parent's snapshot is older); every other entry moves
+  up, in order.

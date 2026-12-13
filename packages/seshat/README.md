@@ -61,6 +61,9 @@ assertEquals(notified, []); // and nobody heard about them
 - **Nested transactions are savepoints.** A `transact` on a context that
   already has one open undoes only its own writes on `Err`; on `Ok` it hands
   them to the transaction around it, so an outer rollback undoes them too.
+- **A keyed participant snapshots once.** `tx.enlist({ key, participant })`
+  calls its factory the first time a key enlists in a transaction, so a
+  resource written a thousand times takes one snapshot, and announces once.
 
 ## Where a transaction lives
 

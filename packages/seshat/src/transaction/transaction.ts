@@ -54,15 +54,97 @@ export interface Transaction {
 	 * commits and the stack is empty, after every hook registered earlier.
 	 */
 	readonly onCommit: (publish: () => void) => void;
+	/**
+	 * Enlists a keyed participant: the first `enlist` of a key in this
+	 * transaction calls `participant` and registers its `rollback` as one
+	 * undo-log entry and its `commit` as one commit hook; later ones with the
+	 * same key do nothing. So a thousand writes to one resource take one
+	 * snapshot. A savepoint calls the factory again, for its own snapshot;
+	 * when it commits, the parent's participant for the key wins if it has
+	 * one, since its snapshot is older.
+	 */
+	readonly enlist: (enlistment: Enlistment) => void;
+}
+
+/**
+ * What a keyed participant registers once per transaction: how to put back
+ * what the transaction changed, and what to announce if it commits.
+ *
+ * @example
+ * ```ts
+ * import type { Participant } from "@sekhmet/seshat";
+ *
+ * const cell = { value: 1 };
+ * const announced: number[] = [];
+ * const before = cell.value;
+ * const participant: Participant = {
+ * 	rollback: () => {
+ * 		cell.value = before;
+ * 	},
+ * 	commit: () => void announced.push(cell.value),
+ * };
+ * ```
+ */
+export interface Participant {
+	/** Puts back what the transaction changed: restores the snapshot. */
+	readonly rollback: () => void;
+	/** Announces the change; runs only once the outermost transaction commits. */
+	readonly commit?: () => void;
+}
+
+/**
+ * A keyed participant's enlistment: its key, and the factory that makes its
+ * {@linkcode Participant} the first time the key enlists in a transaction.
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Ok } from "@sekhmet/enum/result";
+ * import { type Enlistment, transact, transactionContext } from "@sekhmet/seshat";
+ *
+ * const context = transactionContext();
+ * const cell = { value: 1 };
+ * let snapshots = 0;
+ * const enlistment: Enlistment = {
+ * 	key: cell,
+ * 	participant: () => {
+ * 		snapshots += 1;
+ * 		const before = cell.value;
+ * 		return {
+ * 			rollback: () => {
+ * 				cell.value = before;
+ * 			},
+ * 		};
+ * 	},
+ * };
+ * transact({
+ * 	context,
+ * 	run: (tx) => {
+ * 		tx.enlist(enlistment);
+ * 		tx.enlist(enlistment);
+ * 		return Ok(undefined);
+ * 	},
+ * });
+ *
+ * assertEquals(snapshots, 1);
+ * ```
+ */
+export interface Enlistment {
+	/** Identifies the participant, by identity: usually the resource itself. */
+	readonly key: object;
+	/** Makes the participant, taking its snapshot; called once per key per transaction. */
+	readonly participant: () => Participant;
 }
 
 /**
  * One entry of a transaction's undo log or commit list. Kept in a record so
- * entries can move between levels.
+ * entries can move between levels; a keyed participant's carry its key.
  */
 interface Entry {
 	/** What the entry does when it runs. */
 	readonly run: () => void;
+	/** The key of the participant that registered it, if one did. */
+	readonly key: object | undefined;
 }
 
 /** One open transaction: its handle and what it has registered. */
@@ -73,6 +155,8 @@ interface Level {
 	readonly undo: Entry[];
 	/** Its commit hooks, in registration order. */
 	readonly commits: Entry[];
+	/** The keys of the participants enlisted in it, or handed up to it. */
+	readonly keys: Set<object>;
 }
 
 /**
@@ -261,17 +345,30 @@ function openLevel(levels: Level[]): Level {
 	const depth = levels.length;
 	const undo: Entry[] = [];
 	const commits: Entry[] = [];
+	const keys = new Set<object>();
 
 	const level: Level = {
 		undo,
 		commits,
+		keys,
 		transaction: {
 			depth: () => depth,
 			onRollback: (run) => {
-				undo.push({ run });
+				undo.push({ run, key: undefined });
 			},
 			onCommit: (run) => {
-				commits.push({ run });
+				commits.push({ run, key: undefined });
+			},
+			enlist: ({ key, participant }) => {
+				if (keys.has(key)) return;
+
+				const enlisted = participant();
+				const commit = enlisted.commit;
+				keys.add(key);
+				undo.push({ run: () => enlisted.rollback(), key });
+				if (commit !== undefined) {
+					commits.push({ run: () => commit.call(enlisted), key });
+				}
 			},
 		},
 	};
@@ -296,7 +393,10 @@ function runCommitHooks(commits: readonly Entry[]): void {
 /**
  * Commits a savepoint into the transaction around it: its undo log and
  * commit hooks append to the parent's, still in registration order, since
- * only the innermost transaction accepts registrations.
+ * only the innermost transaction accepts registrations. A keyed
+ * participant whose key the parent already has is dropped, rollback and
+ * commit both: the parent's snapshot is older, so it wins. The rest move up
+ * with their keys.
  */
 function handUp({
 	child,
@@ -305,6 +405,12 @@ function handUp({
 	readonly child: Level;
 	readonly parent: Level;
 }): void {
-	parent.undo.push(...child.undo);
-	parent.commits.push(...child.commits);
+	const movesUp = (entry: Entry): boolean => {
+		return entry.key === undefined || !parent.keys.has(entry.key);
+	};
+	parent.undo.push(...child.undo.filter(movesUp));
+	parent.commits.push(...child.commits.filter(movesUp));
+	for (const key of child.keys) {
+		parent.keys.add(key);
+	}
 }

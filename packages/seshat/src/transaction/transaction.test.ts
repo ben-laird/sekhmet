@@ -184,3 +184,140 @@ Deno.test("contexts are independent", () => {
 		},
 	});
 });
+
+Deno.test("enlist calls a key's factory once per transaction", () => {
+	// Given: a context, a journal and a key
+	const context = transactionContext();
+	const { ran, note } = journal();
+	const key = {};
+	let made = 0;
+
+	// When: a body enlists the same key three times, then rolls back
+	transact({
+		context,
+		run: (tx) => {
+			for (let time = 0; time < 3; time++) {
+				tx.enlist({
+					key,
+					participant: () => {
+						made += 1;
+						return { rollback: note(`restore ${made}`) };
+					},
+				});
+			}
+			return Err("undo it");
+		},
+	});
+
+	// Then: one participant was made, and its rollback ran once
+	assertEquals(made, 1, "the factory should run once for the key");
+
+	assertEquals(ran, ["restore 1"], "its rollback should run once");
+});
+
+Deno.test("a keyed participant's rollback keeps its place in the undo log", () => {
+	// Given: a context and a journal
+	const context = transactionContext();
+	const { ran, note } = journal();
+
+	// When: an undo entry, a keyed participant and another undo entry register,
+	// then the body rolls back
+	transact({
+		context,
+		run: (tx) => {
+			tx.onRollback(note("first"));
+			tx.enlist({ key: tx, participant: () => ({ rollback: note("keyed") }) });
+			tx.onRollback(note("last"));
+			return Err("undo it");
+		},
+	});
+
+	// Then: they ran newest first, the keyed one where it enlisted
+	assertEquals(
+		ran,
+		["last", "keyed", "first"],
+		"a participant's rollback should run in its registration position",
+	);
+});
+
+Deno.test("a savepoint's participant for a key its parent has is dropped on commit", () => {
+	// Given: a context, a journal and a key
+	const context = transactionContext();
+	const { ran, note } = journal();
+	const key = {};
+
+	// When: the outer and a committed savepoint both enlist the key, and the
+	// outer then rolls back
+	transact({
+		context,
+		run: (outer) => {
+			outer.enlist({
+				key,
+				participant: () => ({
+					rollback: note("outer restore"),
+					commit: note("outer publish"),
+				}),
+			});
+			transact({
+				context,
+				run: (inner) => {
+					inner.enlist({
+						key,
+						participant: () => ({
+							rollback: note("inner restore"),
+							commit: note("inner publish"),
+						}),
+					});
+					return Ok(undefined);
+				},
+			});
+			return Err("undo it");
+		},
+	});
+
+	// Then: only the parent's participant rolled back
+	assertEquals(
+		ran,
+		["outer restore"],
+		"the parent's participant should win the key",
+	);
+});
+
+Deno.test("a savepoint's participant for a new key moves up and runs with the outermost", () => {
+	// Given: a context, a journal and a key
+	const context = transactionContext();
+	const { ran, note } = journal();
+	const key = {};
+
+	// When: only a committed savepoint enlists the key, then the outer enlists
+	// it again and commits
+	transact({
+		context,
+		run: (outer) => {
+			transact({
+				context,
+				run: (inner) => {
+					inner.enlist({
+						key,
+						participant: () => ({
+							rollback: note("inner restore"),
+							commit: note("inner publish"),
+						}),
+					});
+					return Ok(undefined);
+				},
+			});
+			outer.enlist({
+				key,
+				participant: () => ({
+					rollback: note("outer restore"),
+					commit: note("outer publish"),
+				}),
+			});
+			return Ok(undefined);
+		},
+	});
+
+	// Then: the savepoint's participant moved up, so the outer's enlist did nothing
+	assertEquals(ran, ["inner publish"], "the moved-up participant should run");
+});

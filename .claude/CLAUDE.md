@@ -292,9 +292,12 @@ Packages (`packages/`):
   rethrown untouched (no panic boundary: the propagate rule). Participants
   register with the `Transaction` handle: `onRollback(undo)` (an undo-log
   entry, run in reverse on rollback) and `onCommit(publish)` (a hook, run in
-  order once the outermost commits and the stack is empty). A nested
-  `transact` is a savepoint whose `Ok` hands its log and hooks to its
-  parent
+  order once the outermost commits and the stack is empty), and
+  `enlist({ key, participant })`, a keyed `Participant` (`rollback`, an
+  optional `commit`) whose factory runs once per key per transaction, so
+  many writes take one snapshot. A nested `transact` is a savepoint whose
+  `Ok` hands its log and hooks to its parent; the parent's participant
+  wins a key they share, and unkeyed hooks append
 - `@sekhmet/vow`: `Vow`, a synchronous promise-like value built on `Enum`;
   the root is the main, method-chaining `Vow` (generated), `./mini` the
   tree-shakable free functions. When dependents throw, `resolve` rethrows a
