@@ -80,7 +80,8 @@ export function storeCell({
 }
 
 /**
- * A node's record, made when the node has none yet.
+ * A node's record, made when the node has none yet. The path is asked for
+ * only then, so a read of a known node computes nothing.
  *
  * @param options The kernel, the node, and the path it is read through
  * @returns The record
@@ -88,15 +89,15 @@ export function storeCell({
 export function recordOf({
 	kernel,
 	node,
-	path,
+	pathOf,
 }: {
 	readonly kernel: StoreKernel;
 	readonly node: object;
-	readonly path: string;
+	readonly pathOf: () => string;
 }): StoreRecord {
 	const known = kernel.records.get(node);
 	if (known !== undefined) return known;
-	const record = newRecord({ node, path });
+	const record = newRecord({ node, path: pathOf() });
 	kernel.records.set(node, record);
 	return record;
 }

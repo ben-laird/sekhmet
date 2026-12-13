@@ -65,8 +65,13 @@ function viewHandler({
 		const node = record.current;
 		const value: unknown = reflectGet(node, key);
 		if (!isNode(value)) return value;
-		const path = childPath({ path: record.path, key, inArray: isArray(node) });
-		return viewOf({ kernel, record: recordOf({ kernel, node: value, path }) });
+		const pathOf = (): string => {
+			return childPath({ path: record.path, key, inArray: isArray(node) });
+		};
+		return viewOf({
+			kernel,
+			record: recordOf({ kernel, node: value, pathOf }),
+		});
 	};
 	/** Panics for a write aimed at `key`, or at the node itself. */
 	const refuse = (key?: string | symbol): never => {
