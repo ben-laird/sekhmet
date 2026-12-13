@@ -50,7 +50,7 @@ export interface SignalReader<out T> {
  */
 export interface SignalMeta {
 	/**
-	 * The cell's node in nun's event graph: a read-only `GraphNode` handle
+	 * The cell's node in nun's event graph: a read-only main `GraphNode` handle
 	 * of the channel its change marks travel on, a representation of it,
 	 * never a way in. Each computation that reads the cell now is one of
 	 * its `listeners()`, a `Subscriber()` (atum's edges are subscriptions),

@@ -6,22 +6,28 @@
  */
 
 import { Enum, type Split } from "@sekhmet/enum/core/mini";
-import type { GraphNode } from "@/src/graph/graph.ts";
 
 /**
  * What an `Operator` listener carries: the handle of the node the operator
- * feeds, a representation of it, never a way in.
+ * feeds, a representation of it, never a way in. Its handle is of the
+ * form the listener came from: mini's `graphNode` lists mini handles, and
+ * main's `meta.node()` main ones.
+ *
+ * @template N The type of the handle: mini's or main's `GraphNode`
  *
  * @example
  * ```ts
+ * import type { GraphNode } from "@sekhmet/nun/graph/mini";
  * import type { OperatorListener } from "@sekhmet/nun/listener/mini";
  *
- * const describe = ({ node }: OperatorListener): number => node.sources().length;
+ * const describe = ({ node }: OperatorListener<GraphNode>): number => {
+ * 	return node.sources().length;
+ * };
  * ```
  */
-export interface OperatorListener {
+export interface OperatorListener<out N> {
 	/** The handle of the node the operator feeds: its output. */
-	readonly node: GraphNode;
+	readonly node: N;
 }
 
 /**
@@ -30,8 +36,8 @@ export interface OperatorListener {
  * - `Subscriber`: a plain subscription, or an edge a user's operator opened
  *   in `start`, feeding no node nun knows of.
  */
-type Variants = Split<{
-	Operator: [operator: OperatorListener];
+type Variants<N> = Split<{
+	Operator: [operator: OperatorListener<N>];
 	Subscriber: [];
 }>;
 
@@ -42,13 +48,17 @@ export type { Variants as ListenerVariants };
  * it: an `Operator({ node })`, whose output is `node`, or a `Subscriber()`.
  * A node's listeners are as many as its audience's `observers()`.
  *
+ * @template N The type of the handle an `Operator` carries: mini's
+ *   `GraphNode` from mini's `graphNode`, main's from main's `meta.node()`
+ *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { match } from "@sekhmet/enum/core/mini";
+ * import type { GraphNode } from "@sekhmet/nun/graph/mini";
  * import { type Listener, Subscriber } from "@sekhmet/nun/listener/mini";
  *
- * const describe = (listener: Listener): string => {
+ * const describe = (listener: Listener<GraphNode>): string => {
  * 	return match(listener)({
  * 		Operator: ({ node }) => `an operator with ${node.listeners().length} listening`,
  * 		Subscriber: () => "a subscriber",
@@ -58,12 +68,13 @@ export type { Variants as ListenerVariants };
  * assertEquals(describe(Subscriber()), "a subscriber");
  * ```
  */
-export class Listener extends Enum<Variants> {}
+export class Listener<out N> extends Enum<Variants<N>> {}
 
 /**
  * Constructs the listener of an operator reading a node (the `Operator`
  * variant).
  *
+ * @template N The type of the handle
  * @param operator The handle of the node the operator feeds
  * @returns An `Operator` listener
  *
@@ -79,7 +90,7 @@ export class Listener extends Enum<Variants> {}
  * assertEquals(isOperator(listener), true);
  * ```
  */
-export function Operator(operator: OperatorListener): Listener {
+export function Operator<N>(operator: OperatorListener<N>): Listener<N> {
 	return new Listener("Operator", operator);
 }
 
@@ -87,15 +98,18 @@ export function Operator(operator: OperatorListener): Listener {
  * Constructs the listener of a plain subscription (the `Subscriber`
  * variant).
  *
+ * @template N The type of the handle an `Operator` would carry; a
+ *   `Subscriber` carries none, so it fits a list of any
  * @returns A `Subscriber` listener
  *
  * @example
  * ```ts
+ * import type { GraphNode } from "@sekhmet/nun/graph/mini";
  * import { type Listener, Subscriber } from "@sekhmet/nun/listener/mini";
  *
- * const listener: Listener = Subscriber();
+ * const listener: Listener<GraphNode> = Subscriber();
  * ```
  */
-export function Subscriber(): Listener {
+export function Subscriber<N = never>(): Listener<N> {
 	return new Listener("Subscriber");
 }

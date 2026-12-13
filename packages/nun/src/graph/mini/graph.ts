@@ -1,20 +1,26 @@
 /**
- * nun's event graph, read-only: a {@linkcode GraphNode} handle per node,
- * a representation of it, never a way in, and {@linkcode snapshot}, the
- * graph around some nodes as plain data.
+ * nun's event graph, read-only, in mini form: a {@linkcode GraphNode}
+ * handle per node, a representation of it, never a way in, listing mini
+ * `Listener`s, and {@linkcode snapshot}, the graph around some nodes as
+ * plain data.
  *
  * @module
  */
 
+import { isSome, unwrap } from "@sekhmet/enum/option/mini";
 import { issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import { describeThrown } from "@sekhmet/panic/mini/describe";
-import type { Listener } from "@/src/listener/main/mod.ts";
+import { operator } from "@/src/listener/mini/accessors.ts";
+import type { Listener } from "@/src/listener/mini/core.ts";
+import { isSubscriber } from "@/src/listener/mini/predicates.ts";
 
 /**
- * A node of nun's event graph, read-only: what it reads (`sources()`), what
- * reads it (`listeners()`) and whether it has ended, each read as it is
- * now. Get one with mini's `graphNode(view)` or main's `view.meta.node()`.
+ * A node of nun's event graph, read-only, in mini form: what it reads
+ * (`sources()`), what reads it (`listeners()`, mini `Listener`s) and
+ * whether it has ended, each read as it is now. Get one with mini's
+ * `graphNode(view)`; main's `view.meta.node()` hands out main's
+ * `GraphNode`, which is one of these too.
  *
  * - **A representation, never a way in.** A handle is a frozen plain
  *   object whose members are closures returning plain data or other
@@ -22,25 +28,30 @@ import type { Listener } from "@/src/listener/main/mod.ts";
  *   included, is a node, a receiver, a sender, a subscription, an
  *   operator's sink or an observer: seeing a private upstream channel
  *   grants no way to subscribe to it, send to it or close it.
- * - **One per node.** Every view of a node (a receiver, its
- *   `Receiver.fromMini` view, a channel's sender, an operator's sink) hands
- *   out the same handle, so handles compare by identity.
- * - **Free until asked.** A node builds its handle the first time one is
- *   asked for; reading the graph allocates only the arrays it returns.
+ * - **One per node and form.** `graphNode` on every view of a node (a
+ *   receiver, a channel's sender, an operator's sink, main views
+ *   included) hands out the same mini handle, so handles compare by
+ *   identity; main's `meta.node()` hands out the node's one main handle.
+ *   What a handle reaches through `sources()` and `listeners()` is of its
+ *   own form.
+ * - **Free until asked.** A node builds each form's handle the first time
+ *   one is asked for; reading the graph allocates only the arrays it
+ *   returns.
  *
  * @example
  * ```ts
- * import { definePanicRuntime } from "@sekhmet/panic";
- * import { channel } from "@sekhmet/nun";
+ * import { definePanicRuntime } from "@sekhmet/panic/mini";
+ * import { close, channel, graphNode, map } from "@sekhmet/nun/receiver/mini";
+ * import { isOperator } from "@sekhmet/nun/listener/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { receiver } = channel<number>({ panics: definePanicRuntime() });
- * const doubled = receiver.map((n) => n * 2);
- * const source = receiver.meta.node();
+ * const doubled = map(receiver, (n) => n * 2);
+ * const source = graphNode(receiver);
  *
- * assertEquals(doubled.meta.node().sources(), [source]);
- * assertEquals(source.listeners()[0]?.isOperator(), true);
- * doubled.close();
+ * assertEquals(graphNode(doubled).sources(), [source]);
+ * assertEquals(source.listeners().map(isOperator), [true]);
+ * close(doubled);
  * assertEquals(source.listeners(), []);
  * ```
  */
@@ -63,7 +74,7 @@ export interface GraphNode {
 	 * `Subscriber()` for a subscription. As many as its audience's
 	 * `observers()`.
 	 */
-	readonly listeners: () => readonly Listener[];
+	readonly listeners: () => readonly Listener<GraphNode>[];
 	/** Whether its stream has ended, so it refuses every later signal. */
 	readonly ended: () => boolean;
 }
@@ -76,7 +87,13 @@ export type Direction = "down" | "up" | "both";
 
 /** What {@linkcode snapshot} walks: where from, which way, and how far. */
 export interface SnapshotOptions {
-	/** The nodes it starts from, numbered first, in this order. */
+	/**
+	 * The nodes it starts from, numbered first, in this order: handles of
+	 * either form, since a main handle is a mini one too. The walk stays in
+	 * each start's form, and nodes are told apart by their handles, so
+	 * give it handles of one form: a node's mini and main handles would be
+	 * numbered twice.
+	 */
 	readonly from: readonly GraphNode[];
 	/** Which way it walks. */
 	readonly direction: Direction;
@@ -149,20 +166,27 @@ interface InvalidSnapshotDepthInfo {
  *
  * @example A devtools walk
  * ```ts
- * import { definePanicRuntime } from "@sekhmet/panic";
- * import { channel } from "@sekhmet/nun";
- * import { snapshot } from "@sekhmet/nun/graph";
+ * import { definePanicRuntime } from "@sekhmet/panic/mini";
+ * import { snapshot } from "@sekhmet/nun/graph/mini";
+ * import {
+ * 	channel,
+ * 	filter,
+ * 	graphNode,
+ * 	map,
+ * 	merge,
+ * 	subscribe,
+ * } from "@sekhmet/nun/receiver/mini";
  * import { assertEquals } from "@std/assert";
  *
  * const { receiver } = channel<number>({
  * 	panics: definePanicRuntime(),
  * 	label: "clicks",
  * });
- * const doubled = receiver.map((n) => n * 2);
- * doubled.merge([receiver.filter((n) => n > 0)]).subscribe(() => {});
+ * const doubled = map(receiver, (n) => n * 2);
+ * subscribe(merge(doubled, [filter(receiver, (n) => n > 0)]), () => {});
  *
  * const { nodes, links } = snapshot({
- * 	from: [receiver.meta.node()],
+ * 	from: [graphNode(receiver)],
  * 	direction: "down",
  * });
  * const lines = links.map(({ from, to }) => {
@@ -204,8 +228,7 @@ export function snapshot({
 				label: node.label,
 				ended: node.ended(),
 				observers: listeners.length,
-				subscribers: listeners.filter((listener) => listener.isSubscriber())
-					.length,
+				subscribers: listeners.filter(isSubscriber).length,
 			};
 		}),
 		links: walked.flatMap((node, id) => {
@@ -235,8 +258,8 @@ function checkDepth(depth: number | undefined): void {
 /** The nodes of the operators reading `node`, one per link. */
 function readersOf(node: GraphNode): readonly GraphNode[] {
 	return node.listeners().flatMap((listener) => {
-		const reading = listener.operator();
-		return reading.isSome() ? [reading.unwrap().node] : [];
+		const reading = operator(listener);
+		return isSome(reading) ? [unwrap(reading).node] : [];
 	});
 }
 

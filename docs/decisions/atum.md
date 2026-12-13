@@ -410,7 +410,8 @@ nothing, so committed effects never ran).
 
 - **`SignalReader` gains a read-only `meta: { node }`** (owner, the nun
   design's question 9, reversing the 2026-12-12 choice not to widen the
-  API): `node()` is the `GraphNode` handle of the channel the cell's change
+  API): `node()` is the main `GraphNode` handle (nun R27: a handle per
+  form; atum hands out main values) of the channel the cell's change
   marks travel on, a representation of it, never a way in (nun R27), so it
   grants nothing a reader didn't have. `meta` is set once per reader, so
   reading it allocates nothing beyond the handle nun builds on first ask.

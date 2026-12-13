@@ -19,7 +19,7 @@ import { Listener } from "@/src/listener/main/mod.ts";
 import { type OperatorSink, operator } from "@/src/receiver/main/operator.ts";
 import type { Receiver } from "@/src/receiver/main/receiver.ts";
 import { Sender } from "@/src/sender/main/mod.ts";
-import { snapshot } from "./graph.ts";
+import { snapshot } from "./mod.ts";
 
 /** The label of a channel in these tests. */
 const PRICES = "prices";

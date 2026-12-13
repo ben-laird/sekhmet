@@ -396,8 +396,9 @@ for its node with `meta.node()` (mini's `graphNode(view)`) and you get a
 
 A handle is a representation of its node, never a way in: nothing
 reachable from it can subscribe to the node, send to it or close it, so
-seeing a private upstream channel grants nothing. Every view of a node
-hands out the same handle, and a node builds it only when asked, so a
+seeing a private upstream channel grants nothing. Every main view of a
+node hands out the same main handle (mini's `graphNode` the same mini
+handle, listing mini `Listener`s), and a node builds each only when asked, so a
 program that never looks pays nothing. A test can find a leak with it:
 closing the end of a chain stops only that view, so the middle of the
 chain still reads the source until it closes too:

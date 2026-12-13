@@ -1177,8 +1177,9 @@ everything (see its O9).
   attaches and dropped as it detaches. A node with one source keeps it in
   a field, so a `map` allocates no array. Operators pass `into` when they
   attach (`operate.ts`); `subscribe` passes none. One field per `Entry` and
-  four per node (two for sources, the place and the handle, built only when
-  asked), so a program that never looks pays nothing on the hot path.
+  four per node for the graph (two for sources, the place, which holds
+  both handles' caches and is built only when asked, and the label, R29),
+  so a program that never looks pays nothing on the hot path.
 - **A read-only `GraphNode` handle per node** (owner, question 1):
   `sources()`, `listeners()` and `ended()`, each read as it is now; labels
   follow in R29. Mini's `graphNode(view)` (`@sekhmet/nun/receiver/mini`,
@@ -1189,8 +1190,12 @@ everything (see its O9).
   `Listener`, an enum structured like `Option`: `Operator({ node })`,
   carrying the handle of the node the operator feeds, or `Subscriber()`.
   It is its own main/mini feature, `@sekhmet/nun/listener`, with a
-  generated main, since an enum is never flat; the flat
-  `@sekhmet/nun/graph` holds `GraphNode` and re-exports main `Listener`.
+  generated main, since an enum is never flat. _Amended 2026-12-13 (a
+  handle per form, below):_ `Listener<N>` is generic in the handle its
+  `Operator` carries, and `@sekhmet/nun/graph` is a hand-written main/mini
+  feature: `@sekhmet/nun/graph/mini` holds mini `GraphNode`,
+  `snapshot` and re-exports mini `Listener`; `@sekhmet/nun/graph` holds
+  main `GraphNode`, re-exports `snapshot` and main `Listener`.
   `listeners().length` is always the audience's `observers()`: both count
   the node's entries.
 - **A representation, never a way in** (owner, 2026-12-13): "You should not
@@ -1224,16 +1229,28 @@ everything (see its O9).
 
 For the owner to confirm (built as recommended in the design):
 
-- **Identity is handle identity.** One handle per node, so two views of a
-  node (a receiver and its `Receiver.fromMini` view, a channel's sender and
-  its receiver, an operator's sink and its output) hand out the same
-  object; `snapshot` (R30) numbers nodes in walk order. No module-level
-  counter.
-- **One handle for both forms.** The handle is shared by mini and main, so
-  its `listeners()` are main `Listener`s even from mini's `graphNode`
-  (main values are mini values, so the mini functions read them). Two
-  handles per node, one per form, would have broken identity across
-  `Receiver.fromMini`. This is the one place mini hands out a main value.
+- **Identity is handle identity** (unchanged). One handle per node and
+  form, so two views of a node (a receiver and its `Receiver.fromMini`
+  view, a channel's sender and its receiver, an operator's sink and its
+  output) hand out the same object; `snapshot` (R30) numbers nodes in walk
+  order. No module-level counter.
+- **A handle per form** (owner, 2026-12-13, replacing "one handle for both
+  forms"). One handle shared by both forms made mini's `graphNode` list
+  main `Listener`s, the one place mini handed out a main value, and the
+  mini graph types depended on main's. Now each node caches up to two
+  handles, each built the first time it is asked for: mini's
+  `graphNode(view)` hands out the mini handle, whose `listeners()` are mini
+  `Listener`s carrying mini handles and whose `sources()` are mini
+  handles; main's `meta.node()` hands out the main handle, listing main
+  `Listener`s carrying main handles. Identity holds within a form: a main
+  sender, a main receiver and `Receiver.fromMini` give one main handle, and
+  `graphNode` on any view of the node, main views included, gives one mini
+  handle. This is main converting at the boundary, as patterns.md's "What
+  a package hands out" asks. A main handle is a mini `GraphNode` too
+  (main `Listener` extends mini's), so `snapshot` takes handles of either
+  form; the walk stays in each start's form, and handles tell nodes
+  apart, so give it one form. The kernel's `Place` holds the two caches,
+  so `nun.ts` names both handle types, by type only.
 - **The write side is left out.** A sender's node is the node it delivers
   into; a derived sender (`preprocess`, `filter`, `fanOut`) is no node of
   its own, so it hands out its origin's, a fan-out included (its other

@@ -33,13 +33,16 @@ export type { ListenerVariants, OperatorListener } from "../mini/mod.ts";
  *
  * This is the main, method-chaining `Listener`: every `self`-first function of the mini API is a method, and methods whose mini form returns `Listener` return this class. It extends the mini {@linkcode mini.Listener}, so instances work with the mini functions too.
  *
+ * @template N - The type of the handle an `Operator` carries: mini's
+ * `GraphNode` from mini's `graphNode`, main's from main's `meta.node()`
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { match } from "@sekhmet/enum/core/mini";
+ * import type { GraphNode } from "@sekhmet/nun/graph/mini";
  * import { type Listener, Subscriber } from "@sekhmet/nun/listener";
  *
- * const describe = (listener: Listener): string => {
+ * const describe = (listener: Listener<GraphNode>): string => {
  * 	return match(listener)({
  * 		Operator: ({ node }) => `an operator with ${node.listeners().length} listening`,
  * 		Subscriber: () => "a subscriber",
@@ -49,18 +52,18 @@ export type { ListenerVariants, OperatorListener } from "../mini/mod.ts";
  * assertEquals(describe(Subscriber()), "a subscriber");
  * ```
  */
-export class Listener extends mini.Listener {
+export class Listener<out N> extends mini.Listener<N> {
 	/**
 	 * Views a mini {@linkcode mini.Listener} as a main `Listener`, returning it unchanged when it already is one. The view is built from the mini instance's struct params, so it sees the same state.
 	 *
 	 * @param self - The Listener to convert
 	 * @returns A main `Listener` built from `self`'s params
 	 */
-	static fromMini(self: mini.Listener): Listener {
+	static fromMini<N>(self: mini.Listener<N>): Listener<N> {
 		if (self instanceof Listener) return self;
 
 		const params = getStructParams(self);
-		const view = new Listener(...params.variant);
+		const view = new Listener<N>(...params.variant);
 		view[struct] = params;
 
 		return view;
@@ -80,7 +83,7 @@ export class Listener extends mini.Listener {
 	 * ```
 	 * @see {@link mini.operator}
 	 */
-	operator(): Option<mini.OperatorListener> {
+	operator(): Option<mini.OperatorListener<N>> {
 		return Option.fromMini(mini.operator(this));
 	}
 
@@ -97,8 +100,8 @@ export class Listener extends mini.Listener {
 	 * ```
 	 * @see {@link mini.isOperator}
 	 */
-	isOperator(): this is Enum<Isolate<mini.ListenerVariants, "Operator">> &
-		Listener {
+	isOperator(): this is Enum<Isolate<mini.ListenerVariants<N>, "Operator">> &
+		Listener<N> {
 		return mini.isOperator(this);
 	}
 
@@ -111,15 +114,17 @@ export class Listener extends mini.Listener {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
+	 * import type { GraphNode } from "@sekhmet/nun/graph/mini";
 	 * import { Subscriber } from "@sekhmet/nun/listener";
 	 *
-	 * assertEquals(Subscriber().isOperatorAnd(({ node }) => node.ended()), false);
+	 * const listener = Subscriber<GraphNode>();
+	 * assertEquals(listener.isOperatorAnd(({ node }) => node.ended()), false);
 	 * ```
 	 * @see {@link mini.isOperatorAnd}
 	 */
 	isOperatorAnd(
-		predicate: (operator: mini.OperatorListener) => boolean,
-	): this is Enum<Isolate<mini.ListenerVariants, "Operator">> & Listener {
+		predicate: (operator: mini.OperatorListener<N>) => boolean,
+	): this is Enum<Isolate<mini.ListenerVariants<N>, "Operator">> & Listener<N> {
 		return mini.isOperatorAnd(this, predicate);
 	}
 
@@ -136,8 +141,10 @@ export class Listener extends mini.Listener {
 	 * ```
 	 * @see {@link mini.isSubscriber}
 	 */
-	isSubscriber(): this is Enum<Isolate<mini.ListenerVariants, "Subscriber">> &
-		Listener {
+	isSubscriber(): this is Enum<
+		Isolate<mini.ListenerVariants<N>, "Subscriber">
+	> &
+		Listener<N> {
 		return mini.isSubscriber(this);
 	}
 
@@ -160,7 +167,7 @@ export class Listener extends mini.Listener {
 	 * ```
 	 * @see {@link mini.expectOperator}
 	 */
-	expectOperator(message: string): mini.OperatorListener {
+	expectOperator(message: string): mini.OperatorListener<N> {
 		return mini.expectOperator(this, message);
 	}
 
@@ -182,7 +189,7 @@ export class Listener extends mini.Listener {
 	 * ```
 	 * @see {@link mini.unwrapOperator}
 	 */
-	unwrapOperator(): mini.OperatorListener {
+	unwrapOperator(): mini.OperatorListener<N> {
 		return mini.unwrapOperator(this);
 	}
 }
@@ -191,6 +198,7 @@ export class Listener extends mini.Listener {
  * Constructs the listener of an operator reading a node (the `Operator`
  * variant).
  *
+ * @template N - The type of the handle
  * @param operator - The handle of the node the operator feeds
  * @returns An `Operator` listener
  * @example
@@ -205,7 +213,7 @@ export class Listener extends mini.Listener {
  * assertEquals(listener.isOperator(), true);
  * ```
  */
-export function Operator(operator: mini.OperatorListener): Listener {
+export function Operator<N>(operator: mini.OperatorListener<N>): Listener<N> {
 	return Listener.fromMini(mini.Operator(operator));
 }
 
@@ -213,14 +221,17 @@ export function Operator(operator: mini.OperatorListener): Listener {
  * Constructs the listener of a plain subscription (the `Subscriber`
  * variant).
  *
+ * @template N - The type of the handle an `Operator` would carry; a
+ * `Subscriber` carries none, so it fits a list of any
  * @returns A `Subscriber` listener
  * @example
  * ```ts
+ * import type { GraphNode } from "@sekhmet/nun/graph/mini";
  * import { type Listener, Subscriber } from "@sekhmet/nun/listener";
  *
- * const listener: Listener = Subscriber();
+ * const listener: Listener<GraphNode> = Subscriber();
  * ```
  */
-export function Subscriber(): Listener {
+export function Subscriber<N = never>(): Listener<N> {
 	return Listener.fromMini(mini.Subscriber());
 }

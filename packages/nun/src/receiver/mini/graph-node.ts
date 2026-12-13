@@ -4,8 +4,8 @@
  * @module
  */
 
-import type { GraphNode } from "@/src/graph/graph.ts";
-import { nodeOf } from "@/src/graph/handle.ts";
+import type { GraphNode } from "@/src/graph/mini/graph.ts";
+import { miniNodeOf } from "@/src/graph/mini/handle.ts";
 import { GRAPH_KEY, PLACE } from "@/src/kernel/nun.ts";
 import type { Sender } from "@/src/sender/mini/sender.ts";
 import { audience } from "./audience.ts";
@@ -25,9 +25,9 @@ import type { OperatorSink } from "./operator.ts";
  *   own, so its is its origin's.
  * - **An operator's sink's** is the operator's output.
  *
- * The handle is the same object main's `view.meta.node()` hands out, so
- * its `listeners()` are main `Listener`s, which the mini functions read
- * too.
+ * The handle is mini: its `listeners()` are mini `Listener`s and its
+ * `sources()` mini handles, on a main view too. Main's `view.meta.node()`
+ * hands out the node's main handle, another object.
  *
  * @param view The receiver, sender or operator's sink
  * @returns Its node's handle
@@ -53,5 +53,5 @@ import type { OperatorSink } from "./operator.ts";
 export function graphNode(
 	view: Receiver<unknown, unknown> | Sender<never> | OperatorSink<never, never>,
 ): GraphNode {
-	return nodeOf(audience(view)[PLACE](GRAPH_KEY));
+	return miniNodeOf(audience(view)[PLACE](GRAPH_KEY));
 }

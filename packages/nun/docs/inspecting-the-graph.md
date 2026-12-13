@@ -16,7 +16,10 @@ A handle is a representation of its node, never a way in. It is a frozen
 plain object whose members return plain data or other handles, so walking
 the graph can't subscribe to a node, send to it or close it, even a
 private channel upstream of yours. A node builds its handle the first time
-one is asked for, and every view of the node hands out that same one.
+one is asked for, and every view of the node hands out that same one: one
+main handle for `meta.node()`, and one mini handle for mini's
+`graphNode`, whose `listeners()` are mini `Listener`s and whose
+`sources()` are mini handles.
 
 ## How to see what reads a node
 

@@ -7,7 +7,7 @@
  */
 
 import { getStructParams } from "@sekhmet/primordials/struct";
-import { nodeOf } from "@/src/graph/handle.ts";
+import { mainNodeOf } from "@/src/graph/main/handle.ts";
 import { CENSUS, GRAPH_KEY, PLACE } from "@/src/kernel/nun.ts";
 import type { Receiver } from "@/src/receiver/mini/core.ts";
 import type { Meta } from "@/src/sender/main/mod.ts";
@@ -30,6 +30,6 @@ export function receiverMeta(self: Receiver<unknown, unknown>): Meta {
 	});
 	return {
 		audience: () => audience,
-		node: () => nodeOf(audience[PLACE](GRAPH_KEY)),
+		node: () => mainNodeOf(audience[PLACE](GRAPH_KEY)),
 	};
 }

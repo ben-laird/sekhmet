@@ -26,9 +26,9 @@ import type { Listener, ListenerVariants, OperatorListener } from "./core.ts";
  * assertEquals(isOperator(Subscriber()), false);
  * ```
  */
-export function isOperator(
-	self: Listener,
-): self is Enum<Isolate<ListenerVariants, "Operator">> & Listener {
+export function isOperator<N>(
+	self: Listener<N>,
+): self is Enum<Isolate<ListenerVariants<N>, "Operator">> & Listener<N> {
 	return isolate(self, "Operator");
 }
 
@@ -43,15 +43,17 @@ export function isOperator(
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
+ * import type { GraphNode } from "@sekhmet/nun/graph/mini";
  * import { isOperatorAnd, Subscriber } from "@sekhmet/nun/listener/mini";
  *
- * assertEquals(isOperatorAnd(Subscriber(), ({ node }) => node.ended()), false);
+ * const listener = Subscriber<GraphNode>();
+ * assertEquals(isOperatorAnd(listener, ({ node }) => node.ended()), false);
  * ```
  */
-export function isOperatorAnd(
-	self: Listener,
-	predicate: (operator: OperatorListener) => boolean,
-): self is Enum<Isolate<ListenerVariants, "Operator">> & Listener {
+export function isOperatorAnd<N>(
+	self: Listener<N>,
+	predicate: (operator: OperatorListener<N>) => boolean,
+): self is Enum<Isolate<ListenerVariants<N>, "Operator">> & Listener<N> {
 	return isolateAnd(self, "Operator", predicate);
 }
 
@@ -69,8 +71,8 @@ export function isOperatorAnd(
  * assertEquals(isSubscriber(Subscriber()), true);
  * ```
  */
-export function isSubscriber(
-	self: Listener,
-): self is Enum<Isolate<ListenerVariants, "Subscriber">> & Listener {
+export function isSubscriber<N>(
+	self: Listener<N>,
+): self is Enum<Isolate<ListenerVariants<N>, "Subscriber">> & Listener<N> {
 	return isolate(self, "Subscriber");
 }

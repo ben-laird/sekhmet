@@ -274,7 +274,9 @@ Packages (`packages/`):
   never what you do to it) or mini's `audience(view)`; a self-built
   `Sender` takes its `audience`, and `closeWhenUnobserved()` refcounts. The
   event graph is readable: main's `meta.node()` (mini's `graphNode(view)`)
-  is a view's node's one `GraphNode` handle (`@sekhmet/nun/graph`):
+  is a view's node's one `GraphNode` handle of that form
+  (`@sekhmet/nun/graph`, main/mini; a node caches one handle per form, and
+  each lists `Listener`s and sources of its own form):
   `label` (built-ins name themselves, `"map"`, `"merge"`, …; `channel` and
   `operator` take an optional `label`), `sources()` (an operator's source,
   a merge's arms, a flatten's live inners), `listeners()` (each a `Listener`, `Operator({ node })` or

@@ -13,7 +13,7 @@ import {
 	assertStrictEquals,
 	assertThrows,
 } from "@std/assert";
-import type { GraphNode } from "@/src/graph/graph.ts";
+import type { GraphNode } from "@/src/graph/mini/graph.ts";
 import { channel } from "@/src/receiver/mini/channel.ts";
 import { graphNode } from "@/src/receiver/mini/graph-node.ts";
 import { map } from "@/src/receiver/mini/transform.ts";
@@ -117,7 +117,7 @@ Deno.test("the accessor and unwraps read an Operator's node, or panic", () => {
 
 Deno.test("match runs the listener's own arm", () => {
 	// Given: arms for both variants
-	const describe = (listener: Listener): string => {
+	const describe = (listener: Listener<GraphNode>): string => {
 		return match(listener)({
 			Operator: ({ node }) => `operator of ${node.sources().length}`,
 			Subscriber: () => "subscriber",

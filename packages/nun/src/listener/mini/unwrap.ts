@@ -28,10 +28,10 @@ import type { Listener, OperatorListener } from "./core.ts";
  * assertEquals(expectOperator(Operator({ node: doubled }), "an operator").node, doubled);
  * ```
  */
-export function expectOperator(
-	self: Listener,
+export function expectOperator<N>(
+	self: Listener<N>,
 	message: string,
-): OperatorListener {
+): OperatorListener<N> {
 	assertIsolated(self, "Operator", message);
 	return union(self);
 }
@@ -55,6 +55,6 @@ export function expectOperator(
  * assertEquals(unwrapOperator(Operator({ node: doubled })).node, doubled);
  * ```
  */
-export function unwrapOperator(self: Listener): OperatorListener {
+export function unwrapOperator<N>(self: Listener<N>): OperatorListener<N> {
 	return expectOperator(self, "Listener unwrapOperator failed!");
 }

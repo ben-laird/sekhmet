@@ -184,8 +184,13 @@ and [variant](../../../docs/glossary.md#variant), and
   `label`, `sources()`, `listeners()` and `ended()`, each read as it is now. A
   **representation** of the node, never a way in: a frozen plain object of
   closures returning plain data or other handles, so nothing reachable from
-  it, by any route, can subscribe, send or close. One per node: every view
-  of a node hands out the same handle, so handles compare by identity.
+  it, by any route, can subscribe, send or close. One per node and form:
+  every main view of a node hands out the same main handle, and
+  `graphNode` on any view the same mini handle, so handles compare by
+  identity. A handle's `sources()` and `listeners()` are of its own form:
+  a mini handle lists mini `Listener`s carrying mini handles, a main one
+  main `Listener`s carrying main handles. A main handle is a mini
+  `GraphNode` too.
   Nothing reachable from a view's audience or census can replace it: the
   way to the node's **place** (internal: the closures a handle reads, and
   the cache it lives in) opens only for a key nun passes and no value
@@ -199,10 +204,11 @@ and [variant](../../../docs/glossary.md#variant), and
   `switchLatest` or `mergeAll` follows now. A channel has none. A receiver
   your own operator subscribes to in `start` shows as a `Subscriber()` of
   that receiver, not as a source.
-- **Listener** (`Listener`, `Operator({ node })`, `Subscriber()`): one
+- **Listener** (`Listener<N>`, `Operator({ node })`, `Subscriber()`): one
   observer attached to a node, as `listeners()` lists it: an operator,
-  carrying the handle of the node it feeds, or a plain subscription. A
-  node's listeners are as many as its audience's `observers()`.
+  carrying the handle of the node it feeds (`N`, the handle's form), or a
+  plain subscription. A node's listeners are as many as its audience's
+  `observers()`.
 - **Snapshot** (`snapshot({ from, direction, depth? })`, `GraphSnapshot`):
   the event graph around some nodes as plain data, read once: a
   breadth-first walk from `from`, `"down"` through listeners, `"up"`

@@ -13,7 +13,8 @@ import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { isOk, type Outcome } from "@sekhmet/panic/outcome/mini";
 import { poll } from "@sekhmet/vow/mini";
-import type { GraphNode } from "@/src/graph/graph.ts";
+import type { GraphNode as MainGraphNode } from "@/src/graph/main/mod.ts";
+import type { GraphNode } from "@/src/graph/mini/graph.ts";
 import { Next, type Signal } from "@/src/signal/mini/core.ts";
 import { isEnded } from "@/src/signal/mini/predicates.ts";
 import { unwrapEnded, unwrap as unwrapNext } from "@/src/signal/mini/unwrap.ts";
@@ -35,7 +36,7 @@ export type Detach = () => void;
  * over the node, never the node, so nothing reached through it can
  * deliver, observe or detach. Only nun's own code reaches it, through a
  * view's audience or census and {@linkcode GRAPH_KEY}: it caches the
- * node's handle, so no value a user holds may lead to it.
+ * node's handles, one per form, so no value a user holds may lead to it.
  */
 export interface Place {
 	/** What the node is called, if it was given a name. */
@@ -49,8 +50,10 @@ export interface Place {
 	readonly listeners: () => readonly (Place | undefined)[];
 	/** Whether the node has taken its end, so it refuses every later signal. */
 	readonly ended: () => boolean;
-	/** The node's one handle, built by `build` the first time it is asked for. */
-	readonly handle: (build: (place: Place) => GraphNode) => GraphNode;
+	/** The node's one mini handle, built by `build` the first time it is asked for. */
+	readonly miniHandle: (build: () => GraphNode) => GraphNode;
+	/** The node's one main handle, built by `build` the first time it is asked for. */
+	readonly mainHandle: (build: () => MainGraphNode) => MainGraphNode;
 }
 
 /**
@@ -256,7 +259,7 @@ type Mail<T, R> = Signal<T, R> | { readonly greet: Entry<T, R> } | (() => void);
  * - **Linked.** An observer attached with the node it feeds (`into`)
  *   records this node among that node's sources while it is attached, so
  *   each node knows what it reads and what reads it. A node with one
- *   source keeps it in a field; its place and handle are built only when
+ *   source keeps it in a field; its place and handles are built only when
  *   asked for.
  *
  * @template T The type of the values
@@ -275,7 +278,6 @@ export class Nun<T, R> implements Feed {
 	#source: Feed | undefined;
 	#moreSources: Feed[] | undefined;
 	#place: Place | undefined;
-	#handle: GraphNode | undefined;
 	readonly #label: string | undefined;
 
 	/**
@@ -402,10 +404,8 @@ export class Nun<T, R> implements Feed {
 				return [...this.#entries].map((entry) => entry.into?.place());
 			},
 			ended: () => this.#end !== undefined,
-			handle: (build) => {
-				this.#handle ??= build(place);
-				return this.#handle;
-			},
+			miniHandle: memo<GraphNode>(),
+			mainHandle: memo<MainGraphNode>(),
 		};
 		this.#place = place;
 		return place;
@@ -579,4 +579,13 @@ export class Nun<T, R> implements Feed {
 		// An observer returns nothing, so its boundary settles before it returns
 		return isOk(expectReady(poll(heard), "an observer runs synchronously"));
 	}
+}
+
+/** A value built by the first `build` it is given, and kept: a handle's cache. */
+function memo<H>(): (build: () => H) => H {
+	let held: { readonly value: H } | undefined;
+	return (build) => {
+		held ??= { value: build() };
+		return held.value;
+	};
 }

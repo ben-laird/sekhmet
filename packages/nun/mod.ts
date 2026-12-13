@@ -87,7 +87,7 @@ export {
 	type SnapshotNode,
 	type SnapshotOptions,
 	snapshot,
-} from "./src/graph/mod.ts";
+} from "./src/graph/main/mod.ts";
 export {
 	type Headcount,
 	Presence,

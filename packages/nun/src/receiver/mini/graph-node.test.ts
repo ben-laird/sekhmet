@@ -16,7 +16,7 @@ import {
 	assertThrows,
 	fail,
 } from "@std/assert";
-import type { GraphNode } from "@/src/graph/graph.ts";
+import type { GraphNode } from "@/src/graph/mini/graph.ts";
 import { CENSUS } from "@/src/kernel/nun.ts";
 import { isOperator, isSubscriber } from "@/src/listener/mini/predicates.ts";
 import { unwrapOperator } from "@/src/listener/mini/unwrap.ts";
@@ -118,6 +118,11 @@ function poke({
 	return thrown;
 }
 
+/** Whether a listener is main's, whose methods mini's lacks. */
+function hasMethods(listener: object): boolean {
+	return typeof Reflect.get(listener, "isOperator") === "function";
+}
+
 /** A counterfeit handle, which nothing reachable should ever cache. */
 function counterfeit(): GraphNode {
 	return Object.freeze({
@@ -191,15 +196,79 @@ Deno.test("every view of a node hands out the same handle", () => {
 	);
 
 	assertStrictEquals(
-		main.Receiver.fromMini(receiver).meta.node(),
+		graphNode(main.Receiver.fromMini(receiver)),
 		fromReceiver,
-		"a main view of the same node should hand out the same handle",
+		"graphNode on a main view of the same node should hand out the same mini handle",
 	);
 
 	assertStrictEquals(
 		graphNode(sink ?? fail("start should have run")),
 		graphNode(passed),
 		"an operator's sink should hand out its output's node",
+	);
+});
+
+Deno.test("each form has its own handle, listing listeners and sources of its form", () => {
+	// Given: a channel read through a map, and two main views of the channel
+	const { receiver } = channel<number>({ panics: definePanicRuntime() });
+	const doubled = map(receiver, (n) => n * 2);
+	const first = main.Receiver.fromMini(receiver);
+	const second = main.Receiver.fromMini(receiver);
+
+	// When: the mini handle and the main views' handles are read
+	const mini = graphNode(receiver);
+	const fromMain = first.meta.node();
+
+	// Then: the main views share one main handle, another object than the mini one
+	assertStrictEquals(
+		second.meta.node(),
+		fromMain,
+		"two main views of a node should hand out the same main handle",
+	);
+
+	assert(
+		fromMain !== mini,
+		"a node's main handle should be another object than its mini handle",
+	);
+
+	// Then: the mini handle lists mini Listeners carrying mini handles
+	const [listener] = mini.listeners();
+
+	assert(
+		listener !== undefined && !hasMethods(listener),
+		"a mini handle should list mini Listeners",
+	);
+
+	assertStrictEquals(
+		unwrapOperator(listener).node,
+		graphNode(doubled),
+		"a mini Listener should carry the mini handle of the node it feeds",
+	);
+
+	assertStrictEquals(
+		graphNode(doubled).sources()[0],
+		mini,
+		"a mini handle's sources should be mini handles",
+	);
+
+	// Then: the main handle lists main Listeners carrying main handles
+	const [mainListener] = fromMain.listeners();
+
+	assert(
+		mainListener !== undefined && hasMethods(mainListener),
+		"a main handle should list main Listeners",
+	);
+
+	assertStrictEquals(
+		mainListener.unwrapOperator().node,
+		main.Receiver.fromMini(doubled).meta.node(),
+		"a main Listener should carry the main handle of the node it feeds",
+	);
+
+	assertStrictEquals(
+		main.Receiver.fromMini(doubled).meta.node().sources()[0],
+		fromMain,
+		"a main handle's sources should be main handles",
 	);
 });
 
@@ -279,6 +348,10 @@ Deno.test("a handle is a representation: reflection reaches only functions, bool
 	const upstream =
 		graphNode(doubled).sources()[0] ?? fail("there should be one");
 	const met = reachable(upstream);
+	const mainUpstream =
+		main.Receiver.fromMini(doubled).meta.node().sources()[0] ??
+		fail("there should be one");
+	const metFromMain = reachable(mainUpstream);
 
 	// Then: it met only handles, their members and labels, booleans, and `node` payloads
 	assertEquals(
@@ -286,6 +359,14 @@ Deno.test("a handle is a representation: reflection reaches only functions, bool
 		["boolean", "function", "handle", "payload:node", "string"],
 		"nothing but handles and plain data should be reachable",
 	);
+
+	assertEquals(
+		[...metFromMain].sort(),
+		["boolean", "function", "handle", "payload:node", "string"],
+		"nothing but main handles and plain data should be reachable from a main handle",
+	);
+
+	assert(Object.isFrozen(mainUpstream), "a main handle should be frozen");
 
 	assertEquals(
 		Object.getOwnPropertyNames(upstream).sort(),

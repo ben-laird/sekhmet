@@ -22,8 +22,8 @@ import { Result } from "@sekhmet/enum/result";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { Ok } from "@sekhmet/panic/outcome";
 import { Done, Ending } from "@/src/ending/main/mod.ts";
-import type { GraphNode } from "@/src/graph/graph.ts";
-import { nodeOf } from "@/src/graph/handle.ts";
+import { mainNodeOf } from "@/src/graph/main/handle.ts";
+import type { GraphNode } from "@/src/graph/main/mod.ts";
 import { GRAPH_KEY, PANICS, PLACE } from "@/src/kernel/nun.ts";
 import type { Presence } from "@/src/presence/main/mod.ts";
 import { mainAudience } from "@/src/receiver/main/forms.ts";
@@ -79,8 +79,10 @@ export interface Meta {
 	 * representation of the node, never a way in. A receiver's and an
 	 * operator's sink's is the node they read from; a sender's is the node
 	 * it delivers into, and a derived sender's (`preprocess`, `filter`,
-	 * `fanOut`) is its origin's. Every view of a node hands out the same
-	 * handle.
+	 * `fanOut`) is its origin's. The handle is main: its `listeners()` are
+	 * main `Listener`s and its `sources()` main handles, and every main view
+	 * of a node hands out the same one (mini's `graphNode` hands out the
+	 * node's mini handle, another object).
 	 */
 	readonly node: () => GraphNode;
 }
@@ -206,7 +208,7 @@ export class Sender<in T> extends mini.Sender<T> {
 		this.#deliver = deliver;
 		this.meta = {
 			audience: () => audience,
-			node: () => nodeOf(audience[PLACE](GRAPH_KEY)),
+			node: () => mainNodeOf(audience[PLACE](GRAPH_KEY)),
 		};
 	}
 

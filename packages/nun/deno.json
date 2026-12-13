@@ -17,8 +17,9 @@
 		"./ending/mini/predicates": "./src/ending/mini/predicates.ts",
 		"./ending/mini/unwrap": "./src/ending/mini/unwrap.ts",
 
-		"./graph": "./src/graph/mod.ts",
-		"./graph/graph": "./src/graph/graph.ts",
+		"./graph": "./src/graph/main/mod.ts",
+		"./graph/mini": "./src/graph/mini/mod.ts",
+		"./graph/mini/graph": "./src/graph/mini/graph.ts",
 
 		"./listener": "./src/listener/main/mod.ts",
 		"./listener/mini": "./src/listener/mini/mod.ts",

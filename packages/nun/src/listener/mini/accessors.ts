@@ -23,9 +23,9 @@ import type { Listener, OperatorListener } from "./core.ts";
  * assertEquals(isNone(operator(Subscriber())), true);
  * ```
  */
-export function operator(self: Listener): Option<OperatorListener> {
+export function operator<N>(self: Listener<N>): Option<OperatorListener<N>> {
 	return match(self)({
 		Operator: (operator) => Some(operator),
-		Subscriber: () => None<OperatorListener>(),
+		Subscriber: () => None<OperatorListener<N>>(),
 	});
 }
