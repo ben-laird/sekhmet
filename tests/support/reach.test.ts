@@ -320,3 +320,27 @@ Deno.test("a finished reach walk is not exhausted", () => {
 	// Then: it reports that it finished
 	assertFalse(walk.exhausted, "a walk that visited everything should say so");
 });
+
+Deno.test("a reach walk constructs the constructors it reaches", () => {
+	// Given: an instance whose class, reached through its prototype, hands a
+	// capability to whatever its constructor is given
+	const minted = plantedCapability();
+
+	class Minter {
+		constructor(sink?: unknown) {
+			if (typeof sink === "function") {
+				sink(minted);
+			}
+		}
+	}
+
+	// When: the walk starts from an instance built with nothing
+	const walk = reach({ roots: { instance: () => new Minter() } });
+
+	// Then: constructing the class with a probe handed out the capability
+	assertEquals(
+		walk.handed.get(minted),
+		"new instance.<prototype>.constructor(probe)#0",
+		"a constructor reached should be constructed with probes",
+	);
+});
