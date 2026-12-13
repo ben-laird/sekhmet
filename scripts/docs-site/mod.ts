@@ -34,7 +34,12 @@ export {
 	titleOf,
 } from "./src/assemble.ts";
 export type { ContentChanges, ContentTree } from "./src/content-sync.ts";
-export { diffContent, SITE_JSON, siteTree } from "./src/content-sync.ts";
+export {
+	changesNavigation,
+	diffContent,
+	SITE_JSON,
+	siteTree,
+} from "./src/content-sync.ts";
 export type { DeadLink } from "./src/dead-links.ts";
 export { findDeadLinks, SITE_URL } from "./src/dead-links.ts";
 export type { DocKind, UnknownDocKind } from "./src/doc-kind.ts";
@@ -94,3 +99,11 @@ export {
 	SCENARIOS_DIR,
 	TEST_SUFFIX,
 } from "./src/sources.ts";
+export type {
+	Server,
+	ServerEffect,
+	ServerEvent,
+	ServerState,
+	Supervisor,
+} from "./src/supervise.ts";
+export { SERVING, stepServer, supervise } from "./src/supervise.ts";

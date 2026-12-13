@@ -72,3 +72,18 @@ export function diffContent({
 	const remove = [...current.keys()].filter((path) => !desired.has(path));
 	return { write, remove: remove.sort() };
 }
+
+/**
+ * Whether `changes` write or remove {@linkcode SITE_JSON}: the navigation the
+ * VitePress config reads once, at startup, so a running server shows the new
+ * sidebar and nav only after a restart.
+ *
+ * @param changes - The changes an assembly applies
+ * @returns Whether the navigation changed
+ */
+export function changesNavigation(changes: ContentChanges): boolean {
+	return (
+		changes.remove.includes(SITE_JSON) ||
+		changes.write.some((file) => file.path === SITE_JSON)
+	);
+}
