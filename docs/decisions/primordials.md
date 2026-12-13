@@ -195,7 +195,14 @@ issues and each package raises its own.
 - **`Sealed` is a type with no members,** so TypeScript takes any object
   where it wants one; `unseal` checks at run time, which is what counts. A
   real `#private` member on `Sealed` would make the type nominal, at the cost
-  of a field on every box. Left out, for the owner to confirm.
+  of a field on every box. Left out; confirmed by the owner on 2026-12-13.
+- **A box built without the token opens to `undefined`,** rather than its
+  constructor throwing, so primordials raises nothing of its own. Confirmed by
+  the owner on 2026-12-13.
+- **compat-smoke gets a `seal` exercise once a release ships the path.** Its
+  exercises import the published packages, so one for
+  `@sekhmet/primordials/seal` would fail until then. Confirmed by the owner on
+  2026-12-13.
 - **The slot can't be written (`sealInto`).** A review found that the pattern
   first taught, `readonly [sealed]: Sealed` assigned in the constructor, left
   a writable, configurable property: `readonly` is TypeScript's alone, so
@@ -243,6 +250,20 @@ and doesn't open a sealed box. Forgery, integrity and cross-copy tests, and
 the readiness rules (`hidden-keys`, `tier-one-docs`, `intrinsic-exports`),
 come with the phases that need them; readiness can't prove a tier holds,
 since reachability is a run-time property.
+
+- **A sibling's `../` import is deferred.** Inside the repo, readiness allows
+  relative imports, so one package could reach another's internal module by
+  `../`. The planned `intrinsic-exports` readiness rule closes that gap; until
+  it lands, review catches it.
+- **What the review changed in the walk** (2026-12-13): its roots are
+  factories, and each call runs on a fresh instance rebuilt along its route,
+  so a `close` called first hides nothing; every promise it reaches gets a
+  handler, so no rejection it provokes goes unhandled, and `reachSettled`
+  follows promises to what they settle with; it takes the items of Maps, Sets
+  and other iterables; it constructs every function it reaches, so a way to
+  mint a value shows; and its doc lists its blind spots (particular
+  arguments, call depth, async iterables, weak collections). A sealer test
+  walks from a box and checks that nothing reached or built opens.
 
 **The export-map spike** (2026-12-13, Deno 2.9.9 and Node 26.15, against
 `@sekhmet/enum@0.15.0` from JSR, whose `src/poll/mini/impl.ts` is the one

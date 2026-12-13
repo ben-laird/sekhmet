@@ -51,7 +51,11 @@ export const sealed: unique symbol = Symbol.for("@sekhmet/sealed@1");
  * an empty object.
  */
 export class Sealed {
-	/** Only a sealer builds a box; this class is its common, empty base. */
+	/**
+	 * Every box's empty base. `protected` is TypeScript's alone: any code can
+	 * construct a `Sealed`, or reach it as a box's `constructor`, but no sealer
+	 * opens what that builds, since only `seal` holds the token a box needs.
+	 */
 	protected constructor() {}
 }
 
