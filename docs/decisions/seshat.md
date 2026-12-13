@@ -151,7 +151,9 @@ as its reason before it is thrown), named after its code:
   by their issue (`instanceof Panic`, then the cause read once with
   `readIssue`, its code and its fields), narrowing to a `Panic` of a mini
   `Issue` of the exported info. The misuse infos are internal. _Confirmed
-  by the owner, 2026-12-12._
+  by the owner, 2026-12-12._ _(Superseded by
+  [decision 13](#13-info-accessors-replace-the-guards-346): the guards are
+  now info accessors.)_
 
 ## 7. The rollback reason is an enum
 
@@ -250,3 +252,20 @@ the stack is empty.
 The options were (a) keep popping first and document it, (b) this, and (c)
 let entries register with the parent. (b) makes a misplaced restore a loud
 bug instead of a silent write to the wrong log.
+
+## 13. Info accessors replace the guards (#346)
+
+_Decided by the owner on 2026-12-13 for every package
+([#346](https://github.com/ben-laird/sekhmet/issues/346)). Implemented the
+same day._
+
+`isRollbackFailedPanic` and `isCommitHooksThrewPanic` are replaced by
+`rollbackFailedInfo(thrown: unknown): Option<RollbackFailedInfo>` and
+`commitHooksThrewInfo(thrown: unknown): Option<CommitHooksThrewInfo>`, with
+the main `Option` from `@sekhmet/enum/option`, since the transaction feature
+has no main/mini split. Each recognizes its panic exactly as its guard did
+and returns `Some` of the issue's value, or `None`, and never throws. The
+guards are removed, with no alias. The rule and its reasons are panic's
+decision 9 (`docs/decisions/panic.md`): a guard narrowed to a mini `Issue`,
+so a main caller had to write `Issue.fromMini(p.cause).value()` to reach the
+info.

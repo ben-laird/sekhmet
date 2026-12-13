@@ -70,10 +70,10 @@ assertEquals(notified, []); // and nobody heard about them
 - **An undo-log entry throws:** the rest still run, then `transact` panics
   with one `seshat/RollbackFailed`, whose info holds why it was rolling back
   (a `RollbackReason`: `Aborted(err)` or `Panicked(payload)`) and every
-  failure in run order. `isRollbackFailedPanic` recognizes it.
+  failure in run order. `rollbackFailedInfo` reads that info as an `Option`.
 - **A commit hook throws:** the state stays committed and the other hooks
   still run; one throw comes out unchanged, several as one
-  `seshat/CommitHooksThrew` (`isCommitHooksThrewPanic`).
+  `seshat/CommitHooksThrew` (`commitHooksThrewInfo` reads its info).
 - **Misuse panics:** a body that returns a promise (`seshat/AsyncBody`) or
   anything else but a `Result` (`seshat/NotAResult`), each after rolling
   back, a handle used after its transaction settled

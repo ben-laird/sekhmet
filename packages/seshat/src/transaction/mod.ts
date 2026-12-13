@@ -29,8 +29,8 @@
 
 export {
 	type CommitHooksThrewInfo,
-	isCommitHooksThrewPanic,
-	isRollbackFailedPanic,
+	commitHooksThrewInfo,
 	type RollbackFailedInfo,
+	rollbackFailedInfo,
 } from "./failures.ts";
 export * from "./transaction.ts";

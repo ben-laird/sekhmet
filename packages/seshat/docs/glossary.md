@@ -81,11 +81,11 @@ code names it. Terms Sekhmet's packages share, such as
   `Panicked(payload)`: it threw, or returned a thenable (the payload is then
   the `seshat/AsyncBody` panic).
 - **Failed rollback** (`seshat/RollbackFailed`, `RollbackFailedInfo`,
-  `isRollbackFailedPanic`): one or more undo-log entries threw. Every entry
+  `rollbackFailedInfo`): one or more undo-log entries threw. Every entry
   still ran; the panic's info holds the rollback reason and each failure, in
   the order the entries ran.
 - **Throwing commit hooks** (`seshat/CommitHooksThrew`,
-  `CommitHooksThrewInfo`, `isCommitHooksThrewPanic`): two or more hooks
+  `CommitHooksThrewInfo`, `commitHooksThrewInfo`): two or more hooks
   threw after a commit. The state stays committed and every hook still ran;
   a single throw comes out unchanged instead.
 - **Async body** (`seshat/AsyncBody`): a body that returned a thenable. The
