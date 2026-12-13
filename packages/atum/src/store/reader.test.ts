@@ -263,3 +263,55 @@ Deno.test("a key read while absent is tracked, so adding it reruns the reader", 
 		"adding a key read while absent should rerun",
 	);
 });
+
+Deno.test("an object's key named like a prototype's is tracked, and adding it reruns the reader", () => {
+	/** A key every object's prototype has. */
+	const KEY: string = "constructor";
+
+	/** The value the own constructor key is given. */
+	const OWN = 5;
+
+	// Given: effects reading an object's constructor, and asking for it with in
+	const world = realm({ panics: definePanicRuntime() });
+	const { pair } = storeKernel<{ [key: string]: unknown }>({
+		state: stateOf(world),
+		initial: { a: 1 },
+		label: undefined,
+	});
+	const seen: unknown[] = [];
+	const asked: boolean[] = [];
+	root({
+		realm: world,
+		run: () => {
+			effect({
+				realm: world,
+				run: () => void seen.push(typeof pair.reader.get()[KEY]),
+			});
+			effect({
+				realm: world,
+				run: () => {
+					asked.push(Object.hasOwn(pair.reader.peek(), KEY));
+					void (KEY in pair.reader.get());
+				},
+			});
+		},
+	});
+
+	// When: an own constructor key is added
+	pair.writer.update((draft) => {
+		draft[KEY] = OWN;
+	});
+
+	// Then: both effects reran, the first seeing the own value
+	assertEquals(
+		seen,
+		["function", "number"],
+		"a read of a prototype-named key should rerun when the key is added",
+	);
+
+	assertEquals(
+		asked,
+		[false, true],
+		"in on a prototype-named key should rerun when the key is added",
+	);
+});

@@ -86,21 +86,20 @@ function viewHandler({
 				trackKey({ kernel, record, key });
 				return child(key);
 			}
-			// A prototype's key (map, toString) is the same for every version
-			if (reflectHas(node, key)) return reflectGet(node, key);
+			// An array's prototype keys (map, at) can't become own: its keys are indices
+			if (isArray(node) && reflectHas(node, key)) return reflectGet(node, key);
+			// An object may gain any key, constructor and toString included
 			trackKey({ kernel, record, key });
-			return undefined;
+			return reflectGet(node, key);
 		},
 		has: (_shell: object, key: string | symbol): boolean => {
 			const node = record.current;
 			if (typeof key === "symbol") return reflectHas(node, key);
-			if (hasOwn(node, key)) {
-				trackKey({ kernel, record, key });
+			if (isArray(node) && !hasOwn(node, key) && reflectHas(node, key)) {
 				return true;
 			}
-			if (reflectHas(node, key)) return true;
 			trackKey({ kernel, record, key });
-			return false;
+			return reflectHas(node, key);
 		},
 		ownKeys: (): (string | symbol)[] => {
 			trackKeys({ kernel, record });

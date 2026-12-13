@@ -508,7 +508,11 @@ dog through a `Cat` draft. The variance is the type's honest one.
 - **Made on the first tracked read** of a (node, key): an untracked read
   allocates nothing. `in` tracks the key's cell; `Object.keys`, spread and
   `for…in` track the node's keys cell (an array's is its `length` cell).
-  Prototype keys (`map`, `Symbol.iterator`) are untracked.
+  A symbol key and an array's prototype keys (`map`, `Symbol.iterator`)
+  are untracked; on an object every string key is tracked, even one named
+  like a prototype's (`constructor`, `toString`), since a recipe may add it
+  as an own key (fixed after review, 2026-12-13: as first built, such a
+  key was never tracked, so adding it reran nothing).
 - **Keyed by lineage,** not by path or raw identity: each node has a
   record (`{ current, cells, view }`), and a copy-on-write copy inherits
   its base's record, so a view stays the same object across edits and

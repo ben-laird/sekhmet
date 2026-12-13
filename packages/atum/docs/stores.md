@@ -56,7 +56,9 @@ What counts as a read:
   array, they and `length` track its length;
 - array methods (`map`, `reduce`, `find`) read through the view, so they
   track each index and the length they touch;
-- a prototype's key (`map`, `toString`) tracks nothing.
+- on an object, every key is tracked, even one named like a prototype's
+  (`constructor`, `toString`), since an object may gain it; on an array, a
+  prototype's key (`map`, `Symbol.iterator`) tracks nothing.
 
 `get()` itself tracks nothing, and a read outside any computation makes
 nothing at all.
