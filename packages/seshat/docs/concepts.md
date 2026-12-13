@@ -162,6 +162,12 @@ reads**:
   once.
 - A rollback drops the hooks it covers. No entry ever both rolls back and
   commits.
+- **Settle hooks** (`tx.onSettle`) are the exception: they run whichever way
+  the outermost transaction ends, after its commit hooks or its undo log,
+  with the stack empty. A savepoint hands its settle hooks up when it rolls
+  back as well as when it commits, and one may be registered while a
+  transaction rolls back, so an undo entry can defer cleanup it can't do
+  yet, such as releasing something whose loss no rollback can undo.
 
 ```ts
 import { assert, assertEquals } from "@std/assert";

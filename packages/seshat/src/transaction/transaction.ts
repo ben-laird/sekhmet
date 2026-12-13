@@ -23,6 +23,7 @@ import {
 	raiseCommitHooksThrew,
 	raiseNotInnermost,
 	raiseRollbackFailed,
+	raiseSettleHooksThrew,
 	raiseTransactionSettled,
 	raiseWriteDuringRollback,
 } from "./failures.ts";
@@ -79,6 +80,17 @@ export interface Transaction {
 	 * one, since its snapshot is older.
 	 */
 	readonly enlist: (enlistment: Enlistment) => void;
+	/**
+	 * Registers a settle hook: cleanup that holds whichever way the
+	 * transaction ends. It runs at most once, after the outermost
+	 * transaction settles, committed or rolled back, once the stack is empty
+	 * (after the commit hooks, or after the undo log), after every settle
+	 * hook registered earlier. A savepoint's settle hooks move to its parent
+	 * when it commits and when it rolls back, so nothing drops them. Unlike
+	 * the other registrations, it is allowed while the transaction rolls
+	 * back: an undo entry may defer cleanup it can't do yet.
+	 */
+	readonly onSettle: (settle: () => void) => void;
 }
 
 /**
@@ -170,6 +182,8 @@ interface Level {
 	readonly undo: Entry[];
 	/** Its commit hooks, in registration order. */
 	readonly commits: Entry[];
+	/** Its settle hooks, in registration order, kept whichever way it ends. */
+	readonly settles: (() => void)[];
 	/** The keys of the participants enlisted in it, or handed up to it. */
 	readonly keys: Set<object>;
 	/** How many transactions enclose it on its context. */
@@ -193,6 +207,8 @@ export interface TransactionContextParams {
 	) => Result<T, E>;
 	/** The innermost open transaction on this context, if any. */
 	readonly current: () => Option<Transaction>;
+	/** Whether a transaction on this context is running its undo log. */
+	readonly rollingBack: () => boolean;
 }
 
 /**
@@ -241,6 +257,7 @@ export function transactionContext(): TransactionContext {
 			if (innermost === undefined) return None();
 			return Some(innermost.transaction);
 		},
+		rollingBack: () => levels.at(-1)?.phase === "RollingBack",
 	});
 }
 
@@ -278,6 +295,42 @@ export function current(context: TransactionContext): Option<Transaction> {
 }
 
 /**
+ * Whether a transaction on a context is rolling back now: its undo log is
+ * running, so a registration (other than a settle hook) or a nested
+ * `transact` on the context would panic with `seshat/WriteDuringRollback`.
+ * A participant whose own undo entries reach code that would register asks
+ * this, and acts directly instead.
+ *
+ * @param context The context to look on
+ * @returns `true` while an undo log on the context runs
+ *
+ * @example
+ * ```ts
+ * import { assert, assertFalse } from "@std/assert";
+ * import { Err } from "@sekhmet/enum/result";
+ * import { isRollingBack, transact, transactionContext } from "@sekhmet/seshat";
+ *
+ * const context = transactionContext();
+ * const seen: boolean[] = [];
+ * transact({
+ * 	context,
+ * 	run: (tx) => {
+ * 		seen.push(isRollingBack(context));
+ * 		tx.onRollback(() => void seen.push(isRollingBack(context)));
+ * 		return Err("abandoned");
+ * 	},
+ * });
+ *
+ * assertFalse(seen[0] ?? true);
+ * assert(seen[1]);
+ * assertFalse(isRollingBack(context));
+ * ```
+ */
+export function isRollingBack(context: TransactionContext): boolean {
+	return getStructParams(context).rollingBack();
+}
+
+/**
  * Runs `run` as one transaction on `context`, handing it the transaction.
  *
  * - `run` returns `Ok`: the transaction commits, and `transact` returns the
@@ -310,6 +363,15 @@ export function current(context: TransactionContext): Option<Transaction> {
  * `transact` on the context, panics with `seshat/WriteDuringRollback`. An
  * undo entry restores directly; it never registers. The transaction is
  * popped once its undo log has run, even when the rollback fails.
+ *
+ * Settle hooks (`tx.onSettle`) run last, once the outermost transaction has
+ * settled either way, after its commit hooks or its undo log, with the
+ * stack empty. A savepoint hands them to its parent whether it commits or
+ * rolls back. Every hook runs even if one throws: with nothing else thrown,
+ * one throw is rethrown unchanged and several become one
+ * `seshat/SettleHooksThrew`; if `transact` was already throwing, any settle
+ * hook's throw becomes a `seshat/SettleHooksThrew` that keeps the throw it
+ * replaced. `isRollingBack(context)` says whether an undo log is running.
  *
  * A `transact` on a context that already has one open is a savepoint: an
  * `Err` undoes only what it registered, and an `Ok` hands its undo log and
@@ -359,7 +421,20 @@ export function transact<T, E>({
 	return getStructParams(context).transact(run);
 }
 
-/** Opens a transaction on `levels`, runs `run` in it, and settles it. */
+/**
+ * How a transaction's body and its settling ended: a `Result` to return, or
+ * a throw (the body's, a failed rollback's, or a commit hook's) to rethrow.
+ */
+type Settled<T, E> =
+	| { readonly kind: "Returned"; readonly result: Result<T, E> }
+	| { readonly kind: "Threw"; readonly thrown: unknown };
+// {}
+
+/**
+ * Opens a transaction on `levels`, runs `run` in it, and settles it. A
+ * savepoint hands its settle hooks to its parent either way; the outermost
+ * runs them once the stack is empty.
+ */
 function transactOn<T, E>({
 	levels,
 	run,
@@ -372,34 +447,135 @@ function transactOn<T, E>({
 		raiseWriteDuringRollback({ operation: "transact", depth: parent.depth });
 	}
 	const level = openLevel(levels);
+	const settled = runBody({ levels, level, parent, run });
 
+	if (parent !== undefined) {
+		parent.settles.push(...level.settles);
+		return ended(settled);
+	}
+	runSettleHooks({ settles: level.settles, settled });
+	return ended(settled);
+}
+
+/** Returns a settled transaction's `Result`, or rethrows its throw. */
+function ended<T, E>(settled: Settled<T, E>): Result<T, E> {
+	if (settled.kind === "Threw") throw settled.thrown;
+	return settled.result;
+}
+
+/**
+ * Runs the body and commits or rolls back, catching every throw on the way
+ * so the settle hooks still run.
+ */
+function runBody<T, E>({
+	levels,
+	level,
+	parent,
+	run,
+}: {
+	readonly levels: Level[];
+	readonly level: Level;
+	readonly parent: Level | undefined;
+	readonly run: (tx: Transaction) => mini.Result<T, E>;
+}): Settled<T, E> {
 	let returned: mini.Result<T, E>;
 	try {
 		returned = run(level.transaction);
 	} catch (thrown: unknown) {
-		rollBack({ levels, level, reason: Panicked(thrown) });
-		throw thrown;
+		return abort<T, E>({
+			levels,
+			level,
+			reason: Panicked(thrown),
+			otherwise: { kind: "Threw", thrown },
+		});
 	}
 
 	const ending = endingOf(returned);
 	if (ending.kind === "Refused") {
-		rollBack({ levels, level, reason: Panicked(ending.panic) });
-		throw ending.panic;
+		return abort<T, E>({
+			levels,
+			level,
+			reason: Panicked(ending.panic),
+			otherwise: { kind: "Threw", thrown: ending.panic },
+		});
 	}
 
 	const { result } = ending;
 	if (result.isErr()) {
-		rollBack({ levels, level, reason: Aborted(result.unwrapErr()) });
-		return result;
+		return abort<T, E>({
+			levels,
+			level,
+			reason: Aborted(result.unwrapErr()),
+			otherwise: { kind: "Returned", result },
+		});
 	}
 
 	settle({ levels, level });
-	if (parent === undefined) {
-		runCommitHooks(level.commits);
-	} else {
+	if (parent !== undefined) {
 		handUp({ child: level, parent });
+		return { kind: "Returned", result };
 	}
-	return result;
+	try {
+		runCommitHooks(level.commits);
+	} catch (thrown: unknown) {
+		return { kind: "Threw", thrown };
+	}
+	return { kind: "Returned", result };
+}
+
+/**
+ * Rolls a transaction back, then ends as `otherwise` says, unless the rollback
+ * failed: then its `seshat/RollbackFailed` panic is the throw.
+ */
+function abort<T, E>({
+	levels,
+	level,
+	reason,
+	otherwise,
+}: {
+	readonly levels: Level[];
+	readonly level: Level;
+	readonly reason: RollbackReason;
+	readonly otherwise: Settled<T, E>;
+}): Settled<T, E> {
+	try {
+		rollBack({ levels, level, reason });
+	} catch (failed: unknown) {
+		return { kind: "Threw", thrown: failed };
+	}
+	return otherwise;
+}
+
+/**
+ * Runs an outermost transaction's settle hooks, in order, once the stack is
+ * empty. Every hook runs even if one throws. With nothing else thrown, one
+ * throw is rethrown unchanged and several panic as one
+ * `seshat/SettleHooksThrew`; if the transaction was already throwing, any
+ * settle hook's throw panics as `seshat/SettleHooksThrew`, which keeps the
+ * throw it replaces.
+ */
+function runSettleHooks<T, E>({
+	settles,
+	settled,
+}: {
+	readonly settles: readonly (() => void)[];
+	readonly settled: Settled<T, E>;
+}): void {
+	const thrown: unknown[] = [];
+	for (const hook of settles) {
+		try {
+			hook();
+		} catch (cause: unknown) {
+			thrown.push(cause);
+		}
+	}
+	if (thrown.length === 0) return;
+	if (settled.kind === "Threw") {
+		raiseSettleHooksThrew({ thrown, replaced: Some(settled.thrown) });
+	}
+	const [single] = thrown;
+	if (thrown.length === 1) throw single;
+	raiseSettleHooksThrew({ thrown, replaced: None() });
 }
 
 /** Pushes a new, empty transaction onto `levels`. */
@@ -407,6 +583,7 @@ function openLevel(levels: Level[]): Level {
 	const depth = levels.length;
 	const undo: Entry[] = [];
 	const commits: Entry[] = [];
+	const settles: (() => void)[] = [];
 	const keys = new Set<object>();
 
 	/**
@@ -430,6 +607,7 @@ function openLevel(levels: Level[]): Level {
 	const level: Level = {
 		undo,
 		commits,
+		settles,
 		keys,
 		depth,
 		phase: "Open",
@@ -442,6 +620,19 @@ function openLevel(levels: Level[]): Level {
 			onCommit: (run) => {
 				assertWritable("onCommit");
 				commits.push({ run, key: undefined });
+			},
+			onSettle: (run) => {
+				if (level.phase === "Settled") {
+					raiseTransactionSettled({ operation: "onSettle", depth });
+				}
+				if (levels.length - 1 !== depth) {
+					raiseNotInnermost({
+						operation: "onSettle",
+						depth,
+						innermost: levels.length - 1,
+					});
+				}
+				settles.push(run);
 			},
 			enlist: ({ key, participant }) => {
 				assertWritable("enlist");

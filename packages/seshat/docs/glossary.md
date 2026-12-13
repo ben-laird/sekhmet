@@ -46,6 +46,11 @@ code names it. Terms Sekhmet's packages share, such as
   `rollback` that restores it (one undo-log entry) and an optional
   `commit` that announces the change (one commit hook). Later enlists of
   the key in the same transaction do nothing.
+- **Settle hook** (`tx.onSettle(settle)`): cleanup held until the
+  outermost transaction settles, committed or rolled back, then run in
+  registration order once the stack is empty (after the commit hooks, or
+  after the undo log). A savepoint's move to its parent either way, and one
+  may be registered while a transaction rolls back.
 - **Adapter**: the code that makes a resource a participant. It lives with
   the resource, in the package that owns it, so seshat imports none: atum's
   realm hosts its own (`realm({ transactions })`).
@@ -72,12 +77,20 @@ code names it. Terms Sekhmet's packages share, such as
 - **Rolling back**: a transaction whose undo log is running. It is still on
   the stack, so `current(context)` finds it, but it accepts nothing: a
   registration on the context, or a `transact` on it, panics
-  (`seshat/WriteDuringRollback`). It is popped once every entry has run.
+  (`seshat/WriteDuringRollback`), except a settle hook.
+  `isRollingBack(context)` says whether one is. It is popped once every
+  entry has run.
 - **Innermost transaction**: the newest open transaction on a context, the
   only one that accepts registrations; an outer handle used while a
   savepoint is open panics (`seshat/NotInnermost`).
 
 ## Failures
+
+- **Throwing settle hooks** (`seshat/SettleHooksThrew`,
+  `SettleHooksThrewInfo`, `isSettleHooksThrewPanic`): two or more settle
+  hooks threw, or any did while `transact` was already throwing. Its
+  `thrown` holds each throw in run order, and `replaced` an `Option` of the
+  throw it replaced.
 
 - **Rollback reason** (`RollbackReason`, `@sekhmet/seshat/rollback-reason`):
   why a transaction rolled back. `Aborted(err)`: its body returned `Err`;

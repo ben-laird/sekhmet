@@ -1,7 +1,8 @@
 /**
  * The panics a transaction raises, each caused by a `seshat/…` issue: a
  * rollback whose entries threw (`seshat/RollbackFailed`), several commit
- * hooks that threw (`seshat/CommitHooksThrew`), a body that returned a
+ * hooks that threw (`seshat/CommitHooksThrew`), settle hooks that threw
+ * (`seshat/SettleHooksThrew`), a body that returned a
  * thenable (`seshat/AsyncBody`) or something else that isn't a `Result`
  * (`seshat/NotAResult`), and the misuses `seshat/TransactionSettled`,
  * `seshat/NotInnermost` and `seshat/WriteDuringRollback`.
@@ -9,6 +10,7 @@
  * @module
  */
 
+import { Option } from "@sekhmet/enum/option";
 import { code, value as issueValue } from "@sekhmet/issue/issue/mini/accessors";
 import { type Issue, issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic, toPanic } from "@sekhmet/issue/issue/mini/raise";
@@ -22,6 +24,9 @@ const ROLLBACK_FAILED = "seshat/RollbackFailed";
 
 /** The code of the issue several throwing commit hooks' panic carries. */
 const COMMIT_HOOKS_THREW = "seshat/CommitHooksThrew";
+
+/** The code of the issue throwing settle hooks' panic carries. */
+const SETTLE_HOOKS_THREW = "seshat/SettleHooksThrew";
 
 /**
  * The facts of a `seshat/RollbackFailed` issue, the cause of the panic a
@@ -105,6 +110,48 @@ export interface CommitHooksThrewInfo {
 }
 
 /**
+ * The facts of a `seshat/SettleHooksThrew` issue, the cause of the panic an
+ * outermost transaction raises when its settle hooks threw: two or more of
+ * them, or any while the transaction was already throwing. Every hook still
+ * ran; a single throw with nothing else thrown is rethrown unchanged
+ * instead.
+ *
+ * @example
+ * ```ts
+ * import { assert, assertEquals, assertInstanceOf, assertThrows } from "@std/assert";
+ * import { Issue } from "@sekhmet/issue/issue";
+ * import { Panic } from "@sekhmet/panic";
+ * import { isSettleHooksThrewPanic, transact, transactionContext } from "@sekhmet/seshat";
+ *
+ * const [body, hook] = [new Error("body"), new Error("hook")];
+ * const thrown = assertThrows(() => {
+ * 	return transact({
+ * 		context: transactionContext(),
+ * 		run: (tx) => {
+ * 			tx.onSettle(() => {
+ * 				throw hook;
+ * 			});
+ * 			throw body;
+ * 		},
+ * 	});
+ * });
+ * assertInstanceOf(thrown, Panic);
+ *
+ * assert(isSettleHooksThrewPanic(thrown));
+ *
+ * const info = Issue.fromMini(thrown.cause).value();
+ * assertEquals(info.thrown, [hook]);
+ * assert(info.replaced.isSomeAnd((replaced) => replaced === body));
+ * ```
+ */
+export interface SettleHooksThrewInfo {
+	/** Every throw, unchanged, in the order the hooks ran */
+	readonly thrown: readonly unknown[];
+	/** What the transaction was already throwing, which this panic replaces */
+	readonly replaced: Option<unknown>;
+}
+
+/**
  * The facts of a `seshat/TransactionSettled`, `seshat/NotInnermost` or
  * `seshat/WriteDuringRollback` issue.
  */
@@ -149,6 +196,25 @@ export function raiseCommitHooksThrew(thrown: readonly unknown[]): never {
 		}),
 		{
 			message: `${thrown.length} commit hooks threw after a transaction committed.`,
+		},
+	);
+}
+
+/**
+ * Panics with every throw of one transaction's settle hooks, in the order
+ * they ran, and what it was already throwing, as the value of a
+ * `seshat/SettleHooksThrew` issue. Only the count goes in the panic's
+ * message, so building it never reads a thrown value.
+ */
+export function raiseSettleHooksThrew(info: SettleHooksThrewInfo): never {
+	return raiseToPanic(
+		issue({
+			code: SETTLE_HOOKS_THREW,
+			message: "Settle hooks threw after a transaction settled.",
+			value: info,
+		}),
+		{
+			message: `${info.thrown.length} settle hook(s) threw after a transaction settled.`,
 		},
 	);
 }
@@ -334,6 +400,54 @@ export function isCommitHooksThrewPanic(
 		value,
 		code: COMMIT_HOOKS_THREW,
 		facts: (info) => Array.isArray(Reflect.get(info, "thrown")),
+	});
+}
+
+/**
+ * Recognizes the panic of throwing settle hooks by its issue, from any copy
+ * of seshat that shares this one's `Option`: a `Panic` whose cause is an
+ * issue coded `seshat/SettleHooksThrew` with an array of throws and the
+ * throw it replaced. It never throws.
+ *
+ * @param value Anything caught
+ * @returns Whether it is that panic, narrowing it to one
+ *
+ * @example
+ * ```ts
+ * import { assert, assertThrows } from "@std/assert";
+ * import { Ok } from "@sekhmet/enum/result";
+ * import { isSettleHooksThrewPanic, transact, transactionContext } from "@sekhmet/seshat";
+ *
+ * const thrown = assertThrows(() => {
+ * 	return transact({
+ * 		context: transactionContext(),
+ * 		run: (tx) => {
+ * 			tx.onSettle(() => {
+ * 				throw new Error("first");
+ * 			});
+ * 			tx.onSettle(() => {
+ * 				throw new Error("second");
+ * 			});
+ * 			return Ok(undefined);
+ * 		},
+ * 	});
+ * });
+ *
+ * assert(isSettleHooksThrewPanic(thrown));
+ * ```
+ */
+export function isSettleHooksThrewPanic(
+	value: unknown,
+): value is Panic<Issue<SettleHooksThrewInfo>> {
+	return carries({
+		value,
+		code: SETTLE_HOOKS_THREW,
+		facts: (info) => {
+			return (
+				Array.isArray(Reflect.get(info, "thrown")) &&
+				Reflect.get(info, "replaced") instanceof Option
+			);
+		},
 	});
 }
 

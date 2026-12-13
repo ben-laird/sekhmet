@@ -123,18 +123,8 @@ adapters, nun `held`, the atum client, machine, then sagas in their own
 issue.
 
 The atum client came first, in atum's `src/transaction.ts` (atum decisions
-P17 to P23). Building it found two gaps in seshat's API, recorded here for
-later, not changed:
-
-- **No way to ask whether a transaction is rolling back** short of
-  registering and catching `seshat/WriteDuringRollback`. atum's own undo
-  entries change its graph (disposing an effect a rolled-back transaction
-  made), so atum keeps its own flag (atum P22).
-- **No hook that runs once the outermost transaction settles, either
-  way.** An effect disposed inside a savepoint that rolls back can't hand
-  its cleanup to the parent (registering during a rollback panics), so atum
-  waits for its next settle instead (atum P20). A `tx.onSettle`, or letting
-  a savepoint's rollback hand entries up, would close it.
+P17 to P23). The two gaps it found in seshat's API are filled by
+[decision 13](#13-settle-hooks-and-isrollingback).
 
 ## 6. The failure policy
 
@@ -144,15 +134,16 @@ Every panic is raised from an `@sekhmet/issue` issue with `raiseToPanic`
 (or made with `toPanic`, for `seshat/AsyncBody`, which the rollback carries
 as its reason before it is thrown), named after its code:
 
-| Panic                                | When                                                               | Issue value                                  |
-| ------------------------------------ | ------------------------------------------------------------------ | -------------------------------------------- |
-| `Panic (seshat/RollbackFailed)`      | One or more undo-log entries threw; every entry still ran          | `RollbackFailedInfo`, `{ reason, failures }` |
-| `Panic (seshat/CommitHooksThrew)`    | Two or more commit hooks threw; the state stays committed          | `CommitHooksThrewInfo`, `{ thrown }`         |
-| `Panic (seshat/AsyncBody)`           | The body returned a thenable                                       | `undefined`                                  |
-| `Panic (seshat/NotAResult)`          | The body returned anything else that isn't a `Result`              | `{ returned, cause }`                        |
-| `Panic (seshat/TransactionSettled)`  | A handle was used after its transaction settled                    | `{ operation, depth }`                       |
-| `Panic (seshat/NotInnermost)`        | An outer handle was used while a savepoint inside it was open      | `{ operation, depth, innermost }`            |
-| `Panic (seshat/WriteDuringRollback)` | A registration or a `transact` on the context while a rollback ran | `{ operation, depth }`                       |
+| Panic                                | When                                                               | Issue value                                    |
+| ------------------------------------ | ------------------------------------------------------------------ | ---------------------------------------------- |
+| `Panic (seshat/RollbackFailed)`      | One or more undo-log entries threw; every entry still ran          | `RollbackFailedInfo`, `{ reason, failures }`   |
+| `Panic (seshat/CommitHooksThrew)`    | Two or more commit hooks threw; the state stays committed          | `CommitHooksThrewInfo`, `{ thrown }`           |
+| `Panic (seshat/SettleHooksThrew)`    | Settle hooks threw: two or more, or any while already throwing     | `SettleHooksThrewInfo`, `{ thrown, replaced }` |
+| `Panic (seshat/AsyncBody)`           | The body returned a thenable                                       | `undefined`                                    |
+| `Panic (seshat/NotAResult)`          | The body returned anything else that isn't a `Result`              | `{ returned, cause }`                          |
+| `Panic (seshat/TransactionSettled)`  | A handle was used after its transaction settled                    | `{ operation, depth }`                         |
+| `Panic (seshat/NotInnermost)`        | An outer handle was used while a savepoint inside it was open      | `{ operation, depth, innermost }`              |
+| `Panic (seshat/WriteDuringRollback)` | A registration or a `transact` on the context while a rollback ran | `{ operation, depth }`                         |
 
 - **A failed rollback is always a `RollbackFailed`,** even with one failure,
   and even when the body itself threw: the panic replaces the body's payload,
@@ -265,3 +256,44 @@ the stack is empty.
 The options were (a) keep popping first and document it, (b) this, and (c)
 let entries register with the parent. (b) makes a misplaced restore a loud
 bug instead of a silent write to the wrong log.
+
+## 13. Settle hooks and `isRollingBack`
+
+_Decided by the owner on 2026-12-13 (#345): seshat gains both. Implemented
+2026-12-13; the exact semantics below are the implementer's, for the owner
+to confirm._
+
+Building the atum client found two gaps: a participant couldn't ask whether
+a rollback was under way short of registering and catching the panic, and
+nothing ran once the outermost transaction settled either way, so cleanup
+that no rollback can undo (an effect disposed inside a savepoint that rolls
+back) had nowhere to go.
+
+- **`tx.onSettle(settle: () => void)`.** A hook that runs at most once,
+  after the outermost transaction settles, committed or rolled back, once
+  the stack is empty: after the commit hooks on a commit, after the undo log
+  (and the pop) on a rollback, in registration order. It receives nothing:
+  cleanup that differs by outcome belongs in `onCommit` or `onRollback`.
+  The alternative, a settlement value (`Committed` or `RolledBack`), would
+  need a new enum for a need no participant has shown.
+- **A savepoint hands its settle hooks to its parent whether it commits or
+  rolls back,** so no level drops them; only the outermost runs them.
+- **It is the one registration allowed while a transaction rolls back.**
+  It writes nothing tentative and publishes nothing, so decision 12's
+  reason doesn't apply, and it is how an undo entry defers cleanup it can't
+  do yet. It still requires the innermost, unsettled handle
+  (`seshat/NotInnermost`, `seshat/TransactionSettled`).
+- **Failures.** Every hook runs even if one throws. With nothing else
+  thrown, one throw is rethrown unchanged and several become one
+  `seshat/SettleHooksThrew` (as commit hooks do). If `transact` was already
+  throwing (the body's panic, a failed rollback, a commit hook's throw),
+  any settle hook's throw becomes a `seshat/SettleHooksThrew` whose
+  `replaced` holds `Some` of the throw it replaced, as a failed rollback
+  keeps its reason; nothing is lost. `SettleHooksThrewInfo` is
+  `{ thrown, replaced: Option<unknown> }`, recognized by
+  `isSettleHooksThrewPanic`. The alternatives were to let the earlier throw
+  win and drop the hooks' throws, or to keep the earlier throw and lose
+  them.
+- **`isRollingBack(context): boolean`** is `true` exactly while an undo log
+  on the context runs. A participant whose own undo entries reach code that
+  would register asks it and acts directly instead.

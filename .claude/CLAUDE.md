@@ -326,7 +326,10 @@ Packages (`packages/`):
   order once the outermost commits and the stack is empty), and
   `enlist({ key, participant })`, a keyed `Participant` (`rollback`, an
   optional `commit`) whose factory runs once per key per transaction, so
-  many writes take one snapshot. A nested `transact` is a savepoint whose
+  many writes take one snapshot, and `onSettle(hook)`, cleanup run once the
+  outermost settles either way (after commit hooks or the undo log; kept
+  through a savepoint's rollback; allowed during a rollback).
+  `isRollingBack(context)` says whether an undo log runs. A nested `transact` is a savepoint whose
   `Ok` hands its log and hooks to its parent; the parent's participant
   wins a key they share, and unkeyed hooks append. Its panics carry issues:
   `seshat/RollbackFailed` (undo entries threw; all still ran; its
@@ -334,7 +337,8 @@ Packages (`packages/`):
   `Panicked(payload)`, a main/mini enum at `./rollback-reason`, and the
   failures in run order; `isRollbackFailedPanic`),
   `seshat/CommitHooksThrew` (several hooks threw; one is rethrown
-  unchanged), `seshat/AsyncBody`, `seshat/NotAResult`, and the misuses
+  unchanged), `seshat/SettleHooksThrew` (settle hooks threw; it keeps any
+  throw it replaced), `seshat/AsyncBody`, `seshat/NotAResult`, and the misuses
   `seshat/TransactionSettled`, `seshat/NotInnermost` and
   `seshat/WriteDuringRollback` (a registration or `transact` from an undo
   entry: a rollback runs on the stack). Packages above it host their own

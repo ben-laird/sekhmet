@@ -64,8 +64,20 @@ assertEquals(notified, []); // and nobody heard about them
 - **A keyed participant snapshots once.** `tx.enlist({ key, participant })`
   calls its factory the first time a key enlists in a transaction, so a
   resource written a thousand times takes one snapshot, and announces once.
+- **A settle hook runs either way.** `tx.onSettle(hook)` runs once the
+  outermost transaction has settled, committed or rolled back, after its
+  commit hooks, with the stack empty; a savepoint's settle hooks move to its
+  parent even when it rolls back. It is cleanup that holds whichever way the
+  transaction ends, and the one registration allowed while a transaction
+  rolls back. `isRollingBack(context)` says whether one is.
 
 ## When participants fail
+
+- **Settle hooks throw:** the rest still run. With nothing else thrown, one
+  throw is rethrown unchanged and several become one
+  `seshat/SettleHooksThrew`; if `transact` was already throwing, any settle
+  hook's throw becomes a `seshat/SettleHooksThrew` that keeps, as
+  `replaced`, the throw it replaced.
 
 - **An undo-log entry throws:** the rest still run, then `transact` panics
   with one `seshat/RollbackFailed`, whose info holds why it was rolling back
