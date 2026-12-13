@@ -1254,10 +1254,21 @@ For the owner to confirm (built as recommended in the design):
 - **The write side is left out.** A sender's node is the node it delivers
   into; a derived sender (`preprocess`, `filter`, `fanOut`) is no node of
   its own, so it hands out its origin's, a fan-out included (its other
-  targets aren't drawn).
+  targets aren't drawn). _Open (owner, 2026-12-13):_ the owner chose that a
+  derived sender has no node at all, since reporting its origin's breaks
+  `listeners().length === observers()` (a fan-out counts every target; a
+  derived sender that has ended counts nobody). A derived sender and a
+  channel's sender are both `Sender<T>`, so the types can't yet refuse
+  one; the options are with the owner on #344, and the code still hands
+  out the origin's node until one is chosen.
 - **Presence streams are invisible.** A presence stream is linked to the
   node it counts by a watcher, not an entry, so no walk reaches it.
 - **No per-node change stream.**
+
+_Reviewed 2026-12-13 (review of #344):_ the choices flagged for the owner
+in R27 to R30 stand unchanged, except where marked: the place opens only
+for nun's key, a node has a handle per form, and the write side is open,
+above. The owner confirmed that only nun builds an `Audience`.
 
 ### R28. nun's own combinators record what they follow (owner, 2026-12-13, #344)
 
