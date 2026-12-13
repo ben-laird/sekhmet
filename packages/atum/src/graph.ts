@@ -48,17 +48,20 @@ export function write<T>({
 
 /**
  * Reads a cell's value, up to date, and registers the read with the
- * computation running now, if any.
+ * computation running now, if any, even when the read throws.
  *
  * @template T The type of the value
  * @param cell The cell
  * @returns Its value
  */
 export function read<T>(cell: SignalCell<T> | MemoCell<T>): T {
-	const value = peek(cell);
-	const { run } = cell.realm.frame;
-	if (run !== undefined) track({ run, source: cell });
-	return value;
+	try {
+		return peek(cell);
+	} finally {
+		// A read that threw is still a read: a caught throw keeps the source
+		const { run } = cell.realm.frame;
+		if (run !== undefined) track({ run, source: cell });
+	}
 }
 
 /**
@@ -82,7 +85,12 @@ export function peek<T>(cell: SignalCell<T> | MemoCell<T>): T {
  */
 export function sourcesChanged(computation: Computation): boolean {
 	for (const edge of computation.edges) {
-		refreshCell(edge.source);
+		try {
+			refreshCell(edge.source);
+		} catch {
+			// A source that threw changed: the reader reruns and meets the throw itself
+			return true;
+		}
 		if (edge.source.version !== edge.version) return true;
 	}
 	return false;
@@ -140,7 +148,9 @@ function refresh<T>(cell: MemoCell<T>): { readonly value: T } {
 /**
  * Runs a memo's compute, tracking what it reads. A value equal to the
  * cached one keeps the old version, so `Check` readers go back to `Clean`
- * without running. A compute that throws leaves the memo `Dirty`.
+ * without running. A compute that throws leaves the memo `Dirty` with no
+ * cache, so the next read recomputes, and whatever value it then computes
+ * ticks the version.
  */
 function recompute<T>(cell: MemoCell<T>): { readonly value: T } {
 	const { computation, realm } = cell;
@@ -172,5 +182,6 @@ function recompute<T>(cell: MemoCell<T>): { readonly value: T } {
 		if (returned) endRun(run);
 		else abandonRun(run);
 		computation.colour = settled ? "Clean" : "Dirty";
+		if (!settled) cell.cache = undefined;
 	}
 }

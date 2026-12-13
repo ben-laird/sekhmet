@@ -381,3 +381,46 @@ Deno.test("a runaway flush leaves no memo marked, so a later write reaches its r
 		"the effect should run once with the memo's new value",
 	);
 });
+
+/** What the memo computes whenever it doesn't throw. */
+const RECOVERED = 7;
+
+Deno.test("an effect that catches a memo's throw hears the memo recover", () => {
+	// Given: a memo that throws while `s` is negative, and an effect that catches it
+	const { world } = watchedRealm();
+	const s = signal({ realm: world, initial: 1 });
+	const constant = memo({
+		realm: world,
+		compute: () => {
+			if (s.get() < 0) throw new RangeError("negative");
+			return RECOVERED;
+		},
+	});
+	const shown: string[] = [];
+	root({
+		realm: world,
+		run: () => {
+			effect({
+				realm: world,
+				run: () => {
+					try {
+						shown.push(String(constant.get()));
+					} catch {
+						shown.push("error");
+					}
+				},
+			});
+		},
+	});
+
+	// When: `s` turns negative, then back, so the memo recovers to its old value
+	s.set(-1);
+	s.set(1);
+
+	// Then: the effect saw the throw, then the recovery
+	assertEquals(
+		shown,
+		[String(RECOVERED), "error", String(RECOVERED)],
+		"a caught throw should keep the memo as a source, and its recovery should reach the effect",
+	);
+});

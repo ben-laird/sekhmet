@@ -271,3 +271,42 @@ Deno.test("a compute that throws is retried on the next read", () => {
 	// Then: the second read recomputed
 	assertEquals(read, 3, "a failed compute should be retried");
 });
+
+/** The value of `s` at which the memo's compute throws. */
+const FAILING = 2;
+
+/** Reads `memo`, saying `"threw"` instead of its `RangeError`. */
+function readOrThrew(memo: { readonly get: () => number }): number | "threw" {
+	try {
+		return memo.get();
+	} catch (error) {
+		if (error instanceof RangeError) return "threw";
+		throw error;
+	}
+}
+
+Deno.test("a detached memo whose compute threw never serves its old cache", () => {
+	// Given: an unobserved memo, cached, whose compute throws while `s` is 2
+	const world = quietRealm();
+	const s = signal({ realm: world, initial: 1 });
+	const tens = memo({
+		realm: world,
+		compute: () => {
+			const value = s.get();
+			if (value === FAILING) throw new RangeError("failing");
+			return value * 10;
+		},
+	});
+	tens.get();
+
+	// When: `s` becomes 2 and the memo is read twice
+	s.set(FAILING);
+	const reads = [readOrThrew(tens), readOrThrew(tens)];
+
+	// Then: both reads recomputed and threw
+	assertEquals(
+		reads,
+		["threw", "threw"],
+		"the second read should recompute, not serve the stale cache",
+	);
+});
