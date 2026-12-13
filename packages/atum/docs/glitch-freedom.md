@@ -4,12 +4,13 @@ kind: explanation
 
 # How atum stays glitch-free on nun
 
-atum builds its reactive graph out of nun nodes, yet nun on its own
-glitches on a diamond. This page explains why, and how atum gets one run
-per change, always consistent, without changing nun: **push marks, pull
-values**.
+atum builds its reactive graph out of nun nodes. nun delivers events, and
+a value combined by hand from nun streams can briefly be inconsistent: a
+_glitch_, in the reactive literature's term. This page explains why, and
+how atum gets one run per change, always consistent, without changing nun:
+**push marks, pull values**.
 
-## The glitch nun shows
+## The glitch a hand-combined pair shows
 
 Take one source `s`, two derived values `a = s × 10` and `b = s × 100`, and
 a consumer that wants the pair. Built from nun streams, each arm is a

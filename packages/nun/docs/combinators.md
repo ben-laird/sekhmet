@@ -16,6 +16,7 @@ record's R25.
 | the state so far, after every value | `scan({ initial, step })`                   |
 | the moment a condition first holds  | `firstWhere(predicate)`                     |
 | fewer, bigger sends                 | `batch({ size, wait, scheduler, flushes })` |
+| the latest value of several streams | a `memo` in `@sekhmet/atum`                 |
 
 ## How to keep a running state
 
@@ -195,3 +196,28 @@ request at 310 sent `GET /` early; and `done()` flushed `bye` just before
 the end. With `size` alone a batch is full or last; with no bounds at all,
 the one batch is everything, sent at the end. Closing the batched receiver
 drops what it holds, since nobody is listening, and cancels its timer.
+
+## How to combine the latest values of several streams
+
+Reach for `@sekhmet/atum`, not a nun combinator. "The latest of each
+stream" is a current value, and nun deals in events: it delivers every
+event, in order, depth-first. If you keep the latest value of each arm by
+hand and act on every arrival, you will briefly act on a combination that
+never existed. A source that goes from 1 to 2 feeds `a = s × 10` and
+`b = s × 100`. The `a` arm is delivered first, so you see `20,100` before
+`20,200`. The reactive literature calls that a _glitch_.
+
+atum settles a change before anything reacts to it:
+
+1. Keep each stream's latest value in an atum signal: a nun observer that
+   `set`s it.
+2. Combine the signals in a `memo`.
+3. React to the memo in an effect.
+
+atum's phase 6 adds `hold`, which does step 1 for you, and `changes`, which
+turns a signal or memo back into a nun stream; neither exists yet.
+
+One send then reaches the effect once, with a consistent value.
+[How atum stays glitch-free on nun](https://github.com/ben-laird/sekhmet/blob/main/packages/atum/docs/glitch-freedom.md)
+shows the diamond both ways; the design record's R26 explains why this
+lives in atum.

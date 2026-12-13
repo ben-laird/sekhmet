@@ -64,8 +64,9 @@ says why each term is shaped the way it is.
 - **Push and pull**: a write _pushes_ marks down the edges; a read _pulls_,
   asking each source in the order it was last read whether its version
   moved on, and recomputing only if one did.
-- **Glitch**: a computation seeing some of a change but not all of it, like
-  the pair `20,100` when `s` went from 1 to 2. atum has none: an effect
+- **Glitch**: the reactive literature's term for a computation seeing some
+  of a change but not all of it, like the pair `20,100` when `s` went from
+  1 to 2. It names a property of combined state, not a bug. atum has none: an effect
   runs only after every mark has landed, and pulls what it reads.
 
 ## Effects and owners

@@ -209,6 +209,11 @@ and [variant](../../../docs/glossary.md#variant), and
   (`onErr: "stop"`, the default). With `onErr: "drain"`, an `Err` retires
   only its own arm, and once every primary arm has ended the merge ends
   with the first `Err` it retired. Any arm's panic always ends it at once.
+- **Combined latest value**: a value made from the latest value of several
+  streams. nun has none: it delivers events, and folding them into "the
+  latest pair" by hand can briefly show a pair that never existed (a
+  _glitch_, in the reactive literature's term). A consistent combined value
+  is a `memo` in `@sekhmet/atum` (R26).
 - **Arm** (`MergeInput`, `MergeArm`): one of a merge's inputs, a receiver
   or `{ input, mode }`. Its **mode** (`MergeMode`) is `"primary"` or
   `"secondary"`; a bare receiver, and `self`, are primary.
