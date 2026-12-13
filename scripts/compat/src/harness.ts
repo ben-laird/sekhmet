@@ -3,7 +3,7 @@
  * harness as they load; {@linkcode Harness.run} then runs every registration in
  * order and reports each outcome as plain data.
  *
- * It honours what the suite uses: every `Deno.test` call form, `ignore`,
+ * It honors what the suite uses: every `Deno.test` call form, `ignore`,
  * `only`, and `t.step` (nested, async, `ignore`), and it fails a test whose
  * step failed or was not awaited, as Deno does. A test is judged once, when
  * its body ends: a step still running then is reported failed as not awaited,

@@ -991,8 +991,8 @@ Deno.test("catchUnwind() adopts async work", async (t) => {
 	});
 });
 
-Deno.test("catchUnwind() follows a thenable a thenable fulfils with", async () => {
-	// Given: a thenable that fulfils with another thenable
+Deno.test("catchUnwind() follows a thenable a thenable fulfills with", async () => {
+	// Given: a thenable that fulfills with another thenable
 	/** The value the inner thenable resolves with. */
 	const VALUE = 5;
 
@@ -1020,7 +1020,7 @@ Deno.test("catchUnwind() follows a thenable a thenable fulfils with", async () =
 });
 
 Deno.test("catchUnwind() reads a thenable's then once", async () => {
-	// Given: a thenable whose then getter counts its reads, and one it fulfils with
+	// Given: a thenable whose then getter counts its reads, and one it fulfills with
 	/** The value at the bottom of the thenable chain. */
 	const VALUE = 3;
 
@@ -1059,8 +1059,8 @@ Deno.test("catchUnwind() reads a thenable's then once", async () => {
 });
 
 Deno.test("catchUnwind() heeds only a thenable's first callback", () => {
-	// Given: a thenable that fulfils, then rejects, then throws
-	/** The value the thenable first fulfils with. */
+	// Given: a thenable that fulfills, then rejects, then throws
+	/** The value the thenable first fulfills with. */
 	const VALUE = 1;
 
 	const { runtime, reports } = recordingRuntime();
@@ -1215,7 +1215,7 @@ Deno.test("A hook that throws on a synchronous rejection escapes catchUnwind", a
 	});
 
 	await t.step("a nested thenable that rejects synchronously", () => {
-		// Given: a thenable that fulfils at once with one that rejects at once
+		// Given: a thenable that fulfills at once with one that rejects at once
 		const runtime = brokenRuntime();
 		const payload = boom();
 		const outer = {
@@ -1246,7 +1246,7 @@ Deno.test("A hook that throws on a synchronous rejection escapes catchUnwind", a
 
 Deno.test("A hook that throws on a throwing dependent escapes its callback", async () => {
 	// Given: a runtime whose hook throws, async work, and a throwing dependent
-	/** The value the async work fulfils with. */
+	/** The value the async work fulfills with. */
 	const VALUE = 1;
 
 	const runtime = definePanicRuntime();
@@ -1254,16 +1254,16 @@ Deno.test("A hook that throws on a throwing dependent escapes its callback", asy
 		throw new Error("reporter offline");
 	});
 	const bug = boom();
-	let fulfil!: (value: number) => void;
+	let fulfill!: (value: number) => void;
 	const source = new WatchedPromise<number>((resolve) => {
-		fulfil = resolve;
+		fulfill = resolve;
 	});
 	const caught = runtime.catchUnwind(() => source);
 	map(caught, () => {
 		throw bug;
 	});
 
-	// When: the promise fulfils, with the callback's promise caught here
+	// When: the promise fulfills, with the callback's promise caught here
 	const [callback] = source.derived;
 
 	assert(
@@ -1274,7 +1274,7 @@ Deno.test("A hook that throws on a throwing dependent escapes its callback", asy
 		() => undefined,
 		(reason: unknown) => reason,
 	);
-	fulfil(VALUE);
+	fulfill(VALUE);
 	const reason = await escaped;
 
 	// Then: the vow still resolved, and the Panic (panic/HookFailure) escaped

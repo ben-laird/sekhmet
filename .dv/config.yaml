@@ -7,7 +7,7 @@
 # Every published package lives under packages/. scripts/* (and the
 # scripts/add templates) are workspace tooling marked `"publish": false`;
 # they sit outside this match, and the plugin skips any member marked
-# `"publish": false` as a second line of defence.
+# `"publish": false` as a second line of defense.
 #
 # scripts/dv-plugin serves every op: it edits deno.json surgically (keeping
 # tabs and blank-line groups), derives publish order from the packages'

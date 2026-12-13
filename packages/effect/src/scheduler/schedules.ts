@@ -149,7 +149,7 @@ export interface ThrottledOptions {
  * This balances throughput (multiple turns per tick) with responsiveness
  * (periodic macrotask yields so I/O and rendering are not starved).
  *
- * @param options - Configuration for the throttle behaviour
+ * @param options - Configuration for the throttle behavior
  *
  * @example
  * ```ts

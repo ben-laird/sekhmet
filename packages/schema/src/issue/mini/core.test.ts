@@ -1,7 +1,7 @@
 /**
  * What a `SchemaIssue` is: one variant per way an input can fail, each built
  * by its constructor and keeping the rejected input, named by `typeName`,
- * recognised by `isSchemaIssue`, and rendered in English by `formatIssue`.
+ * recognized by `isSchemaIssue`, and rendered in English by `formatIssue`.
  */
 
 import { match, unionKinds } from "@sekhmet/enum/core/mini/exit";
@@ -152,7 +152,7 @@ Deno.test("isSchemaIssue rejects other errors", () => {
 	for (const other of others) {
 		assertFalse(
 			isSchemaIssue(other),
-			"a value that is not a SchemaIssue should not be recognised as one",
+			"a value that is not a SchemaIssue should not be recognized as one",
 		);
 	}
 });

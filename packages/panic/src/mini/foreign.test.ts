@@ -985,7 +985,7 @@ Deno.test("resumeUnwind() of a raw value throws its wrapper, unreported by its r
 		}),
 	);
 
-	// Then: what travelled is a Panic of it
+	// Then: what traveled is a Panic of it
 	const payload = unwrapPanicked(caught);
 
 	assertInstanceOf(payload, Panic, "resumeUnwind should throw a Panic");

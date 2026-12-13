@@ -1,5 +1,5 @@
 # dv checks on every pull request: Records are well-formed and point at real
-# packages, and scripts/dv-plugin still honours the plugin contract of the dv
+# packages, and scripts/dv-plugin still honors the plugin contract of the dv
 # version the release workflow runs.
 #
 # A Record is not required for every change to packages/**: in dv's model a

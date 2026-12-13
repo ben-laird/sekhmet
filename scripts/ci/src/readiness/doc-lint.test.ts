@@ -164,7 +164,7 @@ Deno.test("parseDocLint puts a failed run on the manifest of the package it name
 
 Deno.test("parseDocLint puts a failure that names no package on the root manifest", () => {
 	// Given: an error naming no workspace file, and a failure with no output
-	// it recognises
+	// it recognizes
 	const unplaced = "error: Unable to load the import map.";
 
 	// When: parsing each

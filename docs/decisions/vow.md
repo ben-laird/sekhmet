@@ -126,7 +126,7 @@ bundled on their way to whoever handles them.
   void`. `resolve` runs every dependent and hands the handler each throw, on
   its own, in order. Whatever the handler throws back is gathered, and
   `resolve` throws it at the end as one plain `AggregateError`.
-- **Without a handler, the behaviour from before #125 holds:** each throw is
+- **Without a handler, the behavior from before #125 holds:** each throw is
   gathered, and `resolve` throws a plain `AggregateError` of them all (even
   for one throw), nested once per derived vow a throw passed through.
 - **Derived vows inherit.** `map`, `andThen`, `zip`, `zipWith` and `all`

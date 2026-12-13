@@ -244,29 +244,29 @@ Deno.test("a cleanup's thenable keeps the cleanup's name, however it fails", asy
 		[
 			"fulfilled with one that rejects",
 			() => {
-				return thenable((fulfil) => fulfil(rejecting));
+				return thenable((fulfill) => fulfill(rejecting));
 			},
 		],
 		[
 			"fulfilled twice over with one that rejects",
 			() => {
-				return thenable((fulfil) => {
-					return fulfil(thenable((inner) => inner(rejecting)));
+				return thenable((fulfill) => {
+					return fulfill(thenable((inner) => inner(rejecting)));
 				});
 			},
 		],
 		[
 			"fulfilled later with a value whose then getter throws",
 			() => {
-				return thenable((fulfil) => {
-					queueMicrotask(() => void fulfil(throwingGetter));
+				return thenable((fulfill) => {
+					queueMicrotask(() => void fulfill(throwingGetter));
 				});
 			},
 		],
 		[
 			"fulfilled with a value whose then getter throws",
 			() => {
-				return thenable((fulfil) => fulfil(throwingGetter));
+				return thenable((fulfill) => fulfill(throwingGetter));
 			},
 		],
 		["a value whose then getter throws", () => throwingGetter],
@@ -301,8 +301,8 @@ Deno.test("a cleanup's thenable keeps the cleanup's name, however it fails", asy
 	}
 });
 
-Deno.test("a cleanup whose thenable fulfils with another is waited for", async () => {
-	// Given: a thenable that fulfils with a promise that resolves later
+Deno.test("a cleanup whose thenable fulfills with another is waited for", async () => {
+	// Given: a thenable that fulfills with a promise that resolves later
 	let done = false;
 	const later = Promise.resolve().then(() => {
 		done = true;
@@ -313,7 +313,7 @@ Deno.test("a cleanup whose thenable fulfils with another is waited for", async (
 		runCleanup({
 			cleanup: () => ({
 				// biome-ignore lint/suspicious/noThenProperty: a thenable is the subject under test
-				then: (fulfil: () => void) => Promise.resolve(later).then(fulfil),
+				then: (fulfill: () => void) => Promise.resolve(later).then(fulfill),
 			}),
 			panics: definePanicRuntime(),
 		}),

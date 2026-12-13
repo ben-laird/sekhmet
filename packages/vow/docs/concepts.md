@@ -116,7 +116,7 @@ that changes over time, make a new vow per change or use a different tool.
 Since a vow has no rejected state, a failure that a vow carries has to live in
 its value. `@sekhmet/panic`'s `catchUnwind` does exactly that for a promise: a
 promise can reject, so the vow it returns resolves with an `Outcome`,
-`Ok(value)` when the promise fulfils and `Panicked(reason)` when it rejects,
+`Ok(value)` when the promise fulfills and `Panicked(reason)` when it rejects,
 since a rejection is a throw and a throw means panic. An expected failure is
 classified first, as a `Result` in the value. The promise's own rejection is
 always handled, so it never surfaces as an unhandled rejection. A dependent

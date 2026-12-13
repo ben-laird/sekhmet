@@ -192,7 +192,7 @@ export class Scheduler {
 	 *
 	 * Panics unless `stepBudget` is a positive integer or `Infinity`.
 	 *
-	 * @param options - Configuration for scheduling behaviour and step budget
+	 * @param options - Configuration for scheduling behavior and step budget
 	 * @throws {Panic} `Panic (effect/InvalidStepBudget)` for any other budget,
 	 *   whose cause is an `effect/InvalidStepBudget` issue with the value
 	 *   `{ owner: "scheduler", stepBudget }`

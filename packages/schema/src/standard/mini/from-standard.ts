@@ -27,7 +27,7 @@ export const EMPTY_FAILURE_MESSAGE: string = "Validation failed without issues";
  * Wraps any Standard Schema v1 (Zod, Valibot, ArkType…) as a `Schema`, so it
  * composes with `pipe`, `map` and the composites.
  *
- * Each Standard issue becomes an `Issues` entry: its `path` is normalised to
+ * Each Standard issue becomes an `Issues` entry: its `path` is normalized to
  * `PropertyKey`s (a `{ key }` segment becomes its key, and a missing path is
  * the root), and the issue itself is the entry's error. A `Promise` from
  * `validate` makes the parse asynchronous; any other result keeps it
@@ -93,7 +93,7 @@ function toResult<O>(
 	return Err(new Issues([locate(first), ...rest.map(locate)]));
 }
 
-/** Places a Standard issue at its path, normalised to `PropertyKey`s. */
+/** Places a Standard issue at its path, normalized to `PropertyKey`s. */
 function locate(issue: StandardIssue): Located<StandardIssue> {
 	return {
 		path: (issue.path ?? []).map((segment) =>

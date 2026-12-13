@@ -1,5 +1,5 @@
 // A runner for process.test.ts: runs a sleeping command (with a sleeping
-// grandchild) and prints both pids, then waits to be signalled.
+// grandchild) and prints both pids, then waits to be signaled.
 import { runCommand } from "../process.ts";
 
 const pidFile = await Deno.makeTempFile({ prefix: "ci-run-sleeper-" });

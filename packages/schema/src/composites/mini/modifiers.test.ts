@@ -157,7 +157,7 @@ Deno.test("optional and nullable widen the input and output types", () => {
 	assertType<IsExact<ErrorOf<typeof orNull>, typeof NOT_TEXT>>(true);
 });
 
-/** A labelled tree, for the recursive schema below. */
+/** A labeled tree, for the recursive schema below. */
 interface Tree {
 	label: string;
 	children: Tree[];
