@@ -347,7 +347,8 @@ public and no instance of it is (see
 ### Sealed box
 
 `Sealed`: what a [sealer](#sealer)'s `seal` returns, a frozen object with no
-own properties, held by a value under the registered `sealed` key. Only the
+own properties, held by a value in its slot, the registered `sealed` key,
+which `sealInto` makes impossible to write, redefine or delete. Only the
 sealer that made it opens it: not a Proxy of it, a forged look-alike, another
 copy's sealer, or a box built through its `constructor`.
 

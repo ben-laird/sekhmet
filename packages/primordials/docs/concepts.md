@@ -135,21 +135,27 @@ class that declares it reads it.
 `sealer<T>()` gives a package that place. Each call makes a pair of functions
 over a private brand of its own: `seal(value)` returns a box, frozen and with
 no own properties, and `unseal(box)` returns the value for a box that sealer
-made, or `undefined` for anything else. A package makes its sealers in a
-module its export map doesn't list and never hands them out, and each value
-keeps its box under the registered `sealed` key.
+made, or `undefined` for anything else. A package makes its sealers at module
+load, in a module its export map doesn't list, and never hands them out.
+Each value keeps its box in its slot, the registered `sealed` key, put there
+by `sealInto`.
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { sealed, sealer, type Sealed } from "@sekhmet/primordials/seal";
+import {
+	sealed,
+	sealer,
+	sealInto,
+	type Sealed,
+} from "@sekhmet/primordials/seal";
 
 const kernels = sealer<{ readonly deliver: (value: number) => void }>();
 
 class View {
-	readonly [sealed]: Sealed;
+	declare readonly [sealed]: Sealed;
 
 	constructor(deliver: (value: number) => void) {
-		this[sealed] = kernels.seal({ deliver });
+		sealInto({ target: this, box: kernels.seal({ deliver }) });
 	}
 }
 
@@ -177,6 +183,10 @@ assertEquals(
   is the empty `Sealed` class.
 - **A copied box grants what holding the value already did.** Spreading a
   value copies the box itself, not what's in it.
+- **The slot stays put.** A value is often shared, so whoever holds it must
+  not swap its box for one of their own, rebinding it for every other holder.
+  `readonly` is TypeScript's alone; `sealInto` defines the slot as a property
+  that can't be written, redefined or deleted.
 - **`unseal` doesn't panic.** It returns `undefined`, and each package turns
   that into an issue of its own, such as `nun/ForeignView`.
 - **Exporting `sealer` exports no sealer.** The mechanism is public; every

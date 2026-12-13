@@ -101,16 +101,21 @@ export interface Sealer<T> {
  * @example
  * ```ts
  * import { assert, assertEquals } from "@std/assert";
- * import { sealed, sealer, type Sealed } from "@sekhmet/primordials/seal";
+ * import {
+ * 	sealed,
+ * 	sealer,
+ * 	sealInto,
+ * 	type Sealed,
+ * } from "@sekhmet/primordials/seal";
  *
  * // A value hands out its box under `sealed`; its secrets stay inside.
  * const secrets = sealer<{ token: string }>();
  *
  * class Account {
- * 	readonly [sealed]: Sealed;
+ * 	declare readonly [sealed]: Sealed;
  *
  * 	constructor(token: string) {
- * 		this[sealed] = secrets.seal({ token });
+ * 		sealInto({ target: this, box: secrets.seal({ token }) });
  * 	}
  * }
  *
@@ -167,5 +172,69 @@ export function sealer<T>(): Sealer<T> {
 		unseal: freeze((box: unknown): T | undefined => {
 			return Box.open(box);
 		}),
+	});
+}
+
+/** What {@linkcode sealInto} takes: the value, and the box it will hold. */
+export interface SealIntoParams {
+	/** The value that holds the box, usually `this` in a constructor. */
+	readonly target: object;
+	/** The box, from the package's own sealer. */
+	readonly box: Sealed;
+}
+
+/**
+ * Puts a box in a value's slot, the `sealed` key, as a property that can't be
+ * written, redefined or deleted. TypeScript's `readonly` stops none of that at
+ * run time: a plain `this[sealed] = box` lets anyone holding a shared value
+ * swap its box for one of their own, rebinding it for every other holder.
+ *
+ * Call it once per value, as the value is built, and declare the slot on the
+ * class with `declare readonly [sealed]: Sealed`, which emits no field. Giving it a value that
+ * already holds a box, or one that can't be extended, throws the engine's
+ * `TypeError`: a bug in the caller.
+ *
+ * @param params The value, and the box it will hold
+ *
+ * @example
+ * ```ts
+ * import { assert, assertFalse } from "@std/assert";
+ * import {
+ * 	sealed,
+ * 	sealer,
+ * 	sealInto,
+ * 	type Sealed,
+ * } from "@sekhmet/primordials/seal";
+ *
+ * const secrets = sealer<{ token: string }>();
+ *
+ * class Account {
+ * 	declare readonly [sealed]: Sealed;
+ *
+ * 	constructor(token: string) {
+ * 		sealInto({ target: this, box: secrets.seal({ token }) });
+ * 	}
+ * }
+ *
+ * const shared = new Account("alice");
+ * const theirs = new Account("mallory");
+ *
+ * assertFalse(
+ * 	Reflect.set(shared, sealed, theirs[sealed]),
+ * 	"a holder should not be able to swap the box",
+ * );
+ *
+ * assert(
+ * 	secrets.unseal(shared[sealed])?.token === "alice",
+ * 	"the value should keep its own box",
+ * );
+ * ```
+ */
+export function sealInto({ target, box }: SealIntoParams): void {
+	defineProperty(target, sealed, {
+		value: box,
+		writable: false,
+		enumerable: true,
+		configurable: false,
 	});
 }

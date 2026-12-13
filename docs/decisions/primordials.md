@@ -176,7 +176,7 @@ in `.claude/patterns.md`, "Access tiers"):
    because each package keeps its own unsealer private.
 
 **Tier 3's mechanism: `sealer()`.** `@sekhmet/primordials/seal` exports
-`sealer<T>()`, `Sealer<T>`, `Sealed` and `sealed`. Each call makes a new class
+`sealer<T>()`, `Sealer<T>`, `Sealed`, `sealed` and `sealInto`. Each call makes a new class
 with `#private` fields, so each sealer has a brand of its own and holds no
 collection of its boxes; a module-level `const kernel = sealer()` holds no
 mutable state. `seal(value)` returns a frozen box with no own keys;
@@ -196,6 +196,15 @@ issues and each package raises its own.
   where it wants one; `unseal` checks at run time, which is what counts. A
   real `#private` member on `Sealed` would make the type nominal, at the cost
   of a field on every box. Left out, for the owner to confirm.
+- **The slot can't be written (`sealInto`).** A review found that the pattern
+  first taught, `readonly [sealed]: Sealed` assigned in the constructor, left
+  a writable, configurable property: `readonly` is TypeScript's alone, so
+  anyone holding a shared value could `Reflect.set` its box to one of their
+  own and rebind it for every other holder. `sealInto({ target, box })`
+  defines the slot non-writable and non-configurable (enumerable, like the
+  class field it replaces), throws the engine's `TypeError` on a second fill,
+  and returns nothing, since narrowing `target`'s type would need a cast; a
+  class declares the slot with `declare readonly [sealed]: Sealed`.
 
 **Tier 2 in primordials.** `Subtle`/`useSubtle` will be retired (nothing uses
 them, and their docs claimed only `useSubtle` reaches the creator while the

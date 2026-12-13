@@ -37,6 +37,10 @@ the code names it. Terms Sekhmet's packages share, such as
 - **Sealed key** (`sealed`): the registered symbol
   `Symbol.for("@sekhmet/sealed@1")` a value holds its one sealed box under.
   Anyone can name it; it guards nothing, since only the sealer opens the box.
+- **Slot** (`sealInto`, `SealIntoParams`): a value's `sealed` property, which
+  holds its box. `sealInto({ target, box })` fills it as a property that
+  can't be written, redefined or deleted, so no holder of a shared value can
+  swap its box; TypeScript's `readonly` alone doesn't stop that.
 - **Subtle** (`Subtle<T, U>`): a wrapper around a creator function, called
   with `useSubtle`. It keeps the creator off the object's named properties,
   but hides nothing: its key is exported, so any code reaches the creator.

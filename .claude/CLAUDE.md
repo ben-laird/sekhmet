@@ -229,7 +229,8 @@ Packages (`packages/`):
   subtle API; `sealer` at `@sekhmet/primordials/seal`, a `Sealer` whose
   `seal` makes a frozen `Sealed` box with no own keys and whose `unseal`
   opens only its own boxes, `undefined` for any other, so a package keeps its
-  intrinsics under the registered `sealed` key; `Subtle`, slated for
+  intrinsics under the registered `sealed` key, a slot `sealInto` fills for
+  good; `Subtle`, slated for
   retirement (#357); `block`, `define`, and the `Panic` class with
   `panic()`/`panicWithoutCause()` at `@sekhmet/primordials/panic`); it
   depends on no other package. Its decision record is
@@ -377,9 +378,10 @@ package-name/
   home of a package's intrinsics.
 - `getStructParams<T>()`: reads a `Struct<T>`'s params (subtle API).
 - `sealer<T>()` (`@sekhmet/primordials/seal`): tier 3's mechanism. Each
-  package keeps its sealers private; a value holds one `Sealed` box under
-  `sealed`, and an entry point unseals a caller's value before trusting it
-  (patterns.md, "Access tiers").
+  package keeps its sealers private; a value holds one `Sealed` box in its
+  `sealed` slot, filled with `sealInto({ target, box })` (never
+  `this[sealed] = …`: `readonly` doesn't stop a write), and an entry point
+  unseals a caller's value before trusting it (patterns.md, "Access tiers").
 - `Panic<T>`, `panic()`, `panicWithoutCause()`: The throw for a broken
   invariant; import them from `@sekhmet/panic` unless the package sits below it.
 
