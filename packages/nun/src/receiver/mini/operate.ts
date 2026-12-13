@@ -292,7 +292,7 @@ function build<A, Q, T, R, S>({
 	const upstream: Subscription<Q> = attach<A, Q>({
 		observe: params[OBSERVE],
 		panics,
-		into: node,
+		into: node.feed(),
 		observer: (signal) => {
 			if (early !== undefined) {
 				early.push(signal);
@@ -317,7 +317,7 @@ function build<A, Q, T, R, S>({
 				},
 				forward,
 				census,
-				into: node,
+				into: node.feed(),
 				panics,
 			});
 			return start(sink);

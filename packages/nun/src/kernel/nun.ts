@@ -334,7 +334,7 @@ type Mail<T, R> = Signal<T, R> | { readonly greet: Entry<T, R> } | (() => void);
  * @template T The type of the values
  * @template R The type of the end
  */
-export class Nun<T, R> implements Feed {
+export class Nun<T, R> {
 	readonly #panics: PanicBoundary;
 	readonly #entries: Set<Entry<T, R>> = new Set();
 	readonly #mailbox: Mail<T, R>[] = [];
@@ -347,6 +347,7 @@ export class Nun<T, R> implements Feed {
 	#source: Feed | undefined;
 	#moreSources: Feed[] | undefined;
 	#place: Place | undefined;
+	#feed: Feed | undefined;
 	readonly #label: string | undefined;
 	readonly #trace: NodeTrace | undefined;
 
@@ -580,11 +581,37 @@ export class Nun<T, R> implements Feed {
 	}
 
 	/**
-	 * Records a source: an observer feeding this node attached to it.
+	 * The node as an observer's `into` sees it: a frozen view of closures
+	 * that records and forgets sources and reads the node's place and
+	 * subject, built once. It is what the node hands the node it feeds, and
+	 * what operators link with, never the node itself, so nothing that holds
+	 * a feed can deliver, observe or reach the node's tracer.
 	 *
-	 * @param source The node it reads
+	 * @returns Its feed
 	 */
-	addSource(source: Feed): void {
+	feed(): Feed {
+		if (this.#feed !== undefined) {
+			return this.#feed;
+		}
+		const feed: Feed = Object.freeze({
+			place: () => this.place(),
+			addSource: (source: Feed) => {
+				this.#addSource(source);
+			},
+			removeSource: (source: Feed) => {
+				this.#removeSource(source);
+			},
+			subject: (tracer: Tracer) => {
+				const trace = this.#trace;
+				return trace?.tracer === tracer ? trace.id : undefined;
+			},
+		});
+		this.#feed = feed;
+		return feed;
+	}
+
+	/** Records a source: an observer feeding this node attached to it. */
+	#addSource(source: Feed): void {
 		if (this.#source === undefined) {
 			this.#source = source;
 			return;
@@ -593,24 +620,8 @@ export class Nun<T, R> implements Feed {
 		this.#moreSources.push(source);
 	}
 
-	/**
-	 * The node's subject id, if `tracer` traces it.
-	 *
-	 * @param tracer The tracer asking
-	 * @returns The id it gave the node, or `undefined`
-	 */
-	subject(tracer: Tracer): SubjectId | undefined {
-		const trace = this.#trace;
-		return trace?.tracer === tracer ? trace.id : undefined;
-	}
-
-	/**
-	 * Forgets one link to a source: an observer feeding this node detached
-	 * from it.
-	 *
-	 * @param source The node it read
-	 */
-	removeSource(source: Feed): void {
+	/** Forgets one link to a source: an observer feeding this node detached. */
+	#removeSource(source: Feed): void {
 		const more = this.#moreSources;
 		if (this.#source === source) {
 			this.#source = more?.shift();
@@ -639,7 +650,7 @@ export class Nun<T, R> implements Feed {
 
 	#attach(entry: Entry<T, R>): void {
 		this.#entries.add(entry);
-		entry.into?.addSource(this);
+		entry.into?.addSource(this.feed());
 		this.#changed("joined");
 		const trace = this.#trace;
 		if (trace !== undefined && entry.into !== undefined) {
@@ -649,7 +660,7 @@ export class Nun<T, R> implements Feed {
 
 	#detach(entry: Entry<T, R>): void {
 		if (this.#entries.delete(entry)) {
-			entry.into?.removeSource(this);
+			entry.into?.removeSource(this.feed());
 			this.#changed("left");
 			const trace = this.#trace;
 			if (trace !== undefined && entry.into !== undefined) {
