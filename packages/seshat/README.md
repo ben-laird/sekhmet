@@ -78,7 +78,9 @@ assertEquals(notified, []); // and nobody heard about them
   anything else but a `Result` (`seshat/NotAResult`), each after rolling
   back, a handle used after its transaction settled
   (`seshat/TransactionSettled`), an outer handle used while a savepoint is
-  open (`seshat/NotInnermost`).
+  open (`seshat/NotInnermost`), and a registration or a `transact` from an
+  undo entry while a rollback runs (`seshat/WriteDuringRollback`, reported
+  among the `RollbackFailed` failures).
 
 ## Where a transaction lives
 

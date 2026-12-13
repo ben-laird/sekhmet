@@ -129,14 +129,15 @@ Every panic is raised from an `@sekhmet/issue` issue with `raiseToPanic`
 (or made with `toPanic`, for `seshat/AsyncBody`, which the rollback carries
 as its reason before it is thrown), named after its code:
 
-| Panic                               | When                                                          | Issue value                                  |
-| ----------------------------------- | ------------------------------------------------------------- | -------------------------------------------- |
-| `Panic (seshat/RollbackFailed)`     | One or more undo-log entries threw; every entry still ran     | `RollbackFailedInfo`, `{ reason, failures }` |
-| `Panic (seshat/CommitHooksThrew)`   | Two or more commit hooks threw; the state stays committed     | `CommitHooksThrewInfo`, `{ thrown }`         |
-| `Panic (seshat/AsyncBody)`          | The body returned a thenable                                  | `undefined`                                  |
-| `Panic (seshat/NotAResult)`         | The body returned anything else that isn't a `Result`         | `{ returned, cause }`                        |
-| `Panic (seshat/TransactionSettled)` | A handle was used after its transaction settled               | `{ operation, depth }`                       |
-| `Panic (seshat/NotInnermost)`       | An outer handle was used while a savepoint inside it was open | `{ operation, depth, innermost }`            |
+| Panic                                | When                                                               | Issue value                                  |
+| ------------------------------------ | ------------------------------------------------------------------ | -------------------------------------------- |
+| `Panic (seshat/RollbackFailed)`      | One or more undo-log entries threw; every entry still ran          | `RollbackFailedInfo`, `{ reason, failures }` |
+| `Panic (seshat/CommitHooksThrew)`    | Two or more commit hooks threw; the state stays committed          | `CommitHooksThrewInfo`, `{ thrown }`         |
+| `Panic (seshat/AsyncBody)`           | The body returned a thenable                                       | `undefined`                                  |
+| `Panic (seshat/NotAResult)`          | The body returned anything else that isn't a `Result`              | `{ returned, cause }`                        |
+| `Panic (seshat/TransactionSettled)`  | A handle was used after its transaction settled                    | `{ operation, depth }`                       |
+| `Panic (seshat/NotInnermost)`        | An outer handle was used while a savepoint inside it was open      | `{ operation, depth, innermost }`            |
+| `Panic (seshat/WriteDuringRollback)` | A registration or a `transact` on the context while a rollback ran | `{ operation, depth }`                       |
 
 - **A failed rollback is always a `RollbackFailed`,** even with one failure,
   and even when the body itself threw: the panic replaces the body's payload,
@@ -224,3 +225,28 @@ returned and what reading it threw). Either way the transaction rolls back
 first, carrying the panic as its `Panicked` reason, then throws it. A
 refused thenable is left alone: if it rejects later, the rejection is the
 caller's.
+
+## 12. A rollback runs on the stack, and accepts no writes
+
+_Owner-confirmed on 2026-12-12 (#345, option (b) of review). Implemented
+2026-12-12._
+
+A rollback used to run after its transaction was popped, so an undo entry
+that called `current(context)` found the parent (or nothing) and could
+register with it: a savepoint's restore would land in the outer undo log,
+or an outermost one would write outside any transaction and notify at once.
+Now a rollback runs while its transaction is still on the stack, marked as
+rolling back, and it is popped once every entry has run, even when entries
+threw. During that time `current(context)` returns the rolling-back
+transaction, and any registration on the context (`onRollback`,
+`onCommit`, `enlist`, through `current` or a kept handle) or a nested
+`transact` on it panics with `seshat/WriteDuringRollback`, whose value is
+`{ operation, depth }` (`depth` is the transaction rolling back). An undo
+entry restores directly and never registers. The panic is thrown inside the
+entry, so it is collected with the other failures and surfaces in the
+`seshat/RollbackFailed` panic. Commit hooks are unchanged: they run after
+the stack is empty.
+
+The options were (a) keep popping first and document it, (b) this, and (c)
+let entries register with the parent. (b) makes a misplaced restore a loud
+bug instead of a silent write to the wrong log.

@@ -24,6 +24,7 @@ import {
 	raiseNotInnermost,
 	raiseRollbackFailed,
 	raiseTransactionSettled,
+	raiseWriteDuringRollback,
 } from "./failures.ts";
 
 /**
@@ -171,8 +172,14 @@ interface Level {
 	readonly commits: Entry[];
 	/** The keys of the participants enlisted in it, or handed up to it. */
 	readonly keys: Set<object>;
-	/** Whether its `transact` has returned or thrown: it accepts nothing then. */
-	settled: boolean;
+	/** How many transactions enclose it on its context. */
+	readonly depth: number;
+	/**
+	 * Where it is in its life: `Open` while its body runs, `RollingBack`
+	 * while its undo log runs (still on the stack, accepting nothing), and
+	 * `Settled` once popped.
+	 */
+	phase: "Open" | "RollingBack" | "Settled";
 }
 
 /**
@@ -241,6 +248,9 @@ export function transactionContext(): TransactionContext {
  * Finds the innermost open transaction on a context. A participant that
  * holds the context calls it beside each write, and registers with the
  * transaction it finds; with none open, it writes and notifies at once.
+ * While a transaction rolls back, `current` still finds it, and any
+ * registration with it panics with `seshat/WriteDuringRollback`: an undo
+ * entry restores directly, and never registers.
  *
  * @param context The context to look on
  * @returns `Some` of the innermost open transaction, or `None`
@@ -293,6 +303,13 @@ export function current(context: TransactionContext): Option<Transaction> {
  * Registering with a handle whose transaction has settled panics with
  * `seshat/TransactionSettled`, and with an outer handle while a savepoint is
  * open, `seshat/NotInnermost`.
+ *
+ * A rollback runs while its transaction is still on the stack, marked as
+ * rolling back: `current(context)` finds that transaction, and any
+ * registration with it (or with any handle on the context), or a nested
+ * `transact` on the context, panics with `seshat/WriteDuringRollback`. An
+ * undo entry restores directly; it never registers. The transaction is
+ * popped once its undo log has run, even when the rollback fails.
  *
  * A `transact` on a context that already has one open is a savepoint: an
  * `Err` undoes only what it registered, and an `Ok` hands its undo log and
@@ -351,28 +368,33 @@ function transactOn<T, E>({
 	readonly run: (tx: Transaction) => mini.Result<T, E>;
 }): Result<T, E> {
 	const parent = levels.at(-1);
+	if (parent?.phase === "RollingBack") {
+		raiseWriteDuringRollback({ operation: "transact", depth: parent.depth });
+	}
 	const level = openLevel(levels);
 
 	let returned: mini.Result<T, E>;
 	try {
 		returned = run(level.transaction);
 	} catch (thrown: unknown) {
-		settle({ levels, level });
-		rollBack({ level, reason: Panicked(thrown) });
+		rollBack({ levels, level, reason: Panicked(thrown) });
 		throw thrown;
 	}
-	settle({ levels, level });
 
 	const ending = endingOf(returned);
 	if (ending.kind === "Refused") {
-		rollBack({ level, reason: Panicked(ending.panic) });
+		rollBack({ levels, level, reason: Panicked(ending.panic) });
 		throw ending.panic;
 	}
 
 	const { result } = ending;
 	if (result.isErr()) {
-		rollBack({ level, reason: Aborted(result.unwrapErr()) });
-	} else if (parent === undefined) {
+		rollBack({ levels, level, reason: Aborted(result.unwrapErr()) });
+		return result;
+	}
+
+	settle({ levels, level });
+	if (parent === undefined) {
 		runCommitHooks(level.commits);
 	} else {
 		handUp({ child: level, parent });
@@ -387,13 +409,21 @@ function openLevel(levels: Level[]): Level {
 	const commits: Entry[] = [];
 	const keys = new Set<object>();
 
-	/** Panics unless this transaction is open and the innermost. */
+	/**
+	 * Panics unless this transaction is open and the innermost, and nothing
+	 * on its context is rolling back.
+	 */
 	const assertWritable = (operation: string): void => {
-		if (level.settled) raiseTransactionSettled({ operation, depth });
+		if (level.phase === "Settled") {
+			raiseTransactionSettled({ operation, depth });
+		}
 
-		const innermost = levels.length - 1;
-		if (innermost !== depth) {
-			raiseNotInnermost({ operation, depth, innermost });
+		const innermost = levels.at(-1);
+		if (innermost?.phase === "RollingBack") {
+			raiseWriteDuringRollback({ operation, depth: innermost.depth });
+		}
+		if (levels.length - 1 !== depth) {
+			raiseNotInnermost({ operation, depth, innermost: levels.length - 1 });
 		}
 	};
 
@@ -401,7 +431,8 @@ function openLevel(levels: Level[]): Level {
 		undo,
 		commits,
 		keys,
-		settled: false,
+		depth,
+		phase: "Open",
 		transaction: {
 			depth: () => depth,
 			onRollback: (run) => {
@@ -439,8 +470,8 @@ function openLevel(levels: Level[]): Level {
 }
 
 /**
- * Pops a transaction whose body has ended off `levels` and marks it
- * settled, so its handle accepts nothing more.
+ * Pops a transaction off `levels` once it has committed or rolled back, and
+ * marks it settled, so its handle accepts nothing more.
  */
 function settle({
 	levels,
@@ -450,7 +481,7 @@ function settle({
 	readonly level: Level;
 }): void {
 	levels.pop();
-	level.settled = true;
+	level.phase = "Settled";
 }
 
 /**
@@ -494,16 +525,22 @@ function isThenable(value: unknown): boolean {
 }
 
 /**
- * Runs a transaction's undo log, newest entry first. Every entry runs even
- * if one throws; then, if any threw, it panics with `seshat/RollbackFailed`.
+ * Runs a transaction's undo log, newest entry first, while the transaction
+ * is still on the stack, marked as rolling back, so a registration from an
+ * entry panics. Every entry runs even if one throws; then the transaction
+ * is popped and, if any entry threw, it panics with
+ * `seshat/RollbackFailed`.
  */
 function rollBack({
+	levels,
 	level,
 	reason,
 }: {
+	readonly levels: Level[];
 	readonly level: Level;
 	readonly reason: RollbackReason;
 }): void {
+	level.phase = "RollingBack";
 	const failures: unknown[] = [];
 	for (let index = level.undo.length - 1; index >= 0; index--) {
 		try {
@@ -512,6 +549,7 @@ function rollBack({
 			failures.push(failure);
 		}
 	}
+	settle({ levels, level });
 	if (failures.length > 0) raiseRollbackFailed({ reason, failures });
 }
 

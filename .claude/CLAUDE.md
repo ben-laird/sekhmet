@@ -304,7 +304,9 @@ Packages (`packages/`):
   failures in run order; `isRollbackFailedPanic`),
   `seshat/CommitHooksThrew` (several hooks threw; one is rethrown
   unchanged), `seshat/AsyncBody`, `seshat/NotAResult`, and the misuses
-  `seshat/TransactionSettled` and `seshat/NotInnermost`. Its decision
+  `seshat/TransactionSettled`, `seshat/NotInnermost` and
+  `seshat/WriteDuringRollback` (a registration or `transact` from an undo
+  entry: a rollback runs on the stack). Its decision
   record is
   `docs/decisions/seshat.md`
 - `@sekhmet/vow`: `Vow`, a synchronous promise-like value built on `Enum`;

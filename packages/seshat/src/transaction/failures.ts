@@ -3,8 +3,8 @@
  * rollback whose entries threw (`seshat/RollbackFailed`), several commit
  * hooks that threw (`seshat/CommitHooksThrew`), a body that returned a
  * thenable (`seshat/AsyncBody`) or something else that isn't a `Result`
- * (`seshat/NotAResult`), and the misuses `seshat/TransactionSettled`
- * and `seshat/NotInnermost`.
+ * (`seshat/NotAResult`), and the misuses `seshat/TransactionSettled`,
+ * `seshat/NotInnermost` and `seshat/WriteDuringRollback`.
  *
  * @module
  */
@@ -104,9 +104,12 @@ export interface CommitHooksThrewInfo {
 	readonly thrown: readonly unknown[];
 }
 
-/** The facts of a `seshat/TransactionSettled` or `seshat/NotInnermost` issue. */
+/**
+ * The facts of a `seshat/TransactionSettled`, `seshat/NotInnermost` or
+ * `seshat/WriteDuringRollback` issue.
+ */
 interface MisuseInfo {
-	/** The handle method called: `onRollback`, `onCommit` or `enlist` */
+	/** What was called: `onRollback`, `onCommit`, `enlist` or `transact` */
 	readonly operation: string;
 	/** The depth of the transaction whose handle was used */
 	readonly depth: number;
@@ -203,6 +206,26 @@ export function raiseTransactionSettled(info: MisuseInfo): never {
 		}),
 		{
 			message: `tx.${info.operation} was called on a settled transaction (depth ${info.depth}).`,
+		},
+	);
+}
+
+/**
+ * Panics for a registration, or a nested `transact`, while a transaction on
+ * the context rolls back: `depth` is the one rolling back.
+ */
+export function raiseWriteDuringRollback(info: MisuseInfo): never {
+	let call = `tx.${info.operation}`;
+	if (info.operation === "transact") call = "transact";
+	return raiseToPanic(
+		issue<MisuseInfo>({
+			code: "seshat/WriteDuringRollback",
+			message: "A transaction was written to while it rolled back.",
+			hint: "An undo entry restores directly: it never registers with a transaction or opens one.",
+			value: info,
+		}),
+		{
+			message: `${call} was called while the transaction at depth ${info.depth} rolled back.`,
 		},
 	);
 }

@@ -66,6 +66,10 @@ code names it. Terms Sekhmet's packages share, such as
   up, in order.
 - **Settled**: a transaction whose `transact` has returned or thrown. Its
   handle accepts nothing more (`seshat/TransactionSettled`).
+- **Rolling back**: a transaction whose undo log is running. It is still on
+  the stack, so `current(context)` finds it, but it accepts nothing: a
+  registration on the context, or a `transact` on it, panics
+  (`seshat/WriteDuringRollback`). It is popped once every entry has run.
 - **Innermost transaction**: the newest open transaction on a context, the
   only one that accepts registrations; an outer handle used while a
   savepoint is open panics (`seshat/NotInnermost`).

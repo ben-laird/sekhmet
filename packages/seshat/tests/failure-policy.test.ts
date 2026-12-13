@@ -2,14 +2,15 @@
  * When participants fail: a throwing undo-log entry still lets the rest run,
  * then one `seshat/RollbackFailed` panic names why the transaction was
  * rolling back; throwing commit hooks leave the state committed; an async
- * body, a settled handle and an outer handle each panic with their own
- * issue. Exercises `@sekhmet/seshat` and `@sekhmet/issue`.
+ * body, a settled handle, an outer handle and a registration from an undo
+ * entry each panic with their own issue. Exercises `@sekhmet/seshat` and `@sekhmet/issue`.
  */
 
 import { Err, Ok } from "@sekhmet/enum/result";
 import { Issue, readIssue } from "@sekhmet/issue/issue";
 import { Panic, panic } from "@sekhmet/panic";
 import {
+	current,
 	isCommitHooksThrewPanic,
 	isRollbackFailedPanic,
 	type Transaction,
@@ -365,5 +366,148 @@ Deno.test("a handle used after its transaction settled panics with TransactionSe
 		issueCode(thrown),
 		"seshat/TransactionSettled",
 		"a settled transaction should accept nothing",
+	);
+});
+
+Deno.test("an undo entry that registers panics with WriteDuringRollback", async (t) => {
+	await t.step("at the outermost transaction", () => {
+		// Given: a context, and an undo entry that enlists with the transaction
+		// current(context) finds
+		const context = transactionContext();
+		let found: number | undefined;
+
+		// When: the body rolls back
+		const thrown = thrownBy(() => {
+			return transact({
+				context,
+				run: (tx) => {
+					tx.onRollback(() => {
+						const rollingBack = current(context).unwrap();
+						found = rollingBack.depth();
+						rollingBack.enlist({
+							key: {},
+							participant: () => ({ rollback: () => {} }),
+						});
+					});
+					return Err("abandoned");
+				},
+			});
+		});
+
+		// Then: current found the rolling-back transaction, the enlist panicked
+		// with WriteDuringRollback, and the rollback reported it
+		assertEquals(found, 0, "current should find the transaction rolling back");
+
+		assert(isRollbackFailedPanic(thrown), "the rollback should fail");
+
+		const [failure] = Issue.fromMini(thrown.cause).value().failures;
+
+		assertEquals(
+			issueCode(failure),
+			"seshat/WriteDuringRollback",
+			"a registration during a rollback should panic",
+		);
+
+		assert(
+			current(context).isNone(),
+			"the transaction should be popped once its rollback ends",
+		);
+	});
+
+	await t.step("at a savepoint, leaving the outer transaction intact", () => {
+		/** What the outer transaction's commit hook records. */
+		const OUTER_PUBLISH = "outer publish";
+
+		/** What the outer transaction's later commit hook records. */
+		const LATE_PUBLISH = "late publish";
+
+		// Given: a context, an outer transaction with a commit hook, and a
+		// savepoint whose undo entry registers with current(context)
+		const context = transactionContext();
+		const published: string[] = [];
+		let inner: unknown;
+
+		// When: the savepoint rolls back, and the outer registers again and
+		// commits
+		transact({
+			context,
+			run: (outer) => {
+				outer.onCommit(() => published.push(OUTER_PUBLISH));
+				inner = thrownBy(() => {
+					return transact({
+						context,
+						run: (savepoint) => {
+							savepoint.onRollback(() => {
+								current(context)
+									.unwrap()
+									.onRollback(() => {});
+							});
+							return Err("abandoned");
+						},
+					});
+				});
+				outer.onCommit(() => published.push(LATE_PUBLISH));
+				return Ok(undefined);
+			},
+		});
+
+		// Then: the savepoint's rollback failed with WriteDuringRollback, and the
+		// outer accepted the later hook and committed both
+		assert(
+			isRollbackFailedPanic(inner),
+			"the savepoint's rollback should fail",
+		);
+
+		const [failure] = Issue.fromMini(inner.cause).value().failures;
+
+		assertEquals(
+			issueCode(failure),
+			"seshat/WriteDuringRollback",
+			"a registration during a savepoint's rollback should panic",
+		);
+
+		assertEquals(
+			published,
+			[OUTER_PUBLISH, LATE_PUBLISH],
+			"the outer transaction should be uncorrupted",
+		);
+	});
+});
+
+Deno.test("a transact inside an undo entry panics with WriteDuringRollback", () => {
+	// Given: a context, and an undo entry that opens a transaction on it
+	const context = transactionContext();
+	let opened = false;
+
+	// When: the body rolls back
+	const thrown = thrownBy(() => {
+		return transact({
+			context,
+			run: (tx) => {
+				tx.onRollback(() => {
+					transact({
+						context,
+						run: () => {
+							opened = true;
+							return Ok(undefined);
+						},
+					});
+				});
+				return Err("abandoned");
+			},
+		});
+	});
+
+	// Then: the nested body never ran, and the rollback reported the panic
+	assert(!opened, "no transaction should open during a rollback");
+
+	assert(isRollbackFailedPanic(thrown), "the rollback should fail");
+
+	const [failure] = Issue.fromMini(thrown.cause).value().failures;
+
+	assertEquals(
+		issueCode(failure),
+		"seshat/WriteDuringRollback",
+		"a transact during a rollback should panic",
 	);
 });

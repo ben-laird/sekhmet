@@ -57,6 +57,18 @@ snapshot taken before the write. A snapshot is just one entry, so the two
 styles mix in one transaction. Inverse operations cost one entry per write;
 a snapshot costs a copy, which is why seshat offers keyed participants.
 
+An undo entry restores directly: it writes the old state back, and never
+registers anything. While its undo log runs, a transaction stays on the
+stack, marked as rolling back, so `current(context)` still finds it; but
+any registration with it (`onRollback`, `onCommit`, `enlist`), or with any
+handle on the context, and any `transact` on the context, panics with
+`seshat/WriteDuringRollback`. The panic is collected like any other failing
+entry, so it surfaces as one of the `seshat/RollbackFailed` failures. The
+transaction is popped once every entry has run, so the transaction around
+it, if any, is still the innermost and carries on. A participant that
+restores through the same code path it writes through must check, or
+restore underneath it.
+
 ### Keyed participants: one snapshot for many writes
 
 A resource written a thousand times in one transaction shouldn't take a
