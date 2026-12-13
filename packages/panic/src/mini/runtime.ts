@@ -115,7 +115,7 @@ export interface PanicRuntime {
 	 *
 	 * A returned thenable is adopted, as `await` does: its value is the `Ok`,
 	 * and its rejection, or a `then` that throws, is `Panicked`, matching
-	 * "throw means panic". A thenable it fulfils with is followed in turn,
+	 * "throw means panic". A thenable it fulfills with is followed in turn,
 	 * and only the first callback of each counts. By design, its `then` is
 	 * read once and called at once, inside `catchUnwind`, not on a microtask
 	 * as `await` would: one that calls back synchronously settles the vow
@@ -153,7 +153,7 @@ export interface PanicRuntime {
 	 * rejects inside its own `then` call, or a `then` that throws, has a
 	 * caller: then the `Panic (panic/HookFailure)` escapes `catchUnwind` itself.
 	 *
-	 * @template T The value `fn` returns, or its thenable fulfils with
+	 * @template T The value `fn` returns, or its thenable fulfills with
 	 * @param fn The work to run, sync or async
 	 * @returns A vow of `Ok` of the value, or `Panicked` of a `Panic`; settled
 	 *   already when `fn` was sync
@@ -549,7 +549,7 @@ function raiseHookFailure(failure: HookFailureInfo): never {
 
 /**
  * Adopts `thenable` as `await` does: it calls `then` once, follows a
- * thenable it fulfils with, and heeds only the first callback of each. A
+ * thenable it fulfills with, and heeds only the first callback of each. A
  * rejection, or a `then` that throws, is wrapped if it is foreign, reported,
  * and settled as `Panicked`. If the hook throws, the vow still settles, then the `Panic (panic/HookFailure)`
  * escapes the callback, as an unhandled rejection in a promise's. When the
@@ -585,7 +585,7 @@ function adopt<T>({
 	};
 	const follow = (next: Then<T>): void => {
 		let called = false;
-		const fulfil = (value: T): void => {
+		const fulfill = (value: T): void => {
 			if (called) return;
 			called = true;
 			let nested: Returned<T>;
@@ -619,7 +619,7 @@ function adopt<T>({
 			};
 		};
 		try {
-			next(own(fulfil), own(reject));
+			next(own(fulfill), own(reject));
 		} catch (payload: unknown) {
 			if (escaped !== undefined) throw escaped.thrown;
 			reject(payload);

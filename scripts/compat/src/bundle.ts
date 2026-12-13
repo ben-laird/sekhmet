@@ -1,7 +1,7 @@
 /**
  * Builds the suite bundle: finds every package and integration test file,
  * renders the suite entry, bundles it to plain ESM with `deno bundle` (which
- * honours the workspace import maps) and writes the launchers beside it.
+ * honors the workspace import maps) and writes the launchers beside it.
  *
  * @module
  */

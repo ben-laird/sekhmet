@@ -1,6 +1,6 @@
 /**
  * How `number` accepts finite numbers, admits NaN and ±Infinity only when
- * asked to, honours its bounds, and coerces when `coerce` is set.
+ * asked to, honors its bounds, and coerces when `coerce` is set.
  */
 
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
@@ -104,7 +104,7 @@ Deno.test("number's options don't change its types", () => {
 	assertType<IsExact<ErrorOf<typeof schema>, SchemaIssue>>(true);
 });
 
-Deno.test("number honours min and max, with each bound's inclusivity", () => {
+Deno.test("number honors min and max, with each bound's inclusivity", () => {
 	/** The inclusive minimum. */
 	const MIN = 0;
 

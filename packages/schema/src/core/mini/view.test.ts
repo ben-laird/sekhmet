@@ -30,51 +30,51 @@ import {
 const panics = definePanicRuntime();
 
 const text = new Schema({ parse: (input: string) => Ok(input) });
-const Labelled = nodeKind<{ readonly label: string }>({ name: "Labelled" });
+const Labeled = nodeKind<{ readonly label: string }>({ name: "Labeled" });
 
 Deno.test("viewed builds the schema init describes, with the view's own properties", () => {
 	// Given: a schema's init, and a view holding its child
 	const node = custom({
-		kind: Labelled,
+		kind: Labeled,
 		data: { label: "a" },
 		children: [text],
 	});
 
 	// When: building the viewed schema
-	const labelled = viewed({
+	const labeled = viewed({
 		init: { run: getStructParams(text).run, node },
 		view: { text },
 	});
 
 	// Then: it is a Schema parsing as init says, whose view is the child itself
-	assertType<IsExact<Output<typeof labelled>, string>>(true);
+	assertType<IsExact<Output<typeof labeled>, string>>(true);
 
-	assertInstanceOf(labelled, Schema, "a viewed schema should be a Schema");
+	assertInstanceOf(labeled, Schema, "a viewed schema should be a Schema");
 
 	assertEquals(
-		unwrap(parseSync(labelled, { input: "x", panics })),
+		unwrap(parseSync(labeled, { input: "x", panics })),
 		"x",
 		"a viewed schema should parse with the run its init gives",
 	);
 
 	assertStrictEquals(
-		nodeOf(labelled),
+		nodeOf(labeled),
 		node,
 		"a viewed schema's node should be the node its init gives",
 	);
 
 	assertStrictEquals(
-		labelled.text,
+		labeled.text,
 		text,
 		"the view's child should be readable on the schema as the same schema",
 	);
 
 	assertEquals(
-		Object.keys(labelled),
+		Object.keys(labeled),
 		["text"],
 		"a viewed schema's own keys should be exactly the view's keys",
 	);
-	assertType<IsExact<typeof labelled.text, typeof text>>(true);
+	assertType<IsExact<typeof labeled.text, typeof text>>(true);
 });
 
 Deno.test("viewed keeps a view's literal types, and ViewOf reads the view back", () => {

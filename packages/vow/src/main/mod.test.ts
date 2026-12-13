@@ -308,10 +308,10 @@ Deno.test("Vow.wait bridges a main vow to a promise", async () => {
 	const waited = vow.map((text) => text.toUpperCase()).wait();
 	resolve("done");
 
-	// Then: the promise fulfils with the mapped value
+	// Then: the promise fulfills with the mapped value
 	assertEquals(
 		await waited,
 		"DONE",
-		"the promise should fulfil with the mapped value once the vow resolves",
+		"the promise should fulfill with the mapped value once the vow resolves",
 	);
 });

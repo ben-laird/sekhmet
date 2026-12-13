@@ -241,21 +241,21 @@ Deno.test("prefix distributes over concat", () => {
 	}
 });
 
-Deno.test("isIssues recognises only Issues", () => {
+Deno.test("isIssues recognizes only Issues", () => {
 	// Given: issues and other values
 	const others: unknown[] = ["a", null, [{ path: [], error: "a" }], {}];
 
 	// When: checking each
 
-	// Then: only the Issues are recognised
+	// Then: only the Issues are recognized
 	for (const found of SAMPLES) {
-		assert(isIssues(found), "every Issues should be recognised");
+		assert(isIssues(found), "every Issues should be recognized");
 	}
 
 	for (const other of others) {
 		assertFalse(
 			isIssues(other),
-			"a value that is not an Issues, even one shaped like its entries, should not be recognised",
+			"a value that is not an Issues, even one shaped like its entries, should not be recognized",
 		);
 	}
 });

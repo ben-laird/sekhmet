@@ -5,7 +5,7 @@
  * still points at something.
  *
  * A linked `playground/deno.json` is not a workspace member, so Deno treats
- * `playground/` as a standalone project and honours its `links`: every
+ * `playground/` as a standalone project and honors its `links`: every
  * `@sekhmet/*` import resolves to the linked tree's source.
  *
  * Everything here is pure; git and the file system stay in `link.ts`.

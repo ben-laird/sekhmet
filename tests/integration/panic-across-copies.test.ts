@@ -70,7 +70,7 @@ Deno.test({
 					.expectReady("the outer work is sync");
 				// {}
 
-				// Then: the panic itself travelled, with no wrapper
+				// Then: the panic itself traveled, with no wrapper
 				assertStrictEquals(
 					outcome.unwrapPanicked(),
 					panic,

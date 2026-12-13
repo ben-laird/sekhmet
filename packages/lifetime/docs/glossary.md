@@ -66,7 +66,7 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
 - **Cause** (`C`): why a lifetime ends, the value `end` takes. Each
   cleanup receives it, and the first cause wins.
 - **End** (`end(cause)`): starts a lifetime's teardown with a cause and
-  returns its `ended` signal. It is one-way, idempotent and memoised: a
+  returns its `ended` signal. It is one-way, idempotent and memoized: a
   later call changes nothing and returns the same signal.
 - **Ending** (`lifetime.ending`): the `DispatchSignal` that dispatches the
   cause when the lifetime starts ending, before any cleanup runs. Its

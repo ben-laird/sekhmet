@@ -61,7 +61,7 @@ export function findReport(output: string): Result<Report, string> {
 		: Err(`the report is malformed: ${z.prettifyError(parsed.error)}`);
 }
 
-/** The judgement of one run. */
+/** The judgment of one run. */
 export interface Verdict {
 	/** The per-package, per-export-path summary to print */
 	readonly lines: readonly string[];

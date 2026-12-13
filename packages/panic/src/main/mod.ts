@@ -76,7 +76,7 @@ export interface PanicRuntime extends Omit<mini.PanicRuntime, "catchUnwind"> {
 	 * several thrown together are reported as vow's one
 	 * `Panic (vow/DependentsThrew)` holding them.
 	 *
-	 * @template T The value `fn` returns, or its thenable fulfils with
+	 * @template T The value `fn` returns, or its thenable fulfills with
 	 * @param fn The work to run, sync or async
 	 * @returns A main vow of `Ok` of the value, or `Panicked` of a `Panic`
 	 *   (a foreign throw's wrapper included); settled already when `fn` was

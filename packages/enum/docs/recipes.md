@@ -330,7 +330,7 @@ const label = (payment: Enum<Payment>): string =>
 assertEquals(
 	label(new Enum<Payment>("Card", "4242")),
 	"card ending 4242",
-	"a card should be labelled by its last four digits",
+	"a card should be labeled by its last four digits",
 );
 
 assertEquals(

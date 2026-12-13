@@ -227,7 +227,7 @@ function countInParams(params: readonly Param[]): number {
 	return params.reduce((n, p) => n + countTuples(p.type), 0);
 }
 
-/** Rebuilds a type, labelling its tuples from `next` in pre-order. */
+/** Rebuilds a type, labeling its tuples from `next` in pre-order. */
 function label(type: TypeNode, next: () => TupleLabels): TypeNode {
 	const visit = (inner: TypeNode): TypeNode => label(inner, next);
 

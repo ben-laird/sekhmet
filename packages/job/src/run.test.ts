@@ -108,7 +108,7 @@ function reached({
 	return outcome;
 }
 
-/** Rejects when `signal` aborts; a body that honours cancellation. */
+/** Rejects when `signal` aborts; a body that honors cancellation. */
 function untilAborted(signal: AbortSignal): Promise<never> {
 	return new Promise((_, reject) => {
 		if (signal.aborted) reject(signal.reason);
