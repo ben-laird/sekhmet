@@ -641,29 +641,37 @@ export class Nun<T, R> implements Feed {
 		this.#entries.add(entry);
 		entry.into?.addSource(this);
 		this.#changed("joined");
-		this.#traceLink({ into: entry.into, record: Linked });
+		const trace = this.#trace;
+		if (trace !== undefined && entry.into !== undefined) {
+			this.#traceLink({ trace, into: entry.into, record: Linked });
+		}
 	}
 
 	#detach(entry: Entry<T, R>): void {
 		if (this.#entries.delete(entry)) {
 			entry.into?.removeSource(this);
 			this.#changed("left");
-			this.#traceLink({ into: entry.into, record: Unlinked });
+			const trace = this.#trace;
+			if (trace !== undefined && entry.into !== undefined) {
+				this.#traceLink({ trace, into: entry.into, record: Unlinked });
+			}
 		}
 	}
 
-	/** Records a link to the node an observer feeds, if both are traced alike. */
+	/**
+	 * Records a link to the node an observer feeds, if it is traced by the
+	 * same tracer. Called only for a traced node and a feeding observer, so
+	 * an untraced attach builds nothing.
+	 */
 	#traceLink({
+		trace,
 		into,
 		record,
 	}: {
-		readonly into: Feed | undefined;
+		readonly trace: NodeTrace;
+		readonly into: Feed;
 		readonly record: (link: LinkRecord) => NunRecord;
 	}): void {
-		const trace = this.#trace;
-		if (trace === undefined || into === undefined) {
-			return;
-		}
 		const to = into.subject(trace.tracer);
 		if (to !== undefined) {
 			this.#fact({ trace, record: record({ from: trace.id, to }) });
