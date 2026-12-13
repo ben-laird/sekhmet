@@ -4,6 +4,8 @@ The small building blocks the other Sekhmet packages are made of:
 
 - `@sekhmet/primordials/struct`: `Struct`, a base class that keeps its data
   behind a symbol, and `getStructParams` to read it.
+- `@sekhmet/primordials/seal`: `sealer`, which puts a value in an opaque box
+  only the same sealer opens, so a package keeps its intrinsics out of reach.
 - `@sekhmet/primordials/subtle`: `Subtle`, which hides a creator function behind
   `useSubtle`.
 - `@sekhmet/primordials/scoping`: `block` and `define`, two expression helpers.
@@ -31,8 +33,8 @@ yarn dlx jsr add @sekhmet/primordials # yarn
 bunx jsr add @sekhmet/primordials     # bun
 ```
 
-The package has no root export: import `struct`, `subtle`, `scoping` or
-`panic`.
+The package has no root export: import `struct`, `seal`, `subtle`, `scoping`
+or `panic`.
 
 ## Struct
 
@@ -60,6 +62,42 @@ Copies of this package that store data the same way share one key, so each reads
 the other's structs ([Concepts](./docs/concepts.md#one-key-for-every-copy) has
 the limits; version 0.1.0 doesn't share it). The data is out of the way, not
 protected: any code can reach it.
+
+## Seal
+
+A sealer is a pair of functions over a private brand of its own: `seal` puts a
+value in a box, and `unseal` opens only the boxes that sealer made. A box is
+frozen and has no own properties, so nothing reaches what's inside it by
+reflection. A package makes its own sealer and never exports it, and keeps
+each value's box under the registered `sealed` key.
+
+```ts
+import { assertEquals } from "@std/assert";
+import { sealed, sealer, type Sealed } from "@sekhmet/primordials/seal";
+
+const secrets = sealer<{ token: string }>();
+
+class Account {
+	readonly [sealed]: Sealed;
+
+	constructor(token: string) {
+		this[sealed] = secrets.seal({ token });
+	}
+}
+
+const box = new Account("t-1")[sealed];
+
+assertEquals(
+	[secrets.unseal(box)?.token, sealer().unseal(box), Reflect.ownKeys(box)],
+	["t-1", undefined, []],
+	"only the sealer that made a box should open it, and the box shows nothing",
+);
+```
+
+`unseal` returns `undefined` for anything its sealer didn't make: a forged
+object, a Proxy of a real box, another sealer's box (another copy of the
+package makes other sealers), or one built through `box.constructor`. Each
+package turns that into an issue of its own.
 
 ## Subtle
 
@@ -133,7 +171,8 @@ assertEquals(
   `define` are for, and why `Panic` is here.
 - **Reference:** the
   [API reference on JSR](https://jsr.io/@sekhmet/primordials/doc) documents
-  `Struct`, `getStructParams`, `Subtle`, `useSubtle`, `block`, `define`,
+  `Struct`, `getStructParams`, `sealer`, `Sealer`, `Sealed`, `sealed`,
+  `Subtle`, `useSubtle`, `block`, `define`,
   `Panic`, `panic` and `panicWithoutCause`.
 
 For the design and its history, see the
