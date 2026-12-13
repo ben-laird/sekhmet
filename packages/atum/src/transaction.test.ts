@@ -235,3 +235,38 @@ Deno.test("a deferred flush that arrives inside a transaction waits for its comm
 
 	assertEquals(runs, [0, 1], "the commit should schedule the flush again");
 });
+
+Deno.test("a deferred flush postponed by a transaction that rolls back is scheduled again", () => {
+	// Given: a realm whose flushes are held, and a committed write waiting for one
+	const held: (() => void)[] = [];
+	const {
+		world: w,
+		state,
+		context,
+	} = world({
+		scheduleFlush: (flush) => void held.push(flush),
+	});
+	const s = signalCell({ state, initial: 0, equals: Object.is });
+	const runs: number[] = [];
+	root({
+		realm: w,
+		run: () => effect({ realm: w, run: () => void runs.push(read(s)) }),
+	});
+	write({ cell: s, value: 1 });
+
+	// When: the held flush arrives inside a transaction that touches nothing and aborts
+	transact({
+		context,
+		run: () => {
+			for (const flush of held.splice(0)) flush();
+			return Err(ABORTED);
+		},
+	});
+	const rescheduled = held.length;
+	for (const flush of held.splice(0)) flush();
+
+	// Then: the rollback kept the committed work and scheduled a flush that ran it
+	assertEquals(rescheduled, 1, "the rollback should schedule a flush again");
+
+	assertEquals(runs, [0, 1], "the committed write's effect should run");
+});

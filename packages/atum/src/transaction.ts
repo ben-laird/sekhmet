@@ -134,6 +134,10 @@ function realmParticipant(state: RealmState): {
 			const rollingBack = current(state.transactions);
 			if (rollingBack.isSomeAnd((tx) => tx.depth() === 0)) {
 				restoring({ state, run: () => detachEnded(state) });
+				// Work queued before the transaction (a deferred flush it postponed) needs another
+				if (state.flush.scheduleFlush !== undefined) {
+					settle({ flush: state.flush, postpone: () => postpone(state) });
+				}
 			}
 		},
 		commit: () => {
