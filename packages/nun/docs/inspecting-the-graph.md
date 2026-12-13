@@ -87,6 +87,33 @@ assertEquals(doubled.meta.node().sources(), [receiver.meta.node()]);
 assertEquals(sender.meta.node(), receiver.meta.node());
 ```
 
+nun's own combinators that follow other receivers record those links too:
+a merge reads every arm, secondaries included, and `switchLatest` reads
+the outer stream and the newest inner, letting the old one go. A receiver
+your own operator subscribes to in `start` shows as a `Subscriber()` of
+it instead.
+
+```ts
+import { definePanicRuntime } from "@sekhmet/panic";
+import { channel, type Receiver } from "@sekhmet/nun";
+import { assertEquals } from "@std/assert";
+
+const panics = definePanicRuntime();
+const outer = channel<Receiver<number>>({ panics });
+const first = channel<number>({ panics });
+const second = channel<number>({ panics });
+const latest = outer.receiver.switchLatest();
+latest.subscribe(() => {});
+
+outer.sender.send(first.receiver);
+outer.sender.send(second.receiver);
+assertEquals(latest.meta.node().sources(), [
+	outer.receiver.meta.node(),
+	second.receiver.meta.node(),
+]);
+assertEquals(first.receiver.meta.node().listeners(), []);
+```
+
 A sender's node is the node it delivers into, so a channel's sender and
 receiver hand out the same handle. A derived sender (`preprocess`,
 `filter`, `fanOut`) is no node of its own: it hands out its origin's.

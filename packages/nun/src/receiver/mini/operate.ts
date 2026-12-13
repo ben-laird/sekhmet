@@ -23,6 +23,7 @@ import {
 	AUDIENCE,
 	type Census,
 	CLOSED,
+	type Feed,
 	Nun,
 	OBSERVE,
 } from "@/src/kernel/nun.ts";
@@ -49,6 +50,8 @@ export interface SinkParts<in T, in R> {
 	readonly forward: (outcome: Outcome<R>) => void;
 	/** The output's headcount. */
 	readonly census: Census;
+	/** The output node, which nun's own combinators `follow` other receivers into. */
+	readonly into: Feed;
 	/** The panic runtime the output's presence streams run under. */
 	readonly panics: PanicBoundary;
 }
@@ -126,6 +129,60 @@ export function operate<A, Q, T, R, S>({
 		return ended<T, R>({ panics: params.panics, payload: thrown(carried) });
 	}
 	return build({ source, start, closed: unwrapOutcome(carried), sinkOf });
+}
+
+/**
+ * What nun's own combinators that follow other receivers (`merge`,
+ * `switchLatest`, `mergeAll`) are handed in `start`: the sink, and the
+ * output node they follow those receivers into.
+ *
+ * @template T The type of the output's values
+ * @template R The type of the output's end
+ */
+export interface Following<in T, in R> {
+	/** The output's sink. */
+	readonly sink: OperatorSink<T, R>;
+	/** The output node, so each followed receiver lists it as an `Operator`. */
+	readonly into: Feed;
+}
+
+/**
+ * The sink of an operator that follows other receivers, with the node it
+ * follows them into: the `sinkOf` of `merge` and the flattens.
+ *
+ * @param parts What the sink is built from
+ * @returns The mini sink, and the output node
+ */
+export function following<T, R>(parts: SinkParts<T, R>): Following<T, R> {
+	return { sink: miniSink(parts), into: parts.into };
+}
+
+/**
+ * Subscribes `observer` to `source` for nun's own combinators, recording
+ * the link to the node it feeds, so the graph lists the edge as an
+ * `Operator` reading `source`, not as an anonymous `Subscriber`. Otherwise
+ * it is `subscribe`.
+ *
+ * @param options The receiver to follow, the node the observer feeds, and
+ *   the observer
+ * @returns The subscription
+ */
+export function follow<T, R>({
+	source,
+	into,
+	observer,
+}: {
+	readonly source: Receiver<T, R>;
+	readonly into: Feed;
+	readonly observer: (signal: Signal<T, R>) => void;
+}): Subscription<R> {
+	const params = getStructParams(source);
+	return attach({
+		observe: params[OBSERVE],
+		panics: params.panics,
+		into,
+		observer,
+	});
 }
 
 /** Runs `run` under the boundary, which reports a throw once. */
@@ -233,6 +290,7 @@ function build<A, Q, T, R, S>({
 				},
 				forward,
 				census: node,
+				into: node,
 				panics,
 			});
 			return start(sink);

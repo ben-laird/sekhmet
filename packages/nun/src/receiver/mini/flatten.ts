@@ -8,10 +8,12 @@
 
 import { match } from "@sekhmet/enum/core/mini";
 import { isPanicked, type Outcome } from "@sekhmet/panic/outcome/mini";
+import type { Feed } from "@/src/kernel/nun.ts";
 import type { Subscription } from "@/src/subscription/mini/subscription.ts";
-import { type Receiver, subscribe } from "./core.ts";
+import type { Receiver } from "./core.ts";
 import { isErrEnd } from "./failure.ts";
-import { type OperatorSink, operator } from "./operator.ts";
+import { type Following, follow, following, operate } from "./operate.ts";
+import type { OperatorSink } from "./operator.ts";
 
 /** One inner receiver a flatten follows, and its subscription once it has one. */
 interface Inner<Q> {
@@ -33,21 +35,27 @@ function fails(outcome: Outcome<unknown>): boolean {
  * subscription made while the output stopped (an inner that replayed a
  * failed end) is closed at once.
  */
-function follow<T, Q>({
+function followInner<T, Q>({
 	inner,
 	followed,
 	sink,
+	into,
 	ended,
 	stopped,
 }: {
 	readonly inner: Receiver<T, Q>;
 	readonly followed: Inner<Q>;
 	readonly sink: OperatorSink<T, never>;
+	readonly into: Feed;
 	readonly ended: (outcome: Outcome<Q>) => void;
 	readonly stopped: () => boolean;
 }): void {
-	const subscription = subscribe(inner, (signal) => {
-		match(signal)({ Next: sink.send, Ended: ended });
+	const subscription = follow({
+		source: inner,
+		into,
+		observer: (signal) => {
+			match(signal)({ Next: sink.send, Ended: ended });
+		},
 	});
 	if (stopped()) {
 		subscription.close();
@@ -120,10 +128,11 @@ function follow<T, Q>({
 export function switchLatest<T, Q, R>(
 	self: Receiver<Receiver<T, Q>, R>,
 ): Receiver<T, R | Q> {
-	return operator<Receiver<T, Q>, R, T, R | Q>({
+	return operate<Receiver<T, Q>, R, T, R | Q, Following<T, R | Q>>({
 		source: self,
 		carry: (end) => end,
-		start: (sink) => {
+		sinkOf: following,
+		start: ({ sink, into }) => {
 			let current: Inner<Q> | undefined;
 			let outerEnded = false;
 			let released = false;
@@ -138,10 +147,11 @@ export function switchLatest<T, Q, R>(
 							drop();
 							const followed: Inner<Q> = { subscription: undefined };
 							current = followed;
-							follow({
+							followInner({
 								inner,
 								followed,
 								sink,
+								into,
 								stopped: () => released,
 								ended: (outcome) => {
 									if (current !== followed) return;
@@ -228,10 +238,11 @@ export function switchLatest<T, Q, R>(
 export function mergeAll<T, Q, R>(
 	self: Receiver<Receiver<T, Q>, R>,
 ): Receiver<T, R | Q> {
-	return operator<Receiver<T, Q>, R, T, R | Q>({
+	return operate<Receiver<T, Q>, R, T, R | Q, Following<T, R | Q>>({
 		source: self,
 		carry: (end) => end,
-		start: (sink) => {
+		sinkOf: following,
+		start: ({ sink, into }) => {
 			const live = new Set<Inner<Q>>();
 			let outerEnded = false;
 			let released = false;
@@ -241,10 +252,11 @@ export function mergeAll<T, Q, R>(
 						Next: (inner) => {
 							const followed: Inner<Q> = { subscription: undefined };
 							live.add(followed);
-							follow({
+							followInner({
 								inner,
 								followed,
 								sink,
+								into,
 								stopped: () => released,
 								ended: (outcome) => {
 									live.delete(followed);
@@ -265,9 +277,9 @@ export function mergeAll<T, Q, R>(
 				},
 				release: () => {
 					released = true;
-					const following = [...live];
+					const inners = [...live];
 					live.clear();
-					for (const followed of following) {
+					for (const followed of inners) {
 						followed.subscription?.close();
 					}
 				},

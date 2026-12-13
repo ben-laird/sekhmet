@@ -187,7 +187,10 @@ and [variant](../../../docs/glossary.md#variant), and
   it, by any route, can subscribe, send or close. One per node: every view
   of a node hands out the same handle, so handles compare by identity.
 - **Source** (`sources()`): a node a node reads, one per link: an
-  operator's source. A channel has none.
+  operator's source, every arm of a `merge`, and the inners a
+  `switchLatest` or `mergeAll` follows now. A channel has none. A receiver
+  your own operator subscribes to in `start` shows as a `Subscriber()` of
+  that receiver, not as a source.
 - **Listener** (`Listener`, `Operator({ node })`, `Subscriber()`): one
   observer attached to a node, as `listeners()` lists it: an operator,
   carrying the handle of the node it feeds, or a plain subscription. A

@@ -1,7 +1,8 @@
 /**
  * A view's node in nun's event graph: `graphNode(view)`, one read-only
  * handle per node, whose `sources()` and `listeners()` follow the links an
- * operator makes and breaks, and which is a representation of its node,
+ * operator makes and breaks (and the arms and inners `merge`,
+ * `switchLatest` and `mergeAll` follow), and which is a representation of its node,
  * never a way in.
  */
 
@@ -15,8 +16,10 @@ import { unwrapOperator } from "@/src/listener/mini/unwrap.ts";
 import * as main from "@/src/receiver/main/mod.ts";
 import { audience } from "./audience.ts";
 import { channel } from "./channel.ts";
-import { close, subscribe } from "./core.ts";
+import { close, type Receiver, subscribe } from "./core.ts";
+import { mergeAll, switchLatest } from "./flatten.ts";
 import { graphNode } from "./graph-node.ts";
+import { merge } from "./merge.ts";
 import { type OperatorSink, operator } from "./operator.ts";
 import { map } from "./transform.ts";
 
@@ -255,5 +258,102 @@ Deno.test("a handle from sources() gives no way to subscribe to, send to or clos
 	assert(
 		isOk(sender.send(1)),
 		"the channel's own sender should still be the one way to send",
+	);
+});
+
+Deno.test("a merge's node reads every arm", () => {
+	// Given: three channels merged, one arm a secondary
+	const panics = definePanicRuntime();
+	const [a, b, c] = [
+		channel<number>({ panics }),
+		channel<number>({ panics }),
+		channel<number>({ panics }),
+	];
+	const merged = merge(a.receiver, [
+		b.receiver,
+		{ input: c.receiver, mode: "secondary" },
+	]);
+
+	// When: the merge's sources are read
+	const sources = graphNode(merged).sources();
+
+	// Then: it reads all three arms, in the order it followed them
+	assertEquals(
+		sources,
+		[graphNode(a.receiver), graphNode(b.receiver), graphNode(c.receiver)],
+		"the merge should read every arm",
+	);
+
+	assertEquals(
+		graphNode(c.receiver).listeners().map(isOperator),
+		[true],
+		"the secondary arm should list the merge as an operator, not a subscriber",
+	);
+
+	// When: the merge closes
+	close(merged);
+
+	// Then: no arm has a listener left
+	assertEquals(
+		[a, b, c].map(({ receiver }) => graphNode(receiver).listeners().length),
+		[0, 0, 0],
+		"closing the merge should unlink every arm",
+	);
+});
+
+Deno.test("switchLatest's sources move to the newest inner", () => {
+	// Given: a stream of receivers, switched, with two inners
+	const panics = definePanicRuntime();
+	const outer = channel<Receiver<number>>({ panics });
+	const first = channel<number>({ panics });
+	const second = channel<number>({ panics });
+	const latest = switchLatest(outer.receiver);
+	subscribe(latest, () => {});
+
+	// When: the first inner arrives, then the second
+	outer.sender.send(first.receiver);
+	const whileFirst = graphNode(latest).sources();
+	outer.sender.send(second.receiver);
+	const whileSecond = graphNode(latest).sources();
+
+	// Then: it reads the outer and the newest inner, and the first is let go
+	assertEquals(
+		whileFirst,
+		[graphNode(outer.receiver), graphNode(first.receiver)],
+		"it should read the outer and the first inner",
+	);
+
+	assertEquals(
+		whileSecond,
+		[graphNode(outer.receiver), graphNode(second.receiver)],
+		"it should read the outer and the second inner only",
+	);
+
+	assertEquals(
+		graphNode(first.receiver).listeners(),
+		[],
+		"the dropped inner should have no listener left",
+	);
+});
+
+Deno.test("mergeAll's node reads every live inner", () => {
+	// Given: a stream of receivers, merged, with two inners
+	const panics = definePanicRuntime();
+	const outer = channel<Receiver<number>>({ panics });
+	const first = channel<number>({ panics });
+	const second = channel<number>({ panics });
+	const all = mergeAll(outer.receiver);
+	subscribe(all, () => {});
+	outer.sender.send(first.receiver);
+	outer.sender.send(second.receiver);
+
+	// When: the first inner ends
+	first.sender.done();
+
+	// Then: it reads the outer and the inner still live
+	assertEquals(
+		graphNode(all).sources(),
+		[graphNode(outer.receiver), graphNode(second.receiver)],
+		"it should read the outer and the live inner",
 	);
 });

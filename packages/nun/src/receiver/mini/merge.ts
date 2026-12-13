@@ -13,15 +13,15 @@ import {
 } from "@sekhmet/panic/outcome/mini";
 import type { Signal } from "@/src/signal/mini/core.ts";
 import type { Subscription } from "@/src/subscription/mini/subscription.ts";
-import {
-	type Receiver,
-	type ReceiverEnd,
-	type ReceiverValue,
-	subscribe,
-} from "./core.ts";
+import type { Receiver, ReceiverEnd, ReceiverValue } from "./core.ts";
 import { isErrEnd } from "./failure.ts";
-import { miniSink, operate, STARTED } from "./operate.ts";
-import type { OperatorSink } from "./operator.ts";
+import {
+	type Following,
+	follow,
+	following,
+	operate,
+	STARTED,
+} from "./operate.ts";
 
 /**
  * What a primary arm's `Err` end does to a merge: `"stop"` (the default)
@@ -263,11 +263,11 @@ export function merge<T, R>(
 		  },
 ): Receiver<T, R> {
 	const { primaries, secondaries, onErr } = armsOf(inputs);
-	return operate<T, R, T, R, OperatorSink<T, R>>({
+	return operate<T, R, T, R, Following<T, R>>({
 		source: self,
 		carry: (end) => end,
-		sinkOf: miniSink,
-		start: (sink) => {
+		sinkOf: following,
+		start: ({ sink, into }) => {
 			const subscriptions: Subscription<R>[] = [];
 			let live = 1 + primaries.length;
 			let retired: Outcome<R> | undefined;
@@ -302,8 +302,11 @@ export function merge<T, R>(
 					},
 				});
 			};
-			const follow = (arm: Receiver<T, R>, observer: typeof hearPrimary) => {
-				const subscription = subscribe(arm, observer);
+			const followArm = (
+				arm: Receiver<T, R>,
+				observer: typeof hearPrimary,
+			): boolean => {
+				const subscription = follow({ source: arm, into, observer });
 				if (released) {
 					subscription.close();
 					return false;
@@ -323,10 +326,10 @@ export function merge<T, R>(
 				// After `self`'s replay, so the last arm to replay an end wins
 				[STARTED]: () => {
 					for (const arm of primaries) {
-						if (!follow(arm, hearPrimary)) return;
+						if (!followArm(arm, hearPrimary)) return;
 					}
 					for (const arm of secondaries) {
-						if (!follow(arm, hearSecondary)) return;
+						if (!followArm(arm, hearSecondary)) return;
 					}
 				},
 			};
