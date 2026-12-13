@@ -11,7 +11,9 @@ import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
 import { issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 import { isOk, type Outcome } from "@sekhmet/panic/outcome/mini";
+import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini/unwrap";
 import { poll } from "@sekhmet/vow/mini";
 import type { GraphNode as MainGraphNode } from "@/src/graph/main/mod.ts";
 import type { GraphNode } from "@/src/graph/mini/graph.ts";
@@ -244,12 +246,13 @@ export const CLOSED: unique symbol = Symbol("nun.closed");
 /**
  * A traced node's side of its trace: the tracer it reports to, the id the
  * tracer gave it, and the ids of the sends still in its mailbox, oldest
- * first, so each delivery names the send that queued it.
+ * first, so each delivery names the send that queued it (`undefined` for
+ * a send whose `begin` threw, so the rest stay in step).
  */
 interface NodeTrace {
 	readonly tracer: Tracer;
 	readonly id: SubjectId;
-	readonly sent: EventId[];
+	readonly sent: (EventId | undefined)[];
 }
 
 /**
@@ -314,7 +317,10 @@ type Mail<T, R> = Signal<T, R> | { readonly greet: Entry<T, R> } | (() => void);
  *   (it does the work itself, between the tracer's `begin` and `end`),
  *   records each link to an operator's output traced by the same tracer
  *   (`Linked`, `Unlinked`) and its finish (`Finished`), and tells the
- *   tracer each handle it builds (`identify`). An untraced node pays one
+ *   tracer each handle it builds (`identify`). Each tracer call is
+ *   isolated: one that throws is reported through `panics` as
+ *   `nun/TracerThrew`, the node finishes its own state change, and it
+ *   keeps calling the tracer after. An untraced node pays one
  *   `undefined` check per send, delivery, link and finish.
  *
  * @template T The type of the values
@@ -356,7 +362,7 @@ export class Nun<T, R> implements Feed {
 		this.#panics = panics;
 		this.#latest = latest;
 		this.#label = label;
-		this.#trace = traceOf({ tracer, label });
+		this.#trace = traceOf({ panics, tracer, label });
 	}
 
 	/**
@@ -439,17 +445,76 @@ export class Nun<T, R> implements Feed {
 		readonly trace: NodeTrace;
 		readonly signal: Signal<T, R>;
 	}): void {
-		const id = trace.tracer.begin({
+		this.#span({
+			trace,
 			record: Sent({ node: trace.id, signal: kindOf(signal) }),
+			causes: [],
+			work: (id) => {
+				trace.sent.push(id);
+				this.#post(signal);
+			},
 		});
-		trace.sent.push(id);
+	}
+
+	/**
+	 * Does `work` inside a span: the tracer's `begin`, then the work, then
+	 * its `end` in a `finally`, each tracer call isolated, so the work runs
+	 * once whatever the tracer does.
+	 */
+	#span({
+		trace,
+		record,
+		causes,
+		work,
+	}: {
+		readonly trace: NodeTrace;
+		readonly record: NunRecord;
+		readonly causes: readonly EventId[];
+		readonly work: (id: EventId | undefined) => void;
+	}): void {
+		const id = this.#safely({
+			call: "begin",
+			run: () => trace.tracer.begin({ record, causes }),
+		});
 		let aborted = true;
 		try {
-			this.#post(signal);
+			work(id);
 			aborted = false;
 		} finally {
-			trace.tracer.end({ of: id, aborted });
+			if (id !== undefined) {
+				this.#safely({
+					call: "end",
+					run: () => trace.tracer.end({ of: id, aborted }),
+				});
+			}
 		}
+	}
+
+	/** Records an instant, isolated. */
+	#fact({
+		trace,
+		record,
+	}: {
+		readonly trace: NodeTrace;
+		readonly record: NunRecord;
+	}): void {
+		this.#safely({ call: "fact", run: () => trace.tracer.fact({ record }) });
+	}
+
+	/**
+	 * Calls the tracer, isolated: a throw is reported through the node's
+	 * `panics` as a `nun/TracerThrew` panic, and the node carries on.
+	 *
+	 * @returns What the call returned, or `undefined` if it threw
+	 */
+	#safely<V>({
+		call,
+		run,
+	}: {
+		readonly call: TracerCall;
+		readonly run: () => V;
+	}): V | undefined {
+		return callTracer({ panics: this.#panics, call, run });
 	}
 
 	/**
@@ -593,7 +658,7 @@ export class Nun<T, R> implements Feed {
 		}
 		const to = into.subject(trace.tracer);
 		if (to !== undefined) {
-			trace.tracer.fact({ record: record({ from: trace.id, to }) });
+			this.#fact({ trace, record: record({ from: trace.id, to }) });
 		}
 	}
 
@@ -605,7 +670,10 @@ export class Nun<T, R> implements Feed {
 		}
 		// Called through the tracer, so a tracer that is a class keeps its `this`
 		return (handle) => {
-			trace.tracer.identify?.({ subject: trace.id, handle });
+			this.#safely({
+				call: "identify",
+				run: () => trace.tracer.identify?.({ subject: trace.id, handle }),
+			});
 		};
 	}
 
@@ -629,7 +697,7 @@ export class Nun<T, R> implements Feed {
 		this.#finished = true;
 		const trace = this.#trace;
 		if (trace !== undefined) {
-			trace.tracer.fact({ record: Finished({ node: trace.id }) });
+			this.#fact({ trace, record: Finished({ node: trace.id }) });
 		}
 		const watchers = this.#watchers;
 		if (watchers === undefined) {
@@ -699,21 +767,18 @@ export class Nun<T, R> implements Feed {
 		readonly signal: Signal<T, R>;
 	}): void {
 		const sent = trace.sent.shift();
-		const id = trace.tracer.begin({
+		this.#span({
+			trace,
 			record: Delivery({
 				node: trace.id,
 				signal: kindOf(signal),
 				observers: this.#entries.size,
 			}),
 			causes: sent === undefined ? [] : [sent],
+			work: () => {
+				this.#broadcast(signal);
+			},
 		});
-		let aborted = true;
-		try {
-			this.#broadcast(signal);
-			aborted = false;
-		} finally {
-			trace.tracer.end({ of: id, aborted });
-		}
 	}
 
 	/** Attaches an observer in its turn, and greets it with the latest value. */
@@ -751,21 +816,80 @@ export class Nun<T, R> implements Feed {
 	}
 }
 
-/** Opens a node with its tracer, if it has one. */
+/**
+ * Opens a node with its tracer, if it has one. A tracer whose `open`
+ * throws is reported, and the node runs untraced: it has no id to name.
+ */
 function traceOf({
+	panics,
 	tracer,
 	label,
 }: {
+	readonly panics: PanicBoundary;
 	readonly tracer: Tracer | undefined;
 	readonly label: string | undefined;
 }): NodeTrace | undefined {
 	if (tracer === undefined) {
 		return undefined;
 	}
-	const id = tracer.open((subject) => {
-		return Opened(label === undefined ? { subject } : { subject, label });
+	const id = callTracer({
+		panics,
+		call: "open",
+		run: () => {
+			return tracer.open((subject) => {
+				return Opened(label === undefined ? { subject } : { subject, label });
+			});
+		},
 	});
-	return { tracer, id, sent: [] };
+	return id === undefined ? undefined : { tracer, id, sent: [] };
+}
+
+/** The `Tracer` member a node called: what a `nun/TracerThrew` names. */
+type TracerCall = "open" | "fact" | "begin" | "end" | "identify";
+
+/**
+ * The facts of a `nun/TracerThrew` issue: the tracer member that threw,
+ * and what it threw.
+ */
+interface TracerThrewInfo {
+	readonly call: TracerCall;
+	readonly cause: unknown;
+}
+
+/**
+ * Calls a tracer under `panics`: a throw is reported as a
+ * `nun/TracerThrew` panic, caused by an issue holding what it threw, and
+ * the caller carries on, as a node does past a throwing observer.
+ *
+ * @returns What the call returned, or `undefined` if it threw
+ */
+function callTracer<V>({
+	panics,
+	call,
+	run,
+}: {
+	readonly panics: PanicBoundary;
+	readonly call: TracerCall;
+	readonly run: () => V;
+}): V | undefined {
+	const caught = panics.catchUnwind(() => {
+		try {
+			// Boxed, so a tracer that returns a thenable can't make the boundary wait
+			return { value: run() };
+		} catch (thrown) {
+			return raiseToPanic(
+				issue<TracerThrewInfo>({
+					value: { call, cause: thrown },
+					code: "nun/TracerThrew",
+					message: "A tracer threw; the node reported it and carried on.",
+					hint: "A tracer records; fix the tracer, since the node keeps calling it.",
+				}),
+				{ message: `the tracer's ${call} threw ${describeThrown(thrown)}` },
+			);
+		}
+	});
+	const outcome = expectReady(poll(caught), "a tracer call runs synchronously");
+	return isOk(outcome) ? unwrapOutcome(outcome).value : undefined;
 }
 
 /** The kind of a signal, as a record names it. */

@@ -237,7 +237,9 @@ and [variant](../../../docs/glossary.md#variant), and
   `end` in a `finally`, `aborted` when the work threw). Its arguments are
   plain data and ids, never a node, view, subscription, observer,
   internal key or the node's work, so a tracer grants nothing and can't
-  repeat, skip or delay what the node does. Contravariant in
+  repeat, skip or delay what the node does. Each call is isolated: one
+  that throws is reported through the node's `panics` as a
+  `nun/TracerThrew` issue, and the node carries on, still calling it. Contravariant in
   the records it takes. Passed to `channel({ panics, tracer })`; nun never
   reads a trace.
 - **Traced node**: a node built with a tracer: a channel's, or an

@@ -62,6 +62,14 @@ _Decided by the owner on 2026-12-13 (#356, design question 10; #357)._
   handle stays nun's frozen object of closures.
 - **The tracer goes into nun's nodes under an internal key,** passed
   through `channel({ tracer })` and inherited by operators.
+- **The protocol holds no work and no break-glass** (owner, #357, after
+  the phase 0-3 review): nun calls `begin` and `end` around work it does
+  itself, so a tracer is handed nothing it can call into nun (nun R31).
+- **A tracer can't break what it watches** (owner, 2026-12-13): nun
+  finishes its own state change whatever the tracer does; a throwing
+  tracer is reported through the node's `panics` as `nun/TracerThrew`,
+  and nun carries on, as it does past a throwing observer, still calling
+  the tracer after (nun R31).
 
 ## T4. The phases
 

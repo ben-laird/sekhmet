@@ -88,6 +88,13 @@ export interface Identity {
  * synchronously, in program order, and ends its spans innermost first;
  * it never calls a node back.
  *
+ * A tracer can't break a node: each call is isolated, so one that throws
+ * is reported through the node's `panics` as a `nun/TracerThrew` panic
+ * (its issue's value holds the member that threw and, under `cause`,
+ * what it threw), and the node finishes what it was doing. It keeps
+ * calling the tracer after, reporting each throw. A node whose `open`
+ * throws has no id, so it runs untraced.
+ *
  * Pass one to `channel({ panics, tracer })`; operators built over a traced
  * receiver are traced by the same tracer, as they inherit its `panics`.
  *

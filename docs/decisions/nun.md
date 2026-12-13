@@ -1369,6 +1369,27 @@ representations, never access. Amended per phase of #356.
   threw, so spans end innermost first. Nothing nun hands a tracer can
   call into nun: records are data, `describe` only builds a record, and a
   handle is a representation. An inspection protocol has no break-glass.
+- **A throwing tracer is isolated and reported** (owner, 2026-12-13,
+  after the phase 0-3 review). A tracer that threw used to leave nun's
+  state half changed: a `done()` whose `Sent` threw set the end but
+  never delivered it, a throwing `Delivery` lost its signal (and, for an
+  end, the finish), a throwing `Finished` escaped `done()` before the
+  watchers were told, and a throwing `Linked` escaped `subscribe` with
+  the operator attached and no handle to it. Now every tracer call runs
+  under the node's `panics`, as an observer does: a throw is reported as
+  `nun/TracerThrew` (its issue's value `{ call, cause }`: the member,
+  `open`, `fact`, `begin`, `end` or `identify`, and what it threw), and
+  nun finishes its own state change. A `begin` that threw has no id, so
+  its `end` isn't called, and its send's slot in the FIFO is empty, so
+  the deliveries after it still name their own sends; a node whose
+  `open` threw has no subject id and runs untraced.
+- **A tracer that threw is still called** (agent's choice, for the owner
+  to confirm). An observer that throws is detached because it is one
+  listener of many; a tracer is the node's whole trace, and dropping it
+  mid-span would leave a recorder's span open forever (thoth's quiet
+  would never come). So nun keeps calling it and reports each throw: a
+  tracer that always throws reports about two panics per send, loud by
+  design, since the fix is in the tracer.
 - **Records are a repo enum** (owner, 2026-12-13): `NunRecord`
   (`@sekhmet/nun/trace-record`, main/mini, main generated), structured
   like `Option`, with a `toJSON` method on the mini class that writes its
