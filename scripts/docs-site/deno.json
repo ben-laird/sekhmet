@@ -6,6 +6,8 @@
 	"exports": {
 		".": "./main.ts",
 
+		"./dev": "./dev.ts",
+
 		"./lib": "./mod.ts"
 	},
 
