@@ -387,7 +387,7 @@ _Decided by the owner, 2026-11-30 (#110)._
 
 **When two enums in a package share a variant name,** their constructors
 collide in the package's root barrel (job's `JobEnd` and `JobEvent` both
-have `Skipped`, `Blocked` and `Cancelled`; effect's `FiberError` and
+have `Skipped`, `Blocked` and `Canceled`; effect's `FiberError` and
 `EffectError` both have `Failed`). The root leaves the colliding names out
 and exports each enum's class; import the constructors from the enum's own
 subpath (`@sekhmet/job/event`, `@sekhmet/effect/fiber-error`), and say so in
@@ -396,7 +396,7 @@ a comment beside the root's export:
 ```ts ignore
 // packages/job/mod.ts
 // The event constructors live at `@sekhmet/job/event`: `Skipped`, `Blocked`
-// and `Cancelled` would collide with JobEnd's.
+// and `Canceled` would collide with JobEnd's.
 export { JobEvent, type JobEventVariants } from "./src/event/main/mod.ts";
 ```
 
@@ -855,7 +855,7 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     way at every level. It forwards arguments but not `this`.
 
   Parameters keep their mini types (they accept main and mini values alike),
-  except a method callback's arguments (above), as do positions the generator can't convert without changing behaviour:
+  except a method callback's arguments (above), as do positions the generator can't convert without changing behavior:
   other unions, tuples with optional elements, generators with a non-`void` return
   value, async iterators (converting each step would settle it a microtask
   later than mini's; nun's `values` is a hand-written main instead), generic function types (their wrapper couldn't stay generic),
@@ -884,7 +884,7 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     other prototype than mini's or main's class, panics as
     `Panic (schema/SubclassView)`, caused by an issue of that code whose
     value holds the instance (`{ schema: self }`, a module-private
-    `SubclassViewInfo`), since a subclass would lose its behaviour in the
+    `SubclassViewInfo`), since a subclass would lose its behavior in the
     copy;
   - a returned intersection naming exactly one wrap target
     (`Schema<I, O, E> & ObjectView<S>`) spells the target as main and

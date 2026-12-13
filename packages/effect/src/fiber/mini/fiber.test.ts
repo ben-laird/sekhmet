@@ -12,7 +12,7 @@ import {
 import { Effect, type EffectResult } from "@/src/effect/mini/effect.ts";
 import { fork } from "@/src/execution/execution.ts";
 import { cancel, type Fiber, join } from "@/src/fiber/mini/fiber.ts";
-import { Cancelled, type FiberResult } from "@/src/fiber-error/mini/core.ts";
+import { Canceled, type FiberResult } from "@/src/fiber-error/mini/core.ts";
 import { Runtime } from "@/src/runtime/runtime.ts";
 import { type ScheduleFn, Scheduler } from "@/src/scheduler/scheduler.ts";
 import { sync } from "@/src/scheduler/schedules.ts";
@@ -214,7 +214,7 @@ Deno.test("join() notifies every joiner in registration order", () => {
 	);
 });
 
-Deno.test("cancel() completes a fiber with Err(Cancelled) from any pending state", async (t) => {
+Deno.test("cancel() completes a fiber with Err(Canceled) from any pending state", async (t) => {
 	await t.step("Queued: the effect never starts", () => {
 		// Given: a queued fiber whose effect records when it starts
 		const { schedule, flush } = manualSchedule();
@@ -229,27 +229,27 @@ Deno.test("cancel() completes a fiber with Err(Cancelled) from any pending state
 		const { finalizer, seen } = recorder<number, never>();
 		join(fiber, finalizer);
 
-		// When: cancelling it and then letting the scheduler run
+		// When: canceling it and then letting the scheduler run
 		cancel(fiber);
 		flush();
 
-		// Then: it is cancelled and the effect never ran
+		// Then: it is canceled and the effect never ran
 		assertEquals(
 			seen,
-			[Err(Cancelled<never>())],
-			"a cancelled queued fiber should complete as Cancelled",
+			[Err(Canceled<never>())],
+			"a canceled queued fiber should complete as Canceled",
 		);
 
 		assertEquals(
 			stateOf(fiber),
 			"Complete",
-			"a cancelled fiber should be Complete",
+			"a canceled fiber should be Complete",
 		);
 
 		assertEquals(
 			started,
 			false,
-			"a fiber cancelled while queued should never start its effect",
+			"a fiber canceled while queued should never start its effect",
 		);
 	});
 
@@ -270,21 +270,21 @@ Deno.test("cancel() completes a fiber with Err(Cancelled) from any pending state
 		const { finalizer, seen } = recorder<number, never>();
 		join(fiber, finalizer);
 
-		// When: cancelling while Running and flushing the rescheduled turn
+		// When: canceling while Running and flushing the rescheduled turn
 		cancel(fiber);
 		flush();
 
-		// Then: it is cancelled and never advanced
+		// Then: it is canceled and never advanced
 		assertEquals(
 			seen,
-			[Err(Cancelled<never>())],
-			"a cancelled running fiber should complete as Cancelled",
+			[Err(Canceled<never>())],
+			"a canceled running fiber should complete as Canceled",
 		);
 
 		assertEquals(
 			reachedLaterStep,
 			false,
-			"a fiber cancelled while Running should take no further steps",
+			"a fiber canceled while Running should take no further steps",
 		);
 	});
 
@@ -295,20 +295,20 @@ Deno.test("cancel() completes a fiber with Err(Cancelled) from any pending state
 		const { finalizer, seen } = recorder<number, string>();
 		join(fiber, finalizer);
 
-		// When: cancelling it
+		// When: canceling it
 		cancel(fiber);
 
-		// Then: it is cancelled and the cleanup ran once
+		// Then: it is canceled and the cleanup ran once
 		assertEquals(
 			seen,
-			[Err(Cancelled<never>())],
-			"a cancelled suspended fiber should complete as Cancelled",
+			[Err(Canceled<never>())],
+			"a canceled suspended fiber should complete as Canceled",
 		);
 
 		assertEquals(
 			control.cleanups(),
 			1,
-			"cancelling a suspended fiber should run its async cleanup once",
+			"canceling a suspended fiber should run its async cleanup once",
 		);
 	});
 
@@ -321,13 +321,13 @@ Deno.test("cancel() completes a fiber with Err(Cancelled) from any pending state
 		const { finalizer, seen } = recorder<number, never>();
 		join(fiber, finalizer);
 
-		// When: cancelling it
+		// When: canceling it
 		cancel(fiber);
 
-		// Then: it is cancelled without error
+		// Then: it is canceled without error
 		assertEquals(
 			seen,
-			[Err(Cancelled<never>())],
+			[Err(Canceled<never>())],
 			"a fiber suspended without a cleanup should still cancel cleanly",
 		);
 	});
@@ -343,7 +343,7 @@ Deno.test("cancel() on a complete fiber is a no-op", () => {
 		new Effect<void, number, never>(() => Ready(Ok(VALUE))),
 	);
 
-	// When: cancelling it
+	// When: canceling it
 	cancel(fiber);
 
 	// Then: its result is unchanged
@@ -353,7 +353,7 @@ Deno.test("cancel() on a complete fiber is a no-op", () => {
 	assertEquals(
 		seen,
 		[Ok(VALUE)],
-		"cancelling a complete fiber should leave its result unchanged",
+		"canceling a complete fiber should leave its result unchanged",
 	);
 });
 
@@ -364,14 +364,14 @@ Deno.test("cancel() is idempotent", () => {
 	const { finalizer, seen } = recorder<number, string>();
 	join(fiber, finalizer);
 
-	// When: cancelling twice
+	// When: canceling twice
 	cancel(fiber);
 	cancel(fiber);
 
 	// Then: the joiner and the cleanup each ran once
 	assertEquals(
 		seen,
-		[Err(Cancelled<never>())],
+		[Err(Canceled<never>())],
 		"a second cancel() should not notify the joiner again",
 	);
 
@@ -382,8 +382,8 @@ Deno.test("cancel() is idempotent", () => {
 	);
 });
 
-Deno.test("a cancelled fiber ignores a late async resolution", () => {
-	// Given: a cancelled suspended fiber
+Deno.test("a canceled fiber ignores a late async resolution", () => {
+	// Given: a canceled suspended fiber
 	const control = controlledEffect<number>();
 	const fiber = fork(runtimeWith(sync()), control.effect);
 	const { finalizer, seen } = recorder<number, string>();
@@ -393,11 +393,11 @@ Deno.test("a cancelled fiber ignores a late async resolution", () => {
 	// When: the async work resolves afterwards
 	control.resolve(Ready(Ok(99)));
 
-	// Then: the fiber stays cancelled and joiners are not re-notified
+	// Then: the fiber stays canceled and joiners are not re-notified
 	assertEquals(
 		seen,
-		[Err(Cancelled<never>())],
-		"a late resolution should neither change a cancelled fiber nor re-notify its joiners",
+		[Err(Canceled<never>())],
+		"a late resolution should neither change a canceled fiber nor re-notify its joiners",
 	);
 });
 
@@ -419,7 +419,7 @@ Deno.test("cancel() isolates throwing finalizers and logs each throw", () => {
 		throw second;
 	});
 
-	// When: cancelling it
+	// When: canceling it
 	cancel(fiber);
 
 	// Then: every joiner ran in order, each throw was logged, the fiber is done
@@ -450,13 +450,13 @@ Deno.test("a finalizer that cancels its own fiber does not re-notify joiners", (
 	const { finalizer, seen } = recorder<number, string>();
 	join(fiber, finalizer);
 
-	// When: cancelling it
+	// When: canceling it
 	cancel(fiber);
 
 	// Then: every joiner and the cleanup ran exactly once
 	assertEquals(
 		seen,
-		[Err(Cancelled<never>())],
+		[Err(Canceled<never>())],
 		"a re-entrant cancel() should not notify the joiners again",
 	);
 
@@ -482,13 +482,13 @@ Deno.test("cancel() still notifies joiners when the async cleanup throws", () =>
 	const { finalizer, seen } = recorder<number, never>();
 	join(fiber, finalizer);
 
-	// When: cancelling it
+	// When: canceling it
 	cancel(fiber);
 
 	// Then: the joiner sees the cancellation and the cleanup error is logged
 	assertEquals(
 		seen,
-		[Err(Cancelled<never>())],
+		[Err(Canceled<never>())],
 		"the joiner should see the cancellation despite the throwing cleanup",
 	);
 

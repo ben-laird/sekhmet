@@ -13,7 +13,7 @@
  *   closure.
  * - A job's `runIf` decides whether `run` is called once its needs settle:
  *   {@linkcode success} (the default), {@linkcode failure},
- *   {@linkcode cancelled}, {@linkcode always}, or a predicate.
+ *   {@linkcode canceled}, {@linkcode always}, or a predicate.
  * - {@linkcode runJobs} runs every job reachable from a record of roots
  *   once, and reports each root's {@linkcode JobEnd}, typed per key.
  * - {@linkcode planJobs} is the dry run: it calls the plans only and
@@ -58,7 +58,7 @@ export {
 	always,
 	type Condition,
 	type ConditionInput,
-	cancelled,
+	canceled,
 	failure,
 	type NeedEnds,
 	success,
@@ -67,7 +67,7 @@ export {
 	type AllValues,
 	all,
 	Blocked,
-	Cancelled,
+	Canceled,
 	Failed,
 	JobEnd,
 	type JobEndVariants,
@@ -75,10 +75,10 @@ export {
 	Succeeded,
 } from "./src/end/main/mod.ts";
 // The event constructors live at `@sekhmet/job/event`: `Skipped`, `Blocked`
-// and `Cancelled` would collide with JobEnd's.
+// and `Canceled` would collide with JobEnd's.
 export {
 	type BlockedEvent,
-	type CancelledEvent,
+	type CanceledEvent,
 	type FinishedEvent,
 	JobEvent,
 	type JobEventVariants,

@@ -1,4 +1,8 @@
 import { dirname } from "@std/path/posix";
+import {
+	checkAmericanEnglish,
+	isAmericanEnglishCheckedPath,
+} from "./american-english.ts";
 import { checkAssertionMessages } from "./assertion-messages.ts";
 import type { CheckId, Finding } from "./finding.ts";
 import { checkGivenWhenThen } from "./given-when-then.ts";
@@ -73,6 +77,7 @@ export const STATIC_CHECKS: ReadonlySet<CheckId> = new Set<CheckId>([
 	"todo",
 	"module-doc",
 	"readme-examples",
+	"american-english",
 ]);
 
 /**
@@ -147,6 +152,9 @@ export function docLintMembers(workspace: Workspace): Member[] {
  * - every `README.md`, and JSDoc in package source: `specifiers`
  * - non-test source under a stateless root: `module-state`
  * - non-test source of every package but `@sekhmet/workflow`: `todo`
+ * - every `.ts` and `.md` file but release history, scratch, the assembled
+ *   docs site and the directories still pending their pass:
+ *   `american-english`
  */
 export function staticFindings(files: WorkspaceFiles): Finding[] {
 	const workspace = readWorkspace(files);
@@ -176,6 +184,9 @@ export function staticFindings(files: WorkspaceFiles): Finding[] {
 	}
 
 	for (const [path, text] of files) {
+		if (isAmericanEnglishCheckedPath(path)) {
+			findings.push(...checkAmericanEnglish({ path, text }));
+		}
 		if (path.endsWith("/README.md") || path === "README.md") {
 			findings.push(...checkSpecifiers({ path, text, packages: byName }));
 		}

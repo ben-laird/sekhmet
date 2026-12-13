@@ -140,7 +140,7 @@ export class Schema<I, O, E> extends mini.Schema<I, O, E> {
 	}
 
 	/**
-	 * Views a mini {@linkcode mini.Schema} with a view (own properties holding the children it was built from) as a main `Schema` with the same view: a new main instance over the same struct params, with `self`'s own properties copied on. Panics when `self` is an instance of any other class than mini's or main's `Schema` (a subclass would lose its behaviour in the copy).
+	 * Views a mini {@linkcode mini.Schema} with a view (own properties holding the children it was built from) as a main `Schema` with the same view: a new main instance over the same struct params, with `self`'s own properties copied on. Panics when `self` is an instance of any other class than mini's or main's `Schema` (a subclass would lose its behavior in the copy).
 	 *
 	 * @template V - The view
 	 * @param self - The Schema to convert
@@ -980,17 +980,17 @@ export function annotation<T>(options: mini.AnnotationOptions<T>): Option<T> {
  * import { viewed } from "@sekhmet/schema/core";
  * import { string } from "@sekhmet/schema/primitives";
  *
- * const Labelled = nodeKind<{ readonly label: string }>({ name: "Labelled" });
+ * const Labeled = nodeKind<{ readonly label: string }>({ name: "Labeled" });
  * const text = string();
- * const labelled = viewed({
+ * const labeled = viewed({
  * 	init: {
  * 		run: getStructParams(text).run,
- * 		node: custom({ kind: Labelled, data: { label: "name" }, children: [text] }),
+ * 		node: custom({ kind: Labeled, data: { label: "name" }, children: [text] }),
  * 	},
  * 	view: { text },
  * });
  *
- * assertStrictEquals(labelled.text, text);
+ * assertStrictEquals(labeled.text, text);
  * ```
  */
 export function viewed<I, O, E, const V extends object>(

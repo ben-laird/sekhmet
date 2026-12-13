@@ -95,7 +95,7 @@ Composite schemas report **every** failure, not just the first. Their error is
 `readonly PropertyKey[]` from the composite's root and `error` is a child's
 error.
 
-`Issues` is a class (a `Struct`), so composites can recognise a child's
+`Issues` is a class (a `Struct`), so composites can recognize a child's
 `Issues` at runtime and **flatten** it, prefixing the child's paths with its
 key. The types follow: an `object` whose fields fail with `E1` and
 `Issues<E2>` fails with `Issues<E1 | E2>`.
@@ -262,7 +262,7 @@ into `src/standard/mini/spec.ts` (no dependency). Where the spec or the
   nothing) becomes one root issue with `EMPTY_FAILURE_MESSAGE`, as `Issues` is
   never empty.
 - **`StandardIssue`'s entry error is the original issue**, so vendor extras
-  (Zod's `code`, Valibot's `kind`) survive; its `path` is also normalised into
+  (Zod's `code`, Valibot's `kind`) survive; its `path` is also normalized into
   the entry's `path`.
 - **`toStandard` is not a `Schema` method.** It stays a function in its own
   feature, so the core type stays free of the adapter (reaffirmed in #28,
@@ -641,7 +641,7 @@ module-level state.
   (`annotation({ key: label })` is `Option<string>`) with the three
   parameters unchanged.
 - **Why no registries.** A `WeakMap` keyed by a parser (or schema) is
-  module-level state: it can't be serialised, it's invisible in a schema's
+  module-level state: it can't be serialized, it's invisible in a schema's
   value, and a copy of the schema loses it. The owner's rule is no
   module-level state; `deno task ci`'s `module-state` readiness check
   enforces it on `packages/schema/src`.
@@ -843,7 +843,7 @@ them, typed exactly as passed, so a caller can reach a field's schema
   instance over the same params and copies the value's own properties,
   always (a main receiver's view comes along), and panics with a
   `TypeError` on any other prototype than mini's or main's `Schema` (a
-  subclass would lose its behaviour in the copy). A returned intersection
+  subclass would lose its behavior in the copy). A returned intersection
   naming one wrap target converts through it; `self: S & Schema<A, B, C>`
   and `self: S extends AnySchema` render `S` as `this` (as `Self` on a
   namespace class), and so does a field method's options type parameter
@@ -909,7 +909,7 @@ those sections are kept as history.
   n-ary `zip`, which stays synchronous when every child was. A child's panic
   panics the composite (the first by key order); a union does not try the
   next option after a panic.
-- **`parseAsync` is dropped** in favour of `wait(parse(…))`.
+- **`parseAsync` is dropped** in favor of `wait(parse(…))`.
 - **A `Parser` returns `MaybePromise<Result<O, E>>`, not a `Vow`:** a caller
   holding a `Vow` builds the schema with `new Schema({ run })`. Rejected:
   adding `Vow<Result<O, E>>` to `Parser`, which broke type inference for
@@ -953,7 +953,7 @@ in "Parsing to a Vow of an Outcome (#84)"; those are kept as history.
   settles the abandoned parse as `Panicked`. A `Panicked` that `parseSync`
   does see is resumed with `panics.resumeUnwind`, so no boundary reports it
   again.
-- **Rejected:** an optional `panics` keeping the old behaviour when absent
+- **Rejected:** an optional `panics` keeping the old behavior when absent
   (it keeps the rule-3 break as the default), and stopping the abandoned
   parse's continuations (a rejecting async schema would still leave an
   unhandled rejection).
@@ -1002,7 +1002,7 @@ locations in [Layout](#layout) and [`SchemaIssue`](#schemaissue).
   not only the colliding ones, so the names stay one family. `Opaque()` is
   now `OpaqueNode()`, and `custom` stays as the builder of a `CustomNode`'s
   details. `SchemaIssue` keeps its kinds.
-- **Each payload is labelled for its variant,** and each accessor was named
+- **Each payload is labeled for its variant,** and each accessor was named
   `<variant>Details`: `tooSmallDetails(issue)`, `objectNodeDetails(node)`.
   Superseded the same day by
   [Accessors take their variant's name](#accessors-take-their-variants-name-110).

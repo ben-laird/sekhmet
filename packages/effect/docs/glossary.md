@@ -115,7 +115,7 @@ first call counts, and a late call after cancellation is ignored.
 ### Cleanup
 
 `CancellationFn`: the function an `Async` step may return. A
-[cancelled](#cancel) fiber that is suspended on that step calls it; a throwing
+[canceled](#cancel) fiber that is suspended on that step calls it; a throwing
 cleanup is logged, not rethrown (**known bug**
 [#212](https://github.com/ben-laird/sekhmet/issues/212): it should be reported once,
 through the runtime's panic boundary).
@@ -163,8 +163,8 @@ result fits one, and is itself a `Result<T, FiberError<E>>`.
 
 `FiberError<E>` (`@sekhmet/effect/fiber-error`): how a fiber fails.
 `Failed(error)` is the effect's typed failure, `Panicked(exception)` is an
-effect's [exception](#exception), and `Cancelled()` marks a
-[cancelled](#cancel) fiber.
+effect's [exception](#exception), and `Canceled()` marks a
+[canceled](#cancel) fiber.
 
 ### Join
 
@@ -187,8 +187,8 @@ main [fiber result](#fiber-result).
 ### Cancel
 
 `cancel(fiber)` (`fiber.cancel()` in main): completes a pending fiber with
-`Err(Cancelled())` at once, calls the [cleanup](#cleanup) of the `Async` step
-it is suspended on, then runs its finalizers. Cancelling a complete fiber does
+`Err(Canceled())` at once, calls the [cleanup](#cleanup) of the `Async` step
+it is suspended on, then runs its finalizers. Canceling a complete fiber does
 nothing.
 
 ### Join effect
@@ -204,7 +204,7 @@ unless annotated), so it fits under any. Its typed error is the fiber's whole
 `left.zip(right)` in main, or `zip(left, right)` from
 `@sekhmet/effect/concurrency` or mini: runs both effects concurrently on child fibers with the
 same input, and succeeds with `[left, right]` in argument order. If either side
-fails, it cancels the other; cancelling the zip cancels both sides.
+fails, it cancels the other; canceling the zip cancels both sides.
 
 `left.zipWith({ other: right, combine })` in main, or
 `zipWith(left, { other: right, combine })` from `@sekhmet/effect/concurrency`

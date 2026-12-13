@@ -113,7 +113,7 @@ export function renderType({
 }
 
 /**
- * Renders a tuple type, labelling each element that has a recovered label.
+ * Renders a tuple type, labeling each element that has a recovered label.
  *
  * @param options.tuple - The tuple
  * @param options.render - How an (unlabeled) element type is rendered

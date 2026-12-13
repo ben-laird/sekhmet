@@ -4,9 +4,9 @@ import { readIssue } from "@sekhmet/issue/issue";
 import {
 	always,
 	Blocked,
-	Cancelled,
+	Canceled,
 	Cycle,
-	cancelled,
+	canceled,
 	DuplicateName,
 	defineJobs,
 	type EndView,
@@ -80,7 +80,7 @@ function describe(event: JobEvent): string {
 		Finished: ({ job, outcome }) => `Finished ${job} ${kind(outcome)}`,
 		Skipped: ({ job }) => `Skipped ${job}`,
 		Blocked: ({ job, blockedBy }) => `Blocked ${job} by ${blockedBy.join(",")}`,
-		Cancelled: ({ job }) => `Cancelled ${job}`,
+		Canceled: ({ job }) => `Canceled ${job}`,
 	});
 }
 
@@ -90,7 +90,7 @@ function kind(outcome: JobEnd<unknown>): string {
 		Failed: () => "Failed",
 		Skipped: () => "Skipped",
 		Blocked: () => "Blocked",
-		Cancelled: () => "Cancelled",
+		Canceled: () => "Canceled",
 	});
 }
 
@@ -108,7 +108,7 @@ function reached({
 	return outcome;
 }
 
-/** Rejects when `signal` aborts; a body that honours cancellation. */
+/** Rejects when `signal` aborts; a body that honors cancellation. */
 function untilAborted(signal: AbortSignal): Promise<never> {
 	return new Promise((_, reject) => {
 		if (signal.aborted) reject(signal.reason);
@@ -787,26 +787,26 @@ Deno.test("runIf decides whether run is called", async (t) => {
 });
 
 Deno.test("a hand-written runIf that is false after a cancel ends Skipped", async () => {
-	// Given: a predicate that declines to run in a cancelled run
+	// Given: a predicate that declines to run in a canceled run
 	let started = false;
 	const careful = job({
 		name: "careful",
-		runIf: ({ cancelled }) => !cancelled,
+		runIf: ({ canceled }) => !canceled,
 		run: () => {
 			started = true;
 		},
 	});
 
-	// When: the run is cancelled before it starts
+	// When: the run is canceled before it starts
 	const report = (
 		await run({ jobs: { careful }, signal: AbortSignal.abort() })
 	).unwrap();
 
-	// Then: a false runIf other than success() is Skipped, not Cancelled
+	// Then: a false runIf other than success() is Skipped, not Canceled
 	assertEquals(
 		report.outcomes.careful,
 		Skipped(),
-		"a false hand-written runIf after a cancel should end Skipped, not Cancelled",
+		"a false hand-written runIf after a cancel should end Skipped, not Canceled",
 	);
 
 	assertEquals(started, false, "a job whose runIf is false should never start");
@@ -916,29 +916,29 @@ Deno.test("failFast cancels the run when a job fails", async () => {
 		})
 	).unwrap();
 
-	// Then: the running sibling and its waiting dependent are Cancelled
+	// Then: the running sibling and its waiting dependent are Canceled
 	assertEquals(
 		reached({ report, name: LONG }),
-		Cancelled(),
+		Canceled(),
 		"failFast should cancel a running sibling",
 	);
 
 	assertEquals(
 		report.outcomes.later,
-		Cancelled(),
-		"failFast should cancel a job waiting on the cancelled sibling",
+		Canceled(),
+		"failFast should cancel a job waiting on the canceled sibling",
 	);
 
 	assert(
 		events.includes(`Started ${LONG}`),
-		"the long sibling should have started before it was cancelled",
+		"the long sibling should have started before it was canceled",
 	);
 
-	// Then: the failure's own dependent is Blocked, not Cancelled
+	// Then: the failure's own dependent is Blocked, not Canceled
 	assertEquals(
 		report.outcomes.dependent,
 		Blocked([BROKEN]),
-		"the failure's own dependent should be Blocked, not Cancelled",
+		"the failure's own dependent should be Blocked, not Canceled",
 	);
 
 	// Then: the cleanup still ran, with its signal already aborted
@@ -978,7 +978,7 @@ Deno.test("without failFast, siblings of a failure keep running", async () => {
 
 Deno.test("the run's signal cancels the whole run", async (t) => {
 	await t.step(
-		"aborted mid-run, running and waiting jobs are cancelled",
+		"aborted mid-run, running and waiting jobs are canceled",
 		async () => {
 			// Given: a job that aborts the run once it starts, a long job, and its dependent
 			const controller = new AbortController();
@@ -997,12 +997,12 @@ Deno.test("the run's signal cancels the whole run", async (t) => {
 				run: () => {},
 			});
 
-			// When: the run is cancelled from outside
+			// When: the run is canceled from outside
 			const report = (
 				await run({ jobs: { trigger, after }, signal: controller.signal })
 			).unwrap();
 
-			// Then: the trigger finished, the rest are Cancelled, and the run failed
+			// Then: the trigger finished, the rest are Canceled, and the run failed
 			assertEquals(
 				report.outcomes.trigger,
 				Succeeded(undefined),
@@ -1011,17 +1011,17 @@ Deno.test("the run's signal cancels the whole run", async (t) => {
 
 			assertEquals(
 				reached({ report, name: LONG }),
-				Cancelled(),
-				"a running job should be cancelled by the run's signal",
+				Canceled(),
+				"a running job should be canceled by the run's signal",
 			);
 
 			assertEquals(
 				report.outcomes.after,
-				Cancelled(),
-				"a job waiting on a cancelled one should be cancelled",
+				Canceled(),
+				"a job waiting on a canceled one should be canceled",
 			);
 
-			assertEquals(report.passed, false, "a cancelled run should fail");
+			assertEquals(report.passed, false, "a canceled run should fail");
 		},
 	);
 
@@ -1045,7 +1045,7 @@ Deno.test("the run's signal cancels the whole run", async (t) => {
 			});
 			const onCancel = job({
 				name: "onCancel",
-				runIf: cancelled(),
+				runIf: canceled(),
 				run: () => 1,
 			});
 			const onFailure = job({
@@ -1062,11 +1062,11 @@ Deno.test("the run's signal cancels the whole run", async (t) => {
 				})
 			).unwrap();
 
-			// Then: the default job is Cancelled without starting
+			// Then: the default job is Canceled without starting
 			assertEquals(
 				report.outcomes.plain,
-				Cancelled(),
-				"a default job under an aborted signal should be Cancelled",
+				Canceled(),
+				"a default job under an aborted signal should be Canceled",
 			);
 
 			assertEquals(
@@ -1075,7 +1075,7 @@ Deno.test("the run's signal cancels the whole run", async (t) => {
 				"a default job under an aborted signal should never start",
 			);
 
-			// Then: always() and cancelled() ran; failure() found nothing unhealthy
+			// Then: always() and canceled() ran; failure() found nothing unhealthy
 			assertEquals(
 				report.outcomes.cleanup,
 				Succeeded(true),
@@ -1085,7 +1085,7 @@ Deno.test("the run's signal cancels the whole run", async (t) => {
 			assertEquals(
 				report.outcomes.onCancel,
 				Succeeded(1),
-				"a cancelled() job should run under an aborted signal",
+				"a canceled() job should run under an aborted signal",
 			);
 
 			assertEquals(
@@ -1097,7 +1097,7 @@ Deno.test("the run's signal cancels the whole run", async (t) => {
 	);
 });
 
-Deno.test("only the abort itself makes a body Cancelled", async (t) => {
+Deno.test("only the abort itself makes a body Canceled", async (t) => {
 	await t.step("a real bug thrown after the abort is Failed", async () => {
 		// Given: a body that throws its own error once the run is aborted
 		const controller = new AbortController();
@@ -1115,7 +1115,7 @@ Deno.test("only the abort itself makes a body Cancelled", async (t) => {
 			await run({ jobs: { buggy }, signal: controller.signal })
 		).unwrap();
 
-		// Then: it Failed with the bug, not Cancelled
+		// Then: it Failed with the bug, not Canceled
 		assertInstanceOf(
 			report.outcomes.buggy.failed().unwrap(),
 			Error,
@@ -1123,7 +1123,7 @@ Deno.test("only the abort itself makes a body Cancelled", async (t) => {
 		);
 	});
 
-	await t.step("an AbortError after the abort is Cancelled", async () => {
+	await t.step("an AbortError after the abort is Canceled", async () => {
 		// Given: a body that rejects with an AbortError once the run is aborted
 		const controller = new AbortController();
 		const fetcher = job({
@@ -1139,10 +1139,10 @@ Deno.test("only the abort itself makes a body Cancelled", async (t) => {
 			await run({ jobs: { fetcher }, signal: controller.signal })
 		).unwrap();
 
-		// Then: it is Cancelled
+		// Then: it is Canceled
 		assertEquals(
 			report.outcomes.fetcher,
-			Cancelled(),
+			Canceled(),
 			"an AbortError after the abort should cancel the job",
 		);
 	});
@@ -1506,7 +1506,7 @@ Deno.test("a failing step is reported, then fails its job", async () => {
 	);
 });
 
-Deno.test("a body cancelled mid-step reports the step, then Cancelled", async () => {
+Deno.test("a body canceled mid-step reports the step, then Canceled", async () => {
 	// Given: a body whose step waits on the signal, and a run signal to abort
 	const events: string[] = [];
 	const controller = new AbortController();
@@ -1523,27 +1523,27 @@ Deno.test("a body cancelled mid-step reports the step, then Cancelled", async ()
 		},
 	});
 
-	// When: the run is cancelled during the step
+	// When: the run is canceled during the step
 	const report = (
 		await run({ jobs: { deploy }, events, signal: controller.signal })
 	).unwrap();
 
-	// Then: the step is reported failed, and the job Cancelled, not Failed
+	// Then: the step is reported failed, and the job Canceled, not Failed
 	assertEquals(
 		events,
 		[
 			"Started deploy",
 			"StepStarted deploy/upload",
 			"StepFailed deploy/upload",
-			"Cancelled deploy",
+			"Canceled deploy",
 		],
-		"a step cancelled by the run should be reported failed, then its job Cancelled",
+		"a step canceled by the run should be reported failed, then its job Canceled",
 	);
 
 	assertEquals(
 		report.outcomes.deploy,
-		Cancelled(),
-		"a body cancelled mid-step should end Cancelled, not Failed",
+		Canceled(),
+		"a body canceled mid-step should end Canceled, not Failed",
 	);
 });
 

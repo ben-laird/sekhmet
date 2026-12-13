@@ -182,11 +182,11 @@ Deno.test("a hand-written runIf reads meta and the needs' outcomes", () => {
 		name: "report",
 		plan: (p) => ({ build: p.needs(build) }),
 		runIf: (input) => {
-			const { meta, cancelled, needs } = input;
+			const { meta, canceled, needs } = input;
 			assertType<IsExact<typeof needs.build, JobEnd<Readonly<Build>>>>(true);
 			// @ts-expect-error a runIf has no ctx: it is built only if the job runs
 			void input.ctx;
-			return meta.release && !cancelled;
+			return meta.release && !canceled;
 		},
 		run: () => {},
 	});

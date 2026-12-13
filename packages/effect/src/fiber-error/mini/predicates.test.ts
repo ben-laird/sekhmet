@@ -6,9 +6,9 @@
 import { union } from "@sekhmet/enum/core/mini";
 import { assert, assertEquals } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
-import { Cancelled, Failed, type FiberError, Panicked } from "./core.ts";
+import { Canceled, Failed, type FiberError, Panicked } from "./core.ts";
 import {
-	isCancelled,
+	isCanceled,
 	isFailed,
 	isFailedAnd,
 	isPanicked,
@@ -25,13 +25,13 @@ Deno.test("each predicate holds for its own kind only", () => {
 	// Given: one fiber error of each kind
 	const values: FiberError<string>[] = [
 		Failed(ERROR),
-		Cancelled(),
+		Canceled(),
 		Panicked(EXCEPTION),
 	];
 
 	// When: every predicate tests every value
 	const table = values.map((value) => {
-		return [isFailed(value), isCancelled(value), isPanicked(value)];
+		return [isFailed(value), isCanceled(value), isPanicked(value)];
 	});
 
 	// Then: each predicate holds for its own kind only
@@ -68,7 +68,7 @@ Deno.test("isFailedAnd tests the typed error of a Failed only", () => {
 
 	// Given: a Failed fiber error and another kind
 	const held: FiberError<string> = Failed(ERROR);
-	const other: FiberError<string> = Cancelled();
+	const other: FiberError<string> = Canceled();
 
 	// When: it is tested with predicates that hold and fail
 	const results = [

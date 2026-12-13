@@ -14,7 +14,7 @@ import { getStructParams } from "@sekhmet/primordials/struct";
 import { cleanupStack } from "@/src/cleanup.ts";
 import type { NeedEnds } from "@/src/condition.ts";
 import {
-	Cancelled,
+	Canceled,
 	Failed,
 	JobEnd,
 	Skipped,
@@ -58,7 +58,7 @@ export interface RunOptions<M, J extends Roots<M>> {
 	/**
 	 * When a job fails (without `continueOnError`), cancel the run (default
 	 * `false`): running bodies see their signal abort, and jobs not yet
-	 * started run only if their `runIf` holds for a cancelled run
+	 * started run only if their `runIf` holds for a canceled run
 	 */
 	readonly failFast?: boolean | undefined;
 	/**
@@ -137,14 +137,14 @@ interface StepAfterFinishInfo {
  *    in;
  * 3. tests its `runIf` (the default is `success()`):
  *    - under `success()`, a job whose needs aren't all successful ends with
- *      exactly the outcome `all` gives them (`Blocked`, `Cancelled` or
- *      `Skipped`), and one whose needs succeeded ends `Cancelled` if the run
- *      was cancelled;
+ *      exactly the outcome `all` gives them (`Blocked`, `Canceled` or
+ *      `Skipped`), and one whose needs succeeded ends `Canceled` if the run
+ *      was canceled;
  *    - any other `runIf` that is false ends the job `Skipped`;
  * 4. builds its context with its kit's factory, and runs its body. A throw
  *    or rejection (from either) is `Failed`, never rethrown, except the
  *    abort itself after a cancel (the signal's `reason`, or an
- *    `AbortError`), which is `Cancelled`;
+ *    `AbortError`), which is `Canceled`;
  * 5. disposes its cleanup stack, LIFO, however the body settled. A cleanup
  *    that throws makes the job `Failed`; if the body threw too, the error
  *    is a `SuppressedError` (the cleanup's error over the body's), as are
@@ -155,7 +155,7 @@ interface StepAfterFinishInfo {
  *
  * Cancellation (the run's `signal`, or `failFast`) aborts every body's
  * `r.signal`. A job runs after a cancel only if its `runIf` holds with
- * `cancelled: true` (`always()`, `cancelled()`, `failure()` when a need is
+ * `canceled: true` (`always()`, `canceled()`, `failure()` when a need is
  * unhealthy, or a hand-written one), and then `r.signal` is already
  * aborted. A guard or `runIf` that throws is a bug: like a throwing
  * `onEvent`, it cancels the run, and `runJobs` rejects with it once every
@@ -333,12 +333,12 @@ export async function runJobs<M, J extends Roots<M>>({
 		};
 
 		await Promise.all(needs.filter((need) => !isGuarded(need)).map(pull));
-		const cancelledBeforeGuards = cancel.signal.aborted;
+		const canceledBeforeGuards = cancel.signal.aborted;
 		// A guard's view answers only its declared reads, which the graph
 		// checked are unconditional needs of this plan, settled by now
 		const viewFor = (guard: Guard): EndView => {
 			return {
-				cancelled: cancelledBeforeGuards,
+				canceled: canceledBeforeGuards,
 				outcome: (read) => {
 					const { id, name } = getStructParams(read).job;
 					const declared = guard.reads.some((known) => {
@@ -385,23 +385,23 @@ export async function runJobs<M, J extends Roots<M>>({
 		const outcomes: NeedEnds = Object.fromEntries(
 			pulled.map(({ name, outcome }) => [name, outcome]),
 		);
-		const cancelled = cancel.signal.aborted;
+		const canceled = cancel.signal.aborted;
 		if (job.runIf.kind === "success") {
 			const forced = unmet(pulled);
 			if (forced !== undefined) {
 				return finish({ job, outcome: JobEnd.fromMini(forced) });
 			}
-			if (cancelled) return finish({ job, outcome: Cancelled() });
+			if (canceled) return finish({ job, outcome: Canceled() });
 		} else {
 			const runs = decide(() => {
 				return job.shouldRun({
-					cancelled,
+					canceled,
 					outcomes,
 					needs: resolveNeeds({ value: plan, resolve: (n) => settled.get(n) }),
 				});
 			});
 			if (!runs) {
-				const outcome = bug === undefined ? Skipped() : Cancelled();
+				const outcome = bug === undefined ? Skipped() : Canceled();
 				return finish({ job, outcome });
 			}
 		}
@@ -469,7 +469,7 @@ export async function runJobs<M, J extends Roots<M>>({
 			thrown === ran &&
 			isAbort({ error: ran.error, signal: cancel.signal })
 		) {
-			return Cancelled();
+			return Canceled();
 		}
 		return Failed(thrown.error);
 	}
@@ -513,7 +513,7 @@ function isGuarded({ need }: NodeNeed): boolean {
 
 /**
  * Whether a body's `error` is the run's abort itself, so its job ends
- * `Cancelled`: `signal` is aborted and `error` is its `reason`, or an
+ * `Canceled`: `signal` is aborted and `error` is its `reason`, or an
  * `AbortError` (what `fetch` and friends reject with). Any other error, even
  * one thrown after the abort, is a real failure.
  */
@@ -537,7 +537,7 @@ function terminalEvent({
 	readonly outcome: JobEnd<unknown>;
 }): events.JobEvent {
 	if (outcome.isSkipped()) return events.Skipped({ job });
-	if (outcome.isCancelled()) return events.Cancelled({ job });
+	if (outcome.isCanceled()) return events.Canceled({ job });
 	if (outcome.isBlocked()) {
 		return events.Blocked({ job, blockedBy: union(outcome) });
 	}

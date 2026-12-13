@@ -1,7 +1,7 @@
 import { isNone, unwrap } from "@sekhmet/enum/option/mini";
 import { assertEquals } from "@std/assert";
 import { blocked, failed, succeeded } from "./accessors.ts";
-import { Blocked, Cancelled, Failed, Skipped, Succeeded } from "./core.ts";
+import { Blocked, Canceled, Failed, Skipped, Succeeded } from "./core.ts";
 
 Deno.test("each accessor reads its own variant's payload", () => {
 	// Given: one outcome for each payload
@@ -48,9 +48,9 @@ Deno.test("an accessor is None for every other variant", () => {
 	);
 
 	assertEquals(
-		isNone(failed(Cancelled())),
+		isNone(failed(Canceled())),
 		true,
-		"a cancelled job should have no error",
+		"a canceled job should have no error",
 	);
 
 	assertEquals(

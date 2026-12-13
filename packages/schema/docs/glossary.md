@@ -35,7 +35,7 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
   `UnexpectedAsyncParse` when the schema needed a promise. Test it with
   `isParseError` or `isUnexpectedAsyncParse`, read the error with `parseError`,
   or take it with `expectParseError` and the `unwrapParseError…` set. An
-  async parse is abandoned, not cancelled.
+  async parse is abandoned, not canceled.
 - **Input, output, error** (`Input<S>`, `Output<S>` or `Infer<S>`,
   `ErrorOf<S>`): the three types a schema is parameterized by, read back
   from a schema type.
@@ -206,7 +206,7 @@ given; the issue's message names no runtime value.
   is `{ members }`, the members' keys.
 - **Subclass view** (`schema/SubclassView`, "Schema.fromMiniView needs a mini
   or main Schema, not an instance of a subclass."): main's
-  `Schema.fromMiniView` was given an instance of a subclass, whose behaviour
+  `Schema.fromMiniView` was given an instance of a subclass, whose behavior
   the copy would lose. The value is `{ schema }`, the instance.
 - **Async guard** (`schema/AsyncGuard`, "A type guard's schema parsed
   asynchronously."): a guard was used with a schema that parses

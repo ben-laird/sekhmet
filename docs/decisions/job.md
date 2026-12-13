@@ -31,7 +31,7 @@ ruled out: `@sekhmet/effect`'s fibers and scheduler already do that.
 
 - A job body is any `async` function. Cancellation is an `AbortSignal`, so it
   reaches `fetch`, Deno and Node APIs, and libraries.
-- Cancellation is cooperative: a promise can't be cancelled, so a body has to
+- Cancellation is cooperative: a promise can't be canceled, so a body has to
   observe its signal.
 - Job doesn't depend on `@sekhmet/effect`. An optional bridge,
   `@sekhmet/job/effect`, can accept an effect as a body later, the same way
@@ -82,7 +82,7 @@ can be run again in a separate, independent run.
 ### 6. Watching a run is an event hook
 
 A run takes an `onEvent` callback that receives a discriminated union
-(`Started`, `Finished` with its status, `Skipped`, `Blocked`, `Cancelled`),
+(`Started`, `Finished` with its status, `Skipped`, `Blocked`, `Canceled`),
 shaped like `@sekhmet/panic`'s hook. There are no global listeners.
 
 As built, `JobEvent` also has `StepStarted`, `StepSucceeded` and `StepFailed`,
@@ -177,8 +177,8 @@ Owner, 2026-11-18.
     (e.g. `observer({ name, plan, run })`). Its planner has only `context` and
     `outcome`, so the types guarantee it can't depend on anything that blocks.
     Under `failFast` or the run's signal, an observer always runs, with
-    `t.signal` already aborted; ordinary jobs are cancelled.
-  - Rejected: inferring observers from what a plan awaits first. Behaviour
+    `t.signal` already aborted; ordinary jobs are canceled.
+  - Rejected: inferring observers from what a plan awaits first. Behavior
     that depends on timing is the subtle kind of state the owner wants to
     avoid.
 - **An error after an abort is `Failed`** unless it is the abort itself (the
@@ -192,8 +192,8 @@ Owner, 2026-11-18.
 - **`t.step({ name, run })`** takes one object, following the named-arguments
   rule.
 - **Accepted** (the owner will confirm once seen running): a skipped need
-  makes its dependent `Skipped`, a cancelled need makes it `Cancelled`
-  (precedence: `Blocked` > `Cancelled` > `Skipped`), and `continueOnError`
+  makes its dependent `Skipped`, a canceled need makes it `Canceled`
+  (precedence: `Blocked` > `Canceled` > `Skipped`), and `continueOnError`
   exempts a job from `failFast`. Under
   [decision 13](#13-typed-results-families-and-front-ends) this is exactly
   what `all` gives.
@@ -207,11 +207,15 @@ This supersedes the observer and staged-plan parts of decisions
 sketched in the playground first, then implemented on `feat/job` (#67).
 
 - **One constructor.** `runIf` is a value on the job: `success()` (the
-  default), `failure()`, `cancelled()`, `always()`, or a hand-written
-  `({ context, cancelled, needs }) => boolean`. It is evaluated once the
+  default), `failure()`, `canceled()`, `always()`, or a hand-written
+  `({ context, canceled, needs }) => boolean`. It is evaluated once the
   plan's needs settle. A job survives cancellation exactly when its `runIf`
-  holds for a cancelled run, as in GitHub Actions; there is no timing
+  holds for a canceled run, as in GitHub Actions; there is no timing
   inference.
+  - _Note (2026-12-13):_ Sekhmet writes American English (#351), so the
+    condition and the `Canceled` variants are spelled with one l, and
+    `canceled()` no longer matches GitHub Actions' `if: cancelled()`
+    letter for letter.
 - **`plan(p)` is pure and synchronous.** It only declares the graph:
   `p.needs(job)`, plus `p.needsIf({ job, when })` for a dependency that
   depends on an earlier outcome. `p.result`, `p.outcome` and `skip()` go;
@@ -223,7 +227,7 @@ sketched in the playground first, then implemented on `feat/job` (#67).
 - **`run` is typed by the condition:** under `success()` it gets the needs'
   values; under any other condition it gets their `JobOutcome`s.
 - **A false `runIf`:** the default `success()` reports `Blocked` (or
-  `Cancelled`/`Skipped`, following the need), and any other condition
+  `Canceled`/`Skipped`, following the need), and any other condition
   reports `Skipped`. To be confirmed by dogfooding.
 - **A guarded need that's pulled in and fails blocks its dependent**, as in
   GitHub Actions.
@@ -252,8 +256,8 @@ Sketched in the playground first, then implemented on `feat/job` (#67).
     type guards shaped like `Result`'s `isOk`;
   - two complement pairs, so `!a.isX()` always means the opposite:
     `isPassing` (Succeeded, Skipped) / `isFailing` (Failed, Blocked,
-    Cancelled), and `isHealthy` (Succeeded, Skipped, Cancelled) /
-    `isUnhealthy` (Failed, Blocked). Cancelled is healthy but failing;
+    Canceled), and `isHealthy` (Succeeded, Skipped, Canceled) /
+    `isUnhealthy` (Failed, Blocked). Canceled is healthy but failing;
   - `value()`, `error()`, `blockedBy()` as `Option`s (_renamed `succeeded()`,
     `failed()` and `blocked()` by [18](#18-jobends-accessors-are-named-after-their-variant-owner-decided-2026-11-30)_); `map`;
     `toResult(): Result<T, JobOutcome<never>>`;
@@ -261,7 +265,7 @@ Sketched in the playground first, then implemented on `feat/job` (#67).
     from the type (#109, 2026-11-29: main's holds a main `Result`, which
     gen-main's return mapper converts, re-applying the narrowing);
   - `all(record)`, a function: every success gives the values keyed the
-    same, else unhealthy (`Blocked`, naming the keys) beats `Cancelled` beats
+    same, else unhealthy (`Blocked`, naming the keys) beats `Canceled` beats
     `Skipped`. The default `runIf` is built on it;
   - **no `match` method or function**: matching is the one place code uses
     enum's root `match(outcome)({ … })`;
@@ -331,12 +335,12 @@ Owner, 2026-11-19; implemented on `feat/job-context-cleanup`, for `feat/job`
   synchronous for now.
 - **`ctx` is built once per job, lazily, just before its `run`,** so one job
   can't pollute another's context. A dry run never calls the factory, and a
-  job that never starts (blocked, skipped, or cancelled before it starts)
+  job that never starts (blocked, skipped, or canceled before it starts)
   never builds one.
 - **Plans get `p.meta` only** (no `p.ctx`), so the factory may do real work,
   like opening a db connection, without breaking pure plans. `run` gets
   `r.meta`, `r.ctx`, `r.cleanup`, `r.signal` and `r.step`, and a
-  hand-written `runIf` gets `{ meta, cancelled, needs }`.
+  hand-written `runIf` gets `{ meta, canceled, needs }`.
 - **The factory gets the job's name,** so a per-job logger prefix comes
   free.
 - **Three lifetimes, each with one owner:**
@@ -347,7 +351,7 @@ Owner, 2026-11-19; implemented on `feat/job-context-cleanup`, for `feat/job`
   - steps get none for now.
 - **Disposal:**
   - LIFO, so the factory's resources go last;
-  - always runs once `run` settles: succeeded, failed or cancelled, with
+  - always runs once `run` settles: succeeded, failed or canceled, with
     `r.signal` possibly already aborted;
   - finishes before the job's terminal event and before its outcome reaches
     a dependent, and `runJobs` resolves only once every stack is disposed;
@@ -370,7 +374,7 @@ Owner, 2026-11-19; implemented on `feat/job-context-cleanup`, for `feat/job`
   the same way. The global `SuppressedError` is used where it exists, and a
   local error of the same shape (`name: "SuppressedError"`, `error`,
   `suppressed`) elsewhere, with no global polyfill. The verdict and
-  `continueOnError` apply as for any `Failed`; a cancelled body whose
+  `continueOnError` apply as for any `Failed`; a canceled body whose
   cleanup throws is `Failed` too.
 - **As built:**
   - `meta` is required, as `context` was. A factory that takes no parameter
@@ -438,7 +442,7 @@ two flat enums.
   `Cycle(path)`).
 - **Each payload is a named record:** `StartedEvent`, `StepEvent` (shared by
   `StepStarted` and `StepSucceeded`), `StepFailedEvent`, `FinishedEvent`,
-  `SkippedEvent`, `BlockedEvent`, `CancelledEvent`; and `DuplicateNameCause`,
+  `SkippedEvent`, `BlockedEvent`, `CanceledEvent`; and `DuplicateNameCause`,
   `DuplicateKeyCause`, `UndeclaredGuardReadCause`, `CycleCause`.
 - **The functions, per variant `K` holding a `k`:** `isK`, `isKAnd`, an
   accessor `k(self)` returning `Some` of the payload for `K` and `None`
@@ -450,7 +454,7 @@ two flat enums.
   so `onEvent` sees a main `JobEnd` in `Finished`, and every `GraphError` a
   run or dry run returns is the main one: the package hands out main values.
 - **The root exports `JobEvent` and its types, not its constructors.**
-  `Skipped`, `Blocked` and `Cancelled` would collide with `JobEnd`'s, which
+  `Skipped`, `Blocked` and `Canceled` would collide with `JobEnd`'s, which
   the root already exports, so the event constructors are imported from
   `@sekhmet/job/event`. The root exports all of `@sekhmet/job/graph-error`,
   whose names collide with nothing.
@@ -474,7 +478,7 @@ bare `map`: `expect`, `unwrap`, `unwrapOr` and `unwrapOrElse`. `Failed` and
 `Blocked` take their variant's name (patterns.md, "A variant has one
 name"): `expectFailed`, `unwrapFailed`, `unwrapFailedOr`,
 `unwrapFailedOrElse`, and the same for `Blocked`, as `Result` has
-`expectErr`/`unwrapErr`. `Skipped` and `Cancelled` hold nothing, so they
+`expectErr`/`unwrapErr`. `Skipped` and `Canceled` hold nothing, so they
 have none. _The first cut named `Succeeded`'s set `expectSucceeded`, … too;
 the owner made `Succeeded` primary on #231, 2026-11-30._ The
 `…OrElse` fallback is given the outcome (a main `JobEnd` in main). They live
@@ -634,7 +638,7 @@ const graph = await planJobs({ jobs: [publish, notify], context }); // dry run: 
 Notes on that shape, as recorded then:
 
 - **`p.result` counts as a need once awaited.** If the job didn't succeed,
-  the dependent ends `Blocked` (or `Skipped`/`Cancelled`) even if the plan
+  the dependent ends `Blocked` (or `Skipped`/`Canceled`) even if the plan
   carries on, and returning the `Err` is the explicit way out. To _react_ to a
   failure, use `p.outcome`, which never blocks. _Superseded by
   [decision 12](#12-runif-replaces-observer-and-plans-become-pure)._
@@ -648,7 +652,7 @@ Notes on that shape, as recorded then:
 - **Outcomes are values.** Errors are values in this repo, and a `throw`
   means a panic. The run report gives each job a `JobOutcome`: `Succeeded`,
   with its value; `Failed`, carrying what was thrown or rejected; `Skipped`;
-  `Blocked`, naming the jobs that blocked it; `Cancelled`. A throw inside a
+  `Blocked`, naming the jobs that blocked it; `Canceled`. A throw inside a
   body is caught and becomes `Failed`. It is never rethrown.
 - **Structs, not classes.** `Job` is a `Struct` (`@sekhmet/primordials`),
   there's no module-level state, and each run is independent.

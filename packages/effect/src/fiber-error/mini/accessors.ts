@@ -19,12 +19,12 @@ import type { FiberError } from "./core.ts";
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
- * import { Cancelled, Failed, failed, type FiberError } from "@sekhmet/effect/fiber-error/mini";
+ * import { Canceled, Failed, failed, type FiberError } from "@sekhmet/effect/fiber-error/mini";
  *
  * const error: string = "not found";
  *
  * const held: FiberError<string> = Failed(error);
- * const other: FiberError<string> = Cancelled();
+ * const other: FiberError<string> = Canceled();
  *
  * assertEquals(unwrap(failed(held)), error);
  * assertEquals(isNone(failed(other)), true);
@@ -33,7 +33,7 @@ import type { FiberError } from "./core.ts";
 export function failed<T>(self: FiberError<T>): Option<T> {
 	return match(self)({
 		Failed: (value) => Some(value),
-		Cancelled: () => None<T>(),
+		Canceled: () => None<T>(),
 		Panicked: () => None<T>(),
 	});
 }
@@ -64,7 +64,7 @@ export function failed<T>(self: FiberError<T>): Option<T> {
 export function panicked<T>(self: FiberError<T>): Option<unknown> {
 	return match(self)({
 		Failed: () => None<unknown>(),
-		Cancelled: () => None<unknown>(),
+		Canceled: () => None<unknown>(),
 		Panicked: (value) => Some(value),
 	});
 }

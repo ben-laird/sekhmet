@@ -3,11 +3,11 @@
  * pairs of groups.
  *
  * - `isPassing` (Succeeded, Skipped) / `isFailing` (Failed, Blocked,
- *   Cancelled): does it sink the run's verdict?
- * - `isHealthy` (Succeeded, Skipped, Cancelled) / `isUnhealthy` (Failed,
+ *   Canceled): does it sink the run's verdict?
+ * - `isHealthy` (Succeeded, Skipped, Canceled) / `isUnhealthy` (Failed,
  *   Blocked): did something break?
  *
- * Cancelled is healthy but failing: nothing broke, but the run stopped.
+ * Canceled is healthy but failing: nothing broke, but the run stopped.
  * Every predicate is a type guard, shaped like Result's `isOk`.
  *
  * @module
@@ -151,20 +151,20 @@ export function isBlocked<T>(
  *
  * @template T What a succeeded job returned
  * @param self The outcome to check
- * @returns `true` for `Cancelled`
+ * @returns `true` for `Canceled`
  *
  * @example
  * ```ts
- * import { Cancelled, isCancelled } from "@sekhmet/job/end/mini";
+ * import { Canceled, isCanceled } from "@sekhmet/job/end/mini";
  * import { assertEquals } from "@std/assert";
  *
- * assertEquals(isCancelled(Cancelled()), true);
+ * assertEquals(isCanceled(Canceled()), true);
  * ```
  */
-export function isCancelled<T>(
+export function isCanceled<T>(
 	self: JobEnd<T>,
-): self is Enum<Isolate<JobEndVariants<T>, "Cancelled">> & JobEnd<never> {
-	return isolate(self, "Cancelled");
+): self is Enum<Isolate<JobEndVariants<T>, "Canceled">> & JobEnd<never> {
+	return isolate(self, "Canceled");
 }
 
 /**
@@ -177,11 +177,11 @@ export function isCancelled<T>(
  *
  * @example
  * ```ts
- * import { Cancelled, isPassing, Skipped } from "@sekhmet/job/end/mini";
+ * import { Canceled, isPassing, Skipped } from "@sekhmet/job/end/mini";
  * import { assertEquals } from "@std/assert";
  *
  * assertEquals(isPassing(Skipped()), true);
- * assertEquals(isPassing(Cancelled()), false);
+ * assertEquals(isPassing(Canceled()), false);
  * ```
  */
 export function isPassing<T>(
@@ -193,51 +193,49 @@ export function isPassing<T>(
 
 /**
  * Whether the job sinks the run's verdict: it failed, was blocked, or was
- * cancelled. The complement of {@linkcode isPassing}.
+ * canceled. The complement of {@linkcode isPassing}.
  *
  * @template T What a succeeded job returned
  * @param self The outcome to check
- * @returns `true` for `Failed`, `Blocked` and `Cancelled`
+ * @returns `true` for `Failed`, `Blocked` and `Canceled`
  *
  * @example
  * ```ts
- * import { Cancelled, isFailing, Succeeded } from "@sekhmet/job/end/mini";
+ * import { Canceled, isFailing, Succeeded } from "@sekhmet/job/end/mini";
  * import { assertEquals } from "@std/assert";
  *
- * assertEquals(isFailing(Cancelled()), true);
+ * assertEquals(isFailing(Canceled()), true);
  * assertEquals(isFailing(Succeeded(1)), false);
  * ```
  */
 export function isFailing<T>(
 	self: JobEnd<T>,
-): self is Enum<
-	Isolate<JobEndVariants<T>, "Failed" | "Blocked" | "Cancelled">
-> &
+): self is Enum<Isolate<JobEndVariants<T>, "Failed" | "Blocked" | "Canceled">> &
 	JobEnd<never> {
 	return !isPassing(self);
 }
 
 /**
- * Whether nothing broke: the job succeeded, was skipped, or was cancelled.
+ * Whether nothing broke: the job succeeded, was skipped, or was canceled.
  * The complement of {@linkcode isUnhealthy}.
  *
  * @template T What a succeeded job returned
  * @param self The outcome to check
- * @returns `true` for `Succeeded`, `Skipped` and `Cancelled`
+ * @returns `true` for `Succeeded`, `Skipped` and `Canceled`
  *
  * @example
  * ```ts
- * import { Blocked, Cancelled, isHealthy } from "@sekhmet/job/end/mini";
+ * import { Blocked, Canceled, isHealthy } from "@sekhmet/job/end/mini";
  * import { assertEquals } from "@std/assert";
  *
- * assertEquals(isHealthy(Cancelled()), true);
+ * assertEquals(isHealthy(Canceled()), true);
  * assertEquals(isHealthy(Blocked(["lint"])), false);
  * ```
  */
 export function isHealthy<T>(
 	self: JobEnd<T>,
 ): self is Enum<
-	Isolate<JobEndVariants<T>, "Succeeded" | "Skipped" | "Cancelled">
+	Isolate<JobEndVariants<T>, "Succeeded" | "Skipped" | "Canceled">
 > &
 	JobEnd<T> {
 	return !isUnhealthy(self);
@@ -254,11 +252,11 @@ export function isHealthy<T>(
  *
  * @example
  * ```ts
- * import { Cancelled, Failed, isUnhealthy } from "@sekhmet/job/end/mini";
+ * import { Canceled, Failed, isUnhealthy } from "@sekhmet/job/end/mini";
  * import { assertEquals } from "@std/assert";
  *
  * assertEquals(isUnhealthy(Failed(new Error("boom"))), true);
- * assertEquals(isUnhealthy(Cancelled()), false);
+ * assertEquals(isUnhealthy(Canceled()), false);
  * ```
  */
 export function isUnhealthy<T>(

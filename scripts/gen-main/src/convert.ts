@@ -977,7 +977,7 @@ function identityBody({
 }
 
 /**
- * A key identifying a conversion's runtime behaviour, so overloads can be
+ * A key identifying a conversion's runtime behavior, so overloads can be
  * checked to agree on it.
  *
  * @param conversion - The conversion

@@ -3,7 +3,7 @@
  * that fails is retried through `orElse` recursion, after a backoff that is
  * itself an effect: an `Async` sleep whose cleanup clears its timer. The
  * client gives up after its last attempt and falls back to a cached price
- * with `mapOr`; cancelling it mid-backoff clears the pending timer and makes
+ * with `mapOr`; canceling it mid-backoff clears the pending timer and makes
  * no further attempt; and the right-nested recursion stays stack-safe over
  * thousands of attempts. Results are read as `@sekhmet/enum` main `Result`s.
  * Time is `@std/testing`'s `FakeTime`, so no test waits on a real timer.
@@ -71,7 +71,7 @@ interface BackoffTimers {
 
 /**
  * An effect that succeeds after `ms`, on a timer its cleanup clears, so a
- * fiber cancelled while it sleeps leaves no timer behind. It can't fail, and
+ * fiber canceled while it sleeps leaves no timer behind. It can't fail, and
  * a step that can still follows it, since `andThen` infers the error of both.
  */
 function sleep({
@@ -238,7 +238,7 @@ Deno.test("a client out of attempts falls back to the cached price with mapOr", 
 	);
 });
 
-Deno.test("cancelling a client mid-backoff clears its timer and makes no further attempt", async () => {
+Deno.test("canceling a client mid-backoff clears its timer and makes no further attempt", async () => {
 	// Given: fake time, and an upstream that never recovers
 	/** The client's retry policy: five attempts, backing off a second. */
 	const POLICY: RetryPolicy = { attempts: 5, baseBackoffMs: 1_000 };
@@ -255,36 +255,36 @@ Deno.test("cancelling a client mid-backoff clears its timer and makes no further
 	);
 	const result = fiberToVow(client).wait();
 
-	// When: the first attempt fails, and the client is cancelled while it
+	// When: the first attempt fails, and the client is canceled while it
 	// backs off
 	const attemptsBeforeCancel = upstream.calledAt.length;
 	client.cancel();
 	await time.tickAsync(LONG_AFTER_MS);
 
-	// Then: the fiber ended Cancelled, during its first backoff
+	// Then: the fiber ended Canceled, during its first backoff
 	assertEquals(
 		await result,
-		Err(fiberError.Cancelled()),
-		"a client cancelled mid-backoff should end Cancelled",
+		Err(fiberError.Canceled()),
+		"a client canceled mid-backoff should end Canceled",
 	);
 
 	assertEquals(
 		attemptsBeforeCancel,
 		1,
-		"the client should be in its first backoff when cancelled",
+		"the client should be in its first backoff when canceled",
 	);
 
 	// Then: the backoff's timer was cleared, and no attempt came after
 	assertEquals(
 		timers,
 		{ started: 1, cleared: 1 },
-		"cancelling should clear the one pending backoff timer",
+		"canceling should clear the one pending backoff timer",
 	);
 
 	assertEquals(
 		upstream.calledAt.length,
 		attemptsBeforeCancel,
-		"a cancelled client should never call the upstream again",
+		"a canceled client should never call the upstream again",
 	);
 });
 

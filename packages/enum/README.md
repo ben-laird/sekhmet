@@ -45,7 +45,7 @@ The package has no root export: import the feature you need.
 
 ## Main and mini
 
-Every feature comes in two styles with the same behaviour:
+Every feature comes in two styles with the same behavior:
 
 - **Main** (`@sekhmet/enum/option`): classes with methods, so calls chain.
 - **Mini** (`@sekhmet/enum/option/mini`): free functions that take the value

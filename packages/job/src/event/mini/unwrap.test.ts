@@ -14,8 +14,8 @@ import { Succeeded } from "@/src/end/mini/core.ts";
 import {
 	Blocked,
 	type BlockedEvent,
-	Cancelled,
-	type CancelledEvent,
+	Canceled,
+	type CanceledEvent,
 	Finished,
 	type FinishedEvent,
 	Skipped,
@@ -30,7 +30,7 @@ import {
 } from "./core.ts";
 import {
 	expectBlocked,
-	expectCancelled,
+	expectCanceled,
 	expectFinished,
 	expectSkipped,
 	expectStarted,
@@ -40,9 +40,9 @@ import {
 	unwrapBlocked,
 	unwrapBlockedOr,
 	unwrapBlockedOrElse,
-	unwrapCancelled,
-	unwrapCancelledOr,
-	unwrapCancelledOrElse,
+	unwrapCanceled,
+	unwrapCanceledOr,
+	unwrapCanceledOrElse,
 	unwrapFinished,
 	unwrapFinishedOr,
 	unwrapFinishedOrElse,
@@ -88,8 +88,8 @@ const SKIPPED: SkippedEvent = { job: "deploy" };
 /** What the shared `Blocked` event names. */
 const BLOCKED: BlockedEvent = { job: "deploy", blockedBy: ["build"] };
 
-/** What the shared `Cancelled` event names. */
-const CANCELLED: CancelledEvent = { job: "deploy" };
+/** What the shared `Canceled` event names. */
+const CANCELED: CanceledEvent = { job: "deploy" };
 
 Deno.test("the Started unwraps give what it names, or panic or fall back otherwise", async (t) => {
 	// Given: a Started event and one of another kind
@@ -560,7 +560,7 @@ Deno.test("the Skipped unwraps give what it names, or panic or fall back otherwi
 Deno.test("the Blocked unwraps give what it names, or panic or fall back otherwise", async (t) => {
 	// Given: a Blocked event and one of another kind
 	const held = Blocked(BLOCKED);
-	const other = Cancelled(CANCELLED);
+	const other = Canceled(CANCELED);
 
 	// When: each is unwrapped
 
@@ -634,69 +634,69 @@ Deno.test("the Blocked unwraps give what it names, or panic or fall back otherwi
 	});
 });
 
-Deno.test("the Cancelled unwraps give what it names, or panic or fall back otherwise", async (t) => {
-	// Given: a Cancelled event and one of another kind
-	const held = Cancelled(CANCELLED);
+Deno.test("the Canceled unwraps give what it names, or panic or fall back otherwise", async (t) => {
+	// Given: a Canceled event and one of another kind
+	const held = Canceled(CANCELED);
 	const other = Started(STARTED);
 
 	// When: each is unwrapped
 
-	// Then: the Cancelled one gives what it names; the other panics or falls back
-	await t.step("expectCancelled and unwrapCancelled", () => {
+	// Then: the Canceled one gives what it names; the other panics or falls back
+	await t.step("expectCanceled and unwrapCanceled", () => {
 		/** The caller's expectation, which a panic should carry. */
-		const EXPECTATION = "must be Cancelled";
+		const EXPECTATION = "must be Canceled";
 
 		assertEquals(
-			expectCancelled(held, EXPECTATION),
-			CANCELLED,
-			"expectCancelled should give what a Cancelled event names",
+			expectCanceled(held, EXPECTATION),
+			CANCELED,
+			"expectCanceled should give what a Canceled event names",
 		);
 
 		assertEquals(
-			unwrapCancelled(held),
-			CANCELLED,
-			"unwrapCancelled should give what a Cancelled event names",
+			unwrapCanceled(held),
+			CANCELED,
+			"unwrapCanceled should give what a Canceled event names",
 		);
 
 		assertThrows(
-			() => expectCancelled(other, EXPECTATION),
+			() => expectCanceled(other, EXPECTATION),
 			Panic,
 			EXPECTATION,
-			"expectCancelled on another kind should panic with the expectation",
+			"expectCanceled on another kind should panic with the expectation",
 		);
 
 		assertThrows(
-			() => unwrapCancelled(other),
+			() => unwrapCanceled(other),
 			Panic,
-			"JobEvent unwrapCancelled failed!",
-			"unwrapCancelled on another kind should panic",
+			"JobEvent unwrapCanceled failed!",
+			"unwrapCanceled on another kind should panic",
 		);
 	});
 
-	await t.step("unwrapCancelledOr and unwrapCancelledOrElse", () => {
+	await t.step("unwrapCanceledOr and unwrapCanceledOrElse", () => {
 		/** What to fall back on. */
-		const FALLBACK: CancelledEvent = { job: "none" };
+		const FALLBACK: CanceledEvent = { job: "none" };
 
 		assertEquals(
-			unwrapCancelledOr(held, FALLBACK),
-			CANCELLED,
-			"unwrapCancelledOr should give a Cancelled event's own value",
+			unwrapCanceledOr(held, FALLBACK),
+			CANCELED,
+			"unwrapCanceledOr should give a Canceled event's own value",
 		);
 
 		assertStrictEquals(
-			unwrapCancelledOr(other, FALLBACK),
+			unwrapCanceledOr(other, FALLBACK),
 			FALLBACK,
-			"unwrapCancelledOr should fall back on another kind",
+			"unwrapCanceledOr should fall back on another kind",
 		);
 
 		assertEquals(
-			unwrapCancelledOrElse(held, () => FALLBACK),
-			CANCELLED,
-			"unwrapCancelledOrElse should give a Cancelled event's own value",
+			unwrapCanceledOrElse(held, () => FALLBACK),
+			CANCELED,
+			"unwrapCanceledOrElse should give a Canceled event's own value",
 		);
 
 		assertStrictEquals(
-			unwrapCancelledOrElse(other, (value) => {
+			unwrapCanceledOrElse(other, (value) => {
 				assertStrictEquals(
 					value,
 					other,
@@ -706,7 +706,7 @@ Deno.test("the Cancelled unwraps give what it names, or panic or fall back other
 				return FALLBACK;
 			}),
 			FALLBACK,
-			"unwrapCancelledOrElse should fall back on another kind",
+			"unwrapCanceledOrElse should fall back on another kind",
 		);
 	});
 });

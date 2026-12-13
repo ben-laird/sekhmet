@@ -316,7 +316,7 @@ value `end` takes.
 
 Three packages give the word a different shape, each releasing what work
 acquired as it ends. Effect's is the `CancellationFn` an `Async` step returns, called when its
-fiber is cancelled; lifetime's `Cleanup<C>` is a function its teardown runs
+fiber is canceled; lifetime's `Cleanup<C>` is a function its teardown runs
 with the cause; job's `Cleanup` is a job's stack (`defer`, `use`, `adopt`),
 disposed once its run settles.
 

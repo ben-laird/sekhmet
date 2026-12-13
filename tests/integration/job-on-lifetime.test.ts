@@ -8,7 +8,7 @@
  */
 
 import {
-	Cancelled,
+	Canceled,
 	defineJobs,
 	type Job,
 	runJobs,
@@ -115,12 +115,12 @@ Deno.test("a lifetime's ending, as the run's signal, cancels the jobs in flight 
 	app.end(SHUTDOWN);
 	const report = (await running).unwrap();
 
-	// Then: the job ends Cancelled, having seen the app's cause as its abort
+	// Then: the job ends Canceled, having seen the app's cause as its abort
 	// reason, and the run fails its verdict
 	assertEquals(
 		report.outcomes.serve,
-		Cancelled(),
-		"the serving job should end Cancelled when the app ends",
+		Canceled(),
+		"the serving job should end Canceled when the app ends",
 	);
 
 	assertEquals(
@@ -129,7 +129,7 @@ Deno.test("a lifetime's ending, as the run's signal, cancels the jobs in flight 
 		"the job's signal should abort once, with the app's cause as its reason",
 	);
 
-	assert(!report.passed, "a cancelled run should not pass");
+	assert(!report.passed, "a canceled run should not pass");
 });
 
 Deno.test("children a run's jobs acquire from a lifetime are released in reverse acquisition order when it ends", async () => {

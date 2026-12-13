@@ -21,7 +21,7 @@ assembling and disassembling a graph of nun nodes. Every cell (a signal or a
 memo) owns a nun `channel<void>`, and a computation (a memo or an effect)
 depends on a cell by subscribing to it, so an edge exists exactly when a nun
 subscription does. A write stores the value in the cell, ticks its version,
-and sends one mark; marks colour readers `Dirty` (from a signal) or `Check`
+and sends one mark; marks color readers `Dirty` (from a signal) or `Check`
 (from a memo), a marked memo forwards one mark and then nothing until a
 read refreshes it, and a marked effect queues itself once until it runs.
 When a write
@@ -41,7 +41,7 @@ adds an edge, `close()` removes it). This settled the design's OQ-3.
 
 ### O2. Push marks down, pull to validate
 
-The three-colour algorithm (Clean/Check/Dirty), as in Reactively,
+The three-color algorithm (Clean/Check/Dirty), as in Reactively,
 alien-signals and Preact. Glitch-free: a diamond runs its effect once per
 change and never sees a half-updated pair.
 
@@ -144,10 +144,10 @@ but reports one panic in several places.
 How the reset works (fixed after review): an effect queues once until it
 runs (a `queued` flag), and a memo forwards one mark until a read refreshes
 it (a `forwarded` flag), rather than either acting only on its move from
-`Clean`. A dropped effect keeps the colour it was marked with, clears
+`Clean`. A dropped effect keeps the color it was marked with, clears
 `queued`, and clears `forwarded` on every marked memo upstream of it, so no
 memo is left marked with no one to pull it, and the next write reaches the
-effect. Keeping the colour, rather than going back to `Clean`, is
+effect. Keeping the color, rather than going back to `Clean`, is
 owner-confirmed (2026-12-12): the effect's next run recomputes for the
 change it missed.
 
@@ -216,7 +216,7 @@ promise an effect returns is not awaited.
 It owns no parent (Solid's `createRoot`) and clears the reader. A write in
 it is still a panic if it runs inside a memo's compute.
 
-### P12. The colour is a string union, internal
+### P12. The color is a string union, internal
 
 `Clean | Check | Dirty` is a private string-literal union on a hot path,
 not an `Enum` class; it never leaves the package.
@@ -293,13 +293,13 @@ adapter; under an open transaction on the context:
 - **A write enlists its cell** with `{ value, version }`.
 - **A memo enlists before it changes,** when marked or when a read is about
   to refresh it, not only when it recomputes, with its cache, version,
-  colour, `forwarded` flag, `validatedAt`, attachment, and each source's
-  edge, version and subscription. Restoring the colour and flag too means
+  color, `forwarded` flag, `validatedAt`, attachment, and each source's
+  edge, version and subscription. Restoring the color and flag too means
   a rollback leaves no memo marked for a change that never happened.
-  (Fixed 2026-12-13: as first built, the mark handler set the colour and
+  (Fixed 2026-12-13: as first built, the mark handler set the color and
   `forwarded` without enlisting, so after a rollback the memo stayed
   forwarded and its effect never heard a change again.)
-- **A marked effect enlists** its colour and queued flag.
+- **A marked effect enlists** its color and queued flag.
 - **A subscription opened** gets an undo entry that closes it; **one
   closed** waits in the realm's deferred closes for the commit, so a
   rollback finds it still open. Observer counts never drop inside a
@@ -406,7 +406,7 @@ nothing, so committed effects never ran).
   knows nothing of transactions. Every write goes through one function,
   `write({ cell, value })` in `src/graph.ts`, and each cell's state is a
   plain record (`src/cell.ts`): value or cache, version, and a memo's
-  sources and colour, which is what its snapshot copies. The benchmark
+  sources and color, which is what its snapshot copies. The benchmark
   (phase 6) measures what exact rollback costs (seshat OQ-4).
 - **nun's event graph (#344).** `src/edges.ts` is the only module that calls
   nun's graph API (`subscribe`, `close`, `meta.audience().observers()`).

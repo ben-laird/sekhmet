@@ -175,7 +175,7 @@ assertEquals(
 ```
 
 `Deferred` does not let timers or promises run. It is only a step boundary: a
-place where the fiber may be cancelled, or may use up its step budget and
+place where the fiber may be canceled, or may use up its step budget and
 reschedule itself. On `sync()` a `Deferred` loop that never ends means `fork`
 never returns; on `microtask()`, timers never fire.
 
@@ -240,7 +240,7 @@ import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
-import { Cancelled, type FiberError } from "@sekhmet/effect/fiber-error";
+import { Canceled, type FiberError } from "@sekhmet/effect/fiber-error";
 import { Err, Ok, type Result } from "@sekhmet/enum/result";
 
 function fromAbortable<T>(
@@ -281,7 +281,7 @@ assertEquals(
 	"the effect should succeed with the promise's value",
 );
 
-// Cancelling the fiber aborts the work it waits on
+// Canceling the fiber aborts the work it waits on
 const aborted: string[] = [];
 const fiber = fork(
 	runtime,
@@ -298,11 +298,11 @@ const results: unknown[] = [];
 fiber.join((end) => results.push(end));
 fiber.cancel();
 
-assertEquals(aborted, ["aborted"], "cancelling should abort the request");
+assertEquals(aborted, ["aborted"], "canceling should abort the request");
 
 assertEquals(
 	results,
-	[Err(Cancelled())],
+	[Err(Canceled())],
 	"the late rejection should be ignored, since the fiber is complete",
 );
 ```
@@ -322,7 +322,7 @@ Four rules:
 
 ### The mistake: no cleanup
 
-Cancelling ends the fiber, not the work it started. Without a cleanup the work
+Canceling ends the fiber, not the work it started. Without a cleanup the work
 goes on:
 
 ```ts
@@ -333,7 +333,7 @@ import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import * as miniResult from "@sekhmet/enum/result/mini";
-import { Cancelled } from "@sekhmet/effect/fiber-error";
+import { Canceled } from "@sekhmet/effect/fiber-error";
 import { Err } from "@sekhmet/enum/result";
 
 const outbox: string[] = [];
@@ -348,7 +348,7 @@ const sendLater = new Effect<void, string, never>(() => {
 	});
 });
 
-const sendLaterUnlessCancelled = new Effect<void, string, never>(() => {
+const sendLaterUnlessCanceled = new Effect<void, string, never>(() => {
 	return Async((resolve) => {
 		const send = () => {
 			outbox.push("email, after a cleanup");
@@ -366,7 +366,7 @@ const runtime = new Runtime<void>({
 });
 
 const results: unknown[] = [];
-for (const effect of [sendLater, sendLaterUnlessCancelled]) {
+for (const effect of [sendLater, sendLaterUnlessCanceled]) {
 	const fiber = fork(runtime, effect);
 	fiber.join((result) => results.push(result));
 	fiber.cancel();
@@ -375,8 +375,8 @@ for (const fire of timers) fire();
 
 assertEquals(
 	results,
-	[Err(Cancelled()), Err(Cancelled())],
-	"both fibers should end cancelled",
+	[Err(Canceled()), Err(Canceled())],
+	"both fibers should end canceled",
 );
 
 assertEquals(
@@ -460,7 +460,7 @@ assertEquals(
 
 What to know about `nextStep`:
 
-- **It never sees a cancel.** A cancelled fiber stops, and the steps that waited
+- **It never sees a cancel.** A canceled fiber stops, and the steps that waited
   don't run. See [cancellation](#cancellation-and-cleanup).
 - **It doesn't see its own throw.** That goes to the next `Chained` outside it,
   or ends the fiber `Panicked`.
@@ -553,7 +553,7 @@ Here `run` is `getStructParams(work)`. The same holds inside a `nextStep`.
 
 ## Cancellation and cleanup
 
-A fiber runs an `Async`'s cleanup in one case: the fiber is cancelled while it is
+A fiber runs an `Async`'s cleanup in one case: the fiber is canceled while it is
 on that `Async`, before it resolved. It runs neither the cleanup of one that
 already resolved, nor any `nextStep`:
 
@@ -611,10 +611,10 @@ assertEquals(
 
 So an `Async` that opened something closes it in two places: in the callback that
 resolves, and in the cleanup. None of the effect's code runs when its fiber is
-cancelled between two steps, so don't open something in one step and rely on a
+canceled between two steps, so don't open something in one step and rely on a
 later one to close it.
 
-A fiber you start with `ctx.fork` isn't tied to yours: cancelling the parent
+A fiber you start with `ctx.fork` isn't tied to yours: canceling the parent
 leaves it running. Fork it inside an `Async`, and cancel it in the cleanup, so
 that no step separates the two:
 
@@ -661,7 +661,7 @@ fork(runtime, onItsOwnFiber(waiting)).cancel();
 assertEquals(
 	log,
 	["child released"],
-	"cancelling the parent should cancel the child it waits on",
+	"canceling the parent should cancel the child it waits on",
 );
 ```
 
@@ -719,7 +719,7 @@ function run(work: (n: number) => EffectOutput<number, never>): string {
 			Err: (error) => {
 				return miniEnum.match(error)({
 					Failed: () => "failed",
-					Cancelled: () => "cancelled",
+					Canceled: () => "canceled",
 					Panicked: (exception) => `panicked: ${String(exception)}`,
 				});
 			},
@@ -746,7 +746,7 @@ assertEquals(
 They differ in what they keep. A `Deferred` loop keeps nothing. Recursion in a
 `firstStep` keeps a waiting `nextStep` per level, so its memory grows with the
 depth. Recursion in a `nextStep`, such as a `Chained` that does some work and then
-goes round again, is a loop: the step before has finished, and it keeps nothing.
+goes around again, is a loop: the step before has finished, and it keeps nothing.
 `andThen(() => again())` is one too.
 
 A loop doesn't stop for other fibers at each step, but at each
@@ -939,11 +939,11 @@ assertEquals(
 const waiting = new Effect<void, number, string>(() => Async(() => {}));
 fork(runtime, thenAlways({ work: waiting, last })).cancel();
 
-assertEquals(log.length, 3, "last should not run when the fiber is cancelled");
+assertEquals(log.length, 3, "last should not run when the fiber is canceled");
 ```
 
 **7. Try every ending**, as the end of that block does. The last one is the
-surprise: a cancel skips `last`, since a cancelled fiber runs no more steps. So
+surprise: a cancel skips `last`, since a canceled fiber runs no more steps. So
 `thenAlways` is right for a log line and wrong for closing a file. What must
 happen on a cancel belongs in an `Async`'s [cleanup](#cancellation-and-cleanup).
 [Testing effects](./testing.md#a-custom-operator) turns this step into a test

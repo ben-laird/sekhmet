@@ -21,7 +21,7 @@ import {
 } from "@sekhmet/effect/effect";
 import { type Fiber, fork } from "@sekhmet/effect/fiber";
 import {
-	Cancelled,
+	Canceled,
 	type FiberError,
 	Panicked,
 } from "@sekhmet/effect/fiber-error";
@@ -278,7 +278,7 @@ Deno.test("async work keeps its cleanup, however many operators surround it", as
 			});
 			const { fiber, results } = forkAndCollect(underMaps({ work, depth }));
 
-			// When: the fiber is cancelled
+			// When: the fiber is canceled
 			fiber.cancel();
 
 			// Then: the work's own cleanup ran, once
@@ -286,8 +286,8 @@ Deno.test("async work keeps its cleanup, however many operators surround it", as
 
 			assertEquals(
 				results,
-				[Err(Cancelled<number>())],
-				"the fiber should end cancelled",
+				[Err(Canceled<number>())],
+				"the fiber should end canceled",
 			);
 		});
 	}

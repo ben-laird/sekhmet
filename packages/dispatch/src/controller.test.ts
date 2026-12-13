@@ -39,22 +39,22 @@ function throwingHookPanics(): PanicRuntime {
 	return panics;
 }
 
-/** Why something ended: done, or cancelled by someone. */
+/** Why something ended: done, or canceled by someone. */
 type Cause =
 	| { readonly kind: "done" }
-	| { readonly kind: "cancelled"; readonly by: string };
+	| { readonly kind: "canceled"; readonly by: string };
 // {}
 
 Deno.test("a dispatch carries a typed value, and the first one wins", () => {
 	// Given: a controller for a typed cause
 	/** The cause dispatched first, which wins. */
-	const CANCELLED: Cause = { kind: "cancelled", by: "user" };
+	const CANCELED: Cause = { kind: "canceled", by: "user" };
 
 	const { panics } = recordingPanics();
 	const controller = new DispatchController<Cause>({ panics });
 
 	// When: it's dispatched twice
-	const first = controller.dispatch(CANCELLED);
+	const first = controller.dispatch(CANCELED);
 	const second = controller.dispatch({ kind: "done" });
 
 	// Then: each returns the value already there; the first value stays
@@ -65,13 +65,13 @@ Deno.test("a dispatch carries a typed value, and the first one wins", () => {
 
 	assertEquals(
 		second,
-		Some(CANCELLED),
+		Some(CANCELED),
 		"a later dispatch should return the first value",
 	);
 
 	assertEquals(
 		controller.signal.poll(),
-		Ready(CANCELLED),
+		Ready(CANCELED),
 		"the signal should hold the first value, not the later one",
 	);
 });

@@ -9,7 +9,7 @@
  * - `Failed(error)` is `Failed(error)`.
  * - `Panicked(payload)` is `Failed(payload)` today, unreported: job has no
  *   `Panicked` end and no panic boundary yet (#189).
- * - `Cancelled` by the run's signal is `Cancelled`.
+ * - `Canceled` by the run's signal is `Canceled`.
  *
  * @module
  */
@@ -19,7 +19,7 @@ import { fork } from "@sekhmet/effect/fiber";
 import type { Runtime } from "@sekhmet/effect/runtime";
 import { sync } from "@sekhmet/effect/scheduler";
 import {
-	Cancelled,
+	Canceled,
 	defineJobs,
 	Failed,
 	type JobEnd,
@@ -27,7 +27,7 @@ import {
 	Succeeded,
 } from "@sekhmet/job";
 import { assertEquals } from "@std/assert";
-import { effectRuntime, fiberToVow, untilCancelled } from "../support/mod.ts";
+import { effectRuntime, fiberToVow, untilCanceled } from "../support/mod.ts";
 
 /** Why a deploy fails, as a typed error. */
 type DeployError = "deploy/RegistryDown";
@@ -46,7 +46,7 @@ const SHUTDOWN = "shutdown";
  * `signal` aborts, and settles with the fiber's result the way a job body
  * does. A success resolves; a typed failure or a panic rejects with its
  * error or payload, which job ends `Failed`; a cancel by the signal rejects
- * with the signal's reason, which job ends `Cancelled`.
+ * with the signal's reason, which job ends `Canceled`.
  *
  * @param options.effect The effect to run
  * @param options.runtime The runtime to fork it on
@@ -74,15 +74,15 @@ async function effectBody<T, E>({
 	const error = result.unwrapErr();
 	if (error.isFailed()) throw error.unwrapFailed();
 	if (error.isPanicked()) throw error.unwrapPanicked();
-	// Cancelled: the run's abort is what job reads as a cancel
-	throw signal.aborted ? signal.reason : new Error("fiber cancelled");
+	// Canceled: the run's abort is what job reads as a cancel
+	throw signal.aborted ? signal.reason : new Error("fiber canceled");
 }
 
 /**
  * Runs one job named `deploy` whose body is `effect`, on a sync runtime.
  *
  * @param options.effect The deploy effect
- * @param options.signal The run's signal, if the run can be cancelled
+ * @param options.signal The run's signal, if the run can be canceled
  * @param options.onStart Runs when the job's body starts, before it forks
  * @returns How the deploy job ended
  */
@@ -157,17 +157,17 @@ Deno.test("an effect body that panics ends its job Failed with the payload, sinc
 	);
 });
 
-Deno.test("the run's signal cancels an effect body's fiber, runs its cleanup and ends the job Cancelled", async () => {
-	// Given: a run that can be cancelled, and a serving effect that records
+Deno.test("the run's signal cancels an effect body's fiber, runs its cleanup and ends the job Canceled", async () => {
+	// Given: a run that can be canceled, and a serving effect that records
 	// its cleanup
 	const controller = new AbortController();
 	const { promise: serving, resolve: started } = Promise.withResolvers<void>();
 	const cleanups: string[] = [];
-	const effect = untilCancelled<string>({
+	const effect = untilCanceled<string>({
 		onCancel: () => void cleanups.push("stop serving"),
 	});
 
-	// When: the job starts serving, then the run is cancelled
+	// When: the job starts serving, then the run is canceled
 	const ending = deployWith({
 		effect,
 		signal: controller.signal,
@@ -177,16 +177,16 @@ Deno.test("the run's signal cancels an effect body's fiber, runs its cleanup and
 	controller.abort(SHUTDOWN);
 	const end = await ending;
 
-	// Then: the fiber's cleanup ran once, and the job ended Cancelled
+	// Then: the fiber's cleanup ran once, and the job ended Canceled
 	assertEquals(
 		cleanups,
 		["stop serving"],
-		"cancelling the run should cancel the fiber and run its cleanup once",
+		"canceling the run should cancel the fiber and run its cleanup once",
 	);
 
 	assertEquals(
 		end,
-		Cancelled(),
-		"a fiber cancelled by the run's signal should end the job Cancelled",
+		Canceled(),
+		"a fiber canceled by the run's signal should end the job Canceled",
 	);
 });

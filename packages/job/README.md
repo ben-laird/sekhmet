@@ -6,7 +6,7 @@ and other CI runners, built on the language's own promises and
 **run**, which receives that list with each need resolved. A **`runIf`**
 decides, once the needs settle, whether the run is called. Each job runs
 once per run, however many jobs need it, and ends with a `JobEnd`:
-`Succeeded`, `Failed`, `Skipped`, `Blocked` or `Cancelled`.
+`Succeeded`, `Failed`, `Skipped`, `Blocked` or `Canceled`.
 
 ## Install
 
@@ -89,7 +89,7 @@ assertEquals(report.passed, false, "a failed lint should fail the run");
   when another succeeded, cleaning up or notifying after a failure, cleaning
   up resources, writing
   your own `runIf`, generating jobs from data with `family`, previewing a
-  run, cancelling a run, handing an outcome to `Result` code, reporting
+  run, canceling a run, handing an outcome to `Result` code, reporting
   progress with `r.step`, and matching on an outcome.
 - **Explanation:** [Concepts](./docs/concepts.md) covers plan and run,
   the three lifetimes (`meta`, a job's context and cleanup, steps),

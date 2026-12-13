@@ -1,7 +1,7 @@
 /**
  * Reading a job event: `job`, which every variant names; and `started`,
  * `stepStarted`, `stepSucceeded`, `stepFailed`, `finished`, `skipped`,
- * `blocked` and `cancelled`, each variant's whole payload as an `Option`.
+ * `blocked` and `canceled`, each variant's whole payload as an `Option`.
  *
  * @module
  */
@@ -10,7 +10,7 @@ import { match } from "@sekhmet/enum/core/mini";
 import { None, type Option, Some } from "@sekhmet/enum/option/mini";
 import type {
 	BlockedEvent,
-	CancelledEvent,
+	CanceledEvent,
 	FinishedEvent,
 	JobEvent,
 	SkippedEvent,
@@ -42,7 +42,7 @@ export function job(self: JobEvent): string {
 		Finished: ({ job }) => job,
 		Skipped: ({ job }) => job,
 		Blocked: ({ job }) => job,
-		Cancelled: ({ job }) => job,
+		Canceled: ({ job }) => job,
 	});
 }
 
@@ -71,7 +71,7 @@ export function started(self: JobEvent): Option<StartedEvent> {
 		Finished: () => None<StartedEvent>(),
 		Skipped: () => None<StartedEvent>(),
 		Blocked: () => None<StartedEvent>(),
-		Cancelled: () => None<StartedEvent>(),
+		Canceled: () => None<StartedEvent>(),
 	});
 }
 
@@ -100,7 +100,7 @@ export function stepStarted(self: JobEvent): Option<StepEvent> {
 		Finished: () => None<StepEvent>(),
 		Skipped: () => None<StepEvent>(),
 		Blocked: () => None<StepEvent>(),
-		Cancelled: () => None<StepEvent>(),
+		Canceled: () => None<StepEvent>(),
 	});
 }
 
@@ -129,7 +129,7 @@ export function stepSucceeded(self: JobEvent): Option<StepEvent> {
 		Finished: () => None<StepEvent>(),
 		Skipped: () => None<StepEvent>(),
 		Blocked: () => None<StepEvent>(),
-		Cancelled: () => None<StepEvent>(),
+		Canceled: () => None<StepEvent>(),
 	});
 }
 
@@ -159,7 +159,7 @@ export function stepFailed(self: JobEvent): Option<StepFailedEvent> {
 		Finished: () => None<StepFailedEvent>(),
 		Skipped: () => None<StepFailedEvent>(),
 		Blocked: () => None<StepFailedEvent>(),
-		Cancelled: () => None<StepFailedEvent>(),
+		Canceled: () => None<StepFailedEvent>(),
 	});
 }
 
@@ -189,7 +189,7 @@ export function finished(self: JobEvent): Option<FinishedEvent> {
 		Finished: (value) => Some(value),
 		Skipped: () => None<FinishedEvent>(),
 		Blocked: () => None<FinishedEvent>(),
-		Cancelled: () => None<FinishedEvent>(),
+		Canceled: () => None<FinishedEvent>(),
 	});
 }
 
@@ -218,7 +218,7 @@ export function skipped(self: JobEvent): Option<SkippedEvent> {
 		Finished: () => None<SkippedEvent>(),
 		Skipped: (value) => Some(value),
 		Blocked: () => None<SkippedEvent>(),
-		Cancelled: () => None<SkippedEvent>(),
+		Canceled: () => None<SkippedEvent>(),
 	});
 }
 
@@ -231,11 +231,11 @@ export function skipped(self: JobEvent): Option<SkippedEvent> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Blocked, blocked, Cancelled } from "@sekhmet/job/event/mini";
+ * import { Blocked, blocked, Canceled } from "@sekhmet/job/event/mini";
  * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
  *
  * assertEquals(unwrap(blocked(Blocked({ job: "deploy", blockedBy: ["build"] }))), { job: "deploy", blockedBy: ["build"] });
- * assertEquals(isNone(blocked(Cancelled({ job: "deploy" }))), true);
+ * assertEquals(isNone(blocked(Canceled({ job: "deploy" }))), true);
  * ```
  */
 export function blocked(self: JobEvent): Option<BlockedEvent> {
@@ -247,35 +247,35 @@ export function blocked(self: JobEvent): Option<BlockedEvent> {
 		Finished: () => None<BlockedEvent>(),
 		Skipped: () => None<BlockedEvent>(),
 		Blocked: (value) => Some(value),
-		Cancelled: () => None<BlockedEvent>(),
+		Canceled: () => None<BlockedEvent>(),
 	});
 }
 
 /**
- * What the event names, if it is `Cancelled` (a job was cancelled before or while its body ran).
+ * What the event names, if it is `Canceled` (a job was canceled before or while its body ran).
  *
  * @param self The event to read
- * @returns `Some(cancelled)` for `Cancelled`, else `None`
+ * @returns `Some(canceled)` for `Canceled`, else `None`
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Cancelled, cancelled, Started } from "@sekhmet/job/event/mini";
+ * import { Canceled, canceled, Started } from "@sekhmet/job/event/mini";
  * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
  *
- * assertEquals(unwrap(cancelled(Cancelled({ job: "deploy" }))), { job: "deploy" });
- * assertEquals(isNone(cancelled(Started({ job: "build" }))), true);
+ * assertEquals(unwrap(canceled(Canceled({ job: "deploy" }))), { job: "deploy" });
+ * assertEquals(isNone(canceled(Started({ job: "build" }))), true);
  * ```
  */
-export function cancelled(self: JobEvent): Option<CancelledEvent> {
+export function canceled(self: JobEvent): Option<CanceledEvent> {
 	return match(self)({
-		Started: () => None<CancelledEvent>(),
-		StepStarted: () => None<CancelledEvent>(),
-		StepSucceeded: () => None<CancelledEvent>(),
-		StepFailed: () => None<CancelledEvent>(),
-		Finished: () => None<CancelledEvent>(),
-		Skipped: () => None<CancelledEvent>(),
-		Blocked: () => None<CancelledEvent>(),
-		Cancelled: (value) => Some(value),
+		Started: () => None<CanceledEvent>(),
+		StepStarted: () => None<CanceledEvent>(),
+		StepSucceeded: () => None<CanceledEvent>(),
+		StepFailed: () => None<CanceledEvent>(),
+		Finished: () => None<CanceledEvent>(),
+		Skipped: () => None<CanceledEvent>(),
+		Blocked: () => None<CanceledEvent>(),
+		Canceled: (value) => Some(value),
 	});
 }

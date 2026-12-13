@@ -104,7 +104,7 @@ An effect's function returns a `Continuation`, one step of the computation:
 - `Ready(result)`: done; `result` is `Ok(value)` or `Err(EffectError)`.
 - `Async((resolve) => cleanup)`: waiting on outside work. Call `resolve` with
   the next continuation when it finishes. The optional returned function is the
-  cleanup a cancelled fiber calls.
+  cleanup a canceled fiber calls.
 - `Deferred(() => next)`: one more synchronous step.
 - `Chained({ firstStep, nextStep })`: run `firstStep`, then continue with
   `nextStep(result)`. Every combinator but `zip`,
@@ -157,7 +157,7 @@ An effect fails in one of two ways, the two variants of `EffectError`:
 
 When a fiber completes, these become its `FiberError`: `Failed(error)` stays
 `Failed`, and `ExceptionOccurred` becomes `Panicked(exception)`. A third
-variant, `Cancelled`, marks a cancelled fiber. A thrown exception is a bug to
+variant, `Canceled`, marks a canceled fiber. A thrown exception is a bug to
 fix, not a failure to handle; model expected failures with `Failure`.
 
 ## Fibers
@@ -194,7 +194,7 @@ fits in a chain under any, whatever input the fiber itself was given. Its error
 is the fiber's whole `FiberError`.
 
 Both hand out main values: the result is a main `Result`, and its error a main
-`FiberError`, so `result.isErrAnd((error) => error.isCancelled())` chains. Your
+`FiberError`, so `result.isErrAnd((error) => error.isCanceled())` chains. Your
 own value and error, inside them, are left as they are. `joinEffect(fiber)` from
 `@sekhmet/effect/concurrency` is the same as the method. Mini's `join` and
 `joinEffect` hand out mini ones for the same fiber, and take the same steps.
@@ -203,7 +203,7 @@ Inside an effect, `ctx.fork(effect, input)` (on the `ExecutionContext` passed as
 the second argument) starts a child fiber with the same runtime configuration.
 It hands out a mini fiber: `Fiber.fromMini(ctx.fork(effect, input))` has main's
 methods.
-`zip` is built this way. Cancelling a fiber doesn't cancel the children it
+`zip` is built this way. Canceling a fiber doesn't cancel the children it
 forked: an effect that forks one
 [cancels it in its cleanup](./continuations.md#cancellation-and-cleanup).
 
@@ -288,15 +288,15 @@ its `code()`.
 
 ## Cancellation and cleanup
 
-`fiber.cancel()` completes the fiber with `Err(Cancelled())` at once, then:
+`fiber.cancel()` completes the fiber with `Err(Canceled())` at once, then:
 
 1. if the fiber was suspended, it calls the cleanup that its pending `Async`
    returned (a throwing cleanup is logged, not rethrown, which is
    also [#212](https://github.com/ben-laird/sekhmet/issues/212));
-2. it runs the fiber's finalizers with the cancelled result.
+2. it runs the fiber's finalizers with the canceled result.
 
-Cancelling a completed fiber does nothing, and a late `resolve` from the
-cancelled async work is ignored.
+Canceling a completed fiber does nothing, and a late `resolve` from the
+canceled async work is ignored.
 
 ```ts
 import { assertEquals } from "@std/assert";
@@ -305,7 +305,7 @@ import { Effect } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
-import { Cancelled } from "@sekhmet/effect/fiber-error";
+import { Canceled } from "@sekhmet/effect/fiber-error";
 import { Err } from "@sekhmet/enum/result";
 
 const log: string[] = [];
@@ -329,8 +329,8 @@ fiber.cancel();
 
 assertEquals(
 	results,
-	[Err(Cancelled())],
-	"a cancelled fiber's finalizer should see Cancelled",
+	[Err(Canceled())],
+	"a canceled fiber's finalizer should see Canceled",
 );
 
 assertEquals(
@@ -341,4 +341,4 @@ assertEquals(
 ```
 
 `zip` uses cancellation for you: if either side fails, it cancels the other, and
-cancelling the zipped fiber cancels both sides.
+canceling the zipped fiber cancels both sides.

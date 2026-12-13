@@ -270,13 +270,13 @@ function exerciseAlgebra(): void {
 
 function exerciseDescriptions(): void {
 	const label = annotationKey<string>({ name: "label" });
-	const labelled = annotate(miniString(), [label("Name")]);
+	const labeled = annotate(miniString(), [label("Name")]);
 	const point = kindedPoint();
 
 	expectEqual({
 		label: "a schema carries its node and annotations as data",
 		actual: [
-			unwrapOr(annotation({ schema: labelled, key: label }), "?"),
+			unwrapOr(annotation({ schema: labeled, key: label }), "?"),
 			unwrapOr(annotation({ schema: miniString(), key: label }), "?"),
 			isolate(nodeOf(miniString({ minLength: 1 })), "LeafNode"),
 			children(nodeOf(miniArray({ item: miniString() }))).length,

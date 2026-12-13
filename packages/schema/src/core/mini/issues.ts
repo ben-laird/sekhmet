@@ -34,7 +34,7 @@ export interface Located<E> {
  * A non-empty collection of {@linkcode Located} errors: how a composite
  * schema reports every failure, not just the first.
  *
- * `Issues` is a class so a composite can recognise a child's `Issues` at
+ * `Issues` is a class so a composite can recognize a child's `Issues` at
  * runtime ({@linkcode isIssues}) and flatten it into its own
  * ({@linkcode locate}), rather than nesting one inside another.
  *

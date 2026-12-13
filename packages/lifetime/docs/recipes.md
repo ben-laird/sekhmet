@@ -135,7 +135,7 @@ import { definePanicRuntime } from "@sekhmet/panic";
 import { Lifetime } from "@sekhmet/lifetime";
 import { assertEquals } from "@std/assert";
 
-type Cause = "timed out" | "cancelled";
+type Cause = "timed out" | "canceled";
 
 const panics = definePanicRuntime();
 const job = new Lifetime<undefined, Cause>({ value: undefined, panics });
@@ -143,12 +143,12 @@ const timeout = new DispatchController<Cause>({ panics });
 const user = new DispatchController<Cause>({ panics });
 job.endWhen(DispatchSignal.any([timeout.signal, user.signal]));
 
-user.dispatch("cancelled");
+user.dispatch("canceled");
 timeout.dispatch("timed out");
 
 assertEquals(
 	job.ending.poll(),
-	Ready("cancelled"),
+	Ready("canceled"),
 	"the first signal to dispatch, the user's cancel, should decide the cause",
 );
 ```

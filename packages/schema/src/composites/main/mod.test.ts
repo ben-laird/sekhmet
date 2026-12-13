@@ -42,7 +42,7 @@ Deno.test("object returns a main Schema, so core methods chain", async () => {
 	// {}
 	const found = outcome.resume().unwrapErr();
 
-	// Then: object returned a main Schema that honours its unknownKeys
+	// Then: object returned a main Schema that honors its unknownKeys
 	assertInstanceOf(user, Schema, "object should return a main Schema");
 
 	assertEquals(

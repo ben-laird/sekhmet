@@ -51,35 +51,35 @@ Deno.test("annotate keeps the parser and node and adds the annotations", () => {
 	// Given: a schema
 
 	// When: annotating it
-	const labelled = annotate(text, [label(LABEL), order(ORDER)]);
+	const labeled = annotate(text, [label(LABEL), order(ORDER)]);
 
 	// Then: it parses as before, with the same node, and has the annotations
 	assertEquals(
-		parseSync(labelled, { input: INPUT, panics }),
+		parseSync(labeled, { input: INPUT, panics }),
 		Ok(INPUT),
 		"an annotated schema should parse an input as its source does",
 	);
 
 	assertStrictEquals(
-		getStructParams(labelled).run,
+		getStructParams(labeled).run,
 		getStructParams(text).run,
 		"annotating should keep the source's parser itself",
 	);
 
 	assertStrictEquals(
-		nodeOf(labelled),
+		nodeOf(labeled),
 		nodeOf(text),
 		"annotating should keep the source's node itself",
 	);
 
 	assertEquals(
-		unwrap(annotation({ schema: labelled, key: label })),
+		unwrap(annotation({ schema: labeled, key: label })),
 		LABEL,
 		"the label key should read the label it was annotated with",
 	);
 
 	assertEquals(
-		unwrap(annotation({ schema: labelled, key: order })),
+		unwrap(annotation({ schema: labeled, key: order })),
 		ORDER,
 		"the order key should read the order it was annotated with",
 	);
@@ -114,7 +114,7 @@ Deno.test("a later annotation for a key wins, across annotate calls too", () => 
 
 Deno.test("a key without an annotation, or another key's, reads None", () => {
 	// Given: a schema annotated with one key
-	const labelled = annotate(text, [label("Name")]);
+	const labeled = annotate(text, [label("Name")]);
 
 	// Given: another key of the same name
 	const otherLabel = annotationKey<string>({ name: "label" });
@@ -123,13 +123,13 @@ Deno.test("a key without an annotation, or another key's, reads None", () => {
 
 	// Then: both are None: keys are told apart by identity
 	assertEquals(
-		isNone(annotation({ schema: labelled, key: title })),
+		isNone(annotation({ schema: labeled, key: title })),
 		true,
 		"a key the schema was never annotated with should read None",
 	);
 
 	assertEquals(
-		isNone(annotation({ schema: labelled, key: otherLabel })),
+		isNone(annotation({ schema: labeled, key: otherLabel })),
 		true,
 		"a different key of the same name should read None",
 	);
@@ -137,10 +137,10 @@ Deno.test("a key without an annotation, or another key's, reads None", () => {
 
 Deno.test("every other operation starts with no annotations", () => {
 	// Given: an annotated schema
-	const labelled = annotate(text, [label("Name")]);
+	const labeled = annotate(text, [label("Name")]);
 
 	// When: transforming it
-	const mapped = map(labelled, (value) => value.length);
+	const mapped = map(labeled, (value) => value.length);
 
 	// Then: the transform has none of its own, and lookup doesn't reach in
 	assertEquals(
@@ -161,12 +161,12 @@ Deno.test("lookup falls back through optional, nullable and readonly", () => {
 	const LABEL = "Name";
 
 	// Given: an annotated schema behind each wrapper, and behind all three
-	const labelled = annotate(text, [label(LABEL)]);
+	const labeled = annotate(text, [label(LABEL)]);
 	const wrappers = [
-		optional(labelled),
-		nullable(labelled),
-		readonly(labelled),
-		readonly(nullable(optional(labelled))),
+		optional(labeled),
+		nullable(labeled),
+		readonly(labeled),
+		readonly(nullable(optional(labeled))),
 	];
 
 	for (const schema of wrappers) {
@@ -207,14 +207,14 @@ Deno.test("annotations survive a main view and the main method", () => {
 	const MAIN = "Main";
 
 	// Given: a mini annotated schema
-	const miniLabelled = annotate(text, [label(MINI)]);
+	const miniLabeled = annotate(text, [label(MINI)]);
 
 	// Given: a main schema annotated by method
-	const mainLabelled = main.Schema.fromMini(text).annotate([label(MAIN)]);
+	const mainLabeled = main.Schema.fromMini(text).annotate([label(MAIN)]);
 
 	// When: viewing the mini schema as main, and chaining the main one
-	const asMain = main.Schema.fromMini(miniLabelled);
-	const chained = mainLabelled.optional();
+	const asMain = main.Schema.fromMini(miniLabeled);
+	const chained = mainLabeled.optional();
 
 	// Then: the view keeps its annotations, and lookup sees through optional
 	assertEquals(
@@ -245,43 +245,43 @@ Deno.test("annotate keeps the view, on a new mini or main Schema", () => {
 	const mainViewed = main.Schema.fromMiniView(miniViewed);
 
 	// When: annotating each, with the function and the method
-	const miniLabelled = annotate(miniViewed, [label("Mini")]);
-	const mainLabelled = mainViewed.annotate([label(MAIN)]);
+	const miniLabeled = annotate(miniViewed, [label("Mini")]);
+	const mainLabeled = mainViewed.annotate([label(MAIN)]);
 
 	// Then: each keeps the view's type and its output
-	assertType<IsExact<typeof miniLabelled.child, typeof text>>(true);
-	assertType<IsExact<typeof mainLabelled.child, typeof text>>(true);
-	assertType<IsExact<Output<typeof mainLabelled>, string>>(true);
+	assertType<IsExact<typeof miniLabeled.child, typeof text>>(true);
+	assertType<IsExact<typeof mainLabeled.child, typeof text>>(true);
+	assertType<IsExact<Output<typeof mainLabeled>, string>>(true);
 
 	// Then: each keeps the view's values
 	assertStrictEquals(
-		miniLabelled.child,
+		miniLabeled.child,
 		text,
 		"an annotated mini schema should keep its view's child",
 	);
 
 	assertStrictEquals(
-		mainLabelled.child,
+		mainLabeled.child,
 		text,
 		"an annotated main schema should keep its view's child",
 	);
 
 	// Then: each is a new Schema of its kind
 	assertStrictEquals(
-		Object.getPrototypeOf(miniLabelled),
+		Object.getPrototypeOf(miniLabeled),
 		Schema.prototype,
 		"annotating a mini schema should give a mini Schema",
 	);
 
 	assertStrictEquals(
-		Object.getPrototypeOf(mainLabelled),
+		Object.getPrototypeOf(mainLabeled),
 		main.Schema.prototype,
 		"annotating a main schema should give a main Schema",
 	);
 
 	// Then: the annotation is on the new schema, and the original is unchanged
 	assertEquals(
-		unwrap(annotation({ schema: mainLabelled, key: label })),
+		unwrap(annotation({ schema: mainLabeled, key: label })),
 		MAIN,
 		"the annotated main schema should read its annotation",
 	);
@@ -293,7 +293,7 @@ Deno.test("annotate keeps the view, on a new mini or main Schema", () => {
 	);
 
 	assertEquals(
-		mainLabelled.parseSync({ input: INPUT, panics }).unwrap(),
+		mainLabeled.parseSync({ input: INPUT, panics }).unwrap(),
 		INPUT,
 		"the annotated main schema should parse as its source does",
 	);
@@ -326,51 +326,51 @@ Deno.test("annotate works on frozen schemas and on subclasses adding only own fi
 	const miniTagged = new MiniTagged({ parse: (input: string) => Ok(input) });
 
 	// When: annotating each
-	const labelledFrozen = frozen.annotate([label("Frozen")]);
-	const labelledTagged = tagged.annotate([label("Tagged")]);
-	const labelledMini = annotate(miniTagged, [label(MINI)]);
+	const labeledFrozen = frozen.annotate([label("Frozen")]);
+	const labeledTagged = tagged.annotate([label("Tagged")]);
+	const labeledMini = annotate(miniTagged, [label(MINI)]);
 
 	// Then: the frozen one gives a new, unfrozen Schema that still parses
 	assertEquals(
-		labelledFrozen.parseSync({ input: INPUT, panics }).unwrap(),
+		labeledFrozen.parseSync({ input: INPUT, panics }).unwrap(),
 		INPUT,
 		"an annotated frozen schema should parse as its source does",
 	);
 
 	assertEquals(
-		Object.isFrozen(labelledFrozen),
+		Object.isFrozen(labeledFrozen),
 		false,
 		"annotating a frozen schema should give a new, unfrozen one",
 	);
 
 	// Then: an own field comes along as the view, with the annotation
 	assertEquals(
-		labelledTagged.tag,
+		labeledTagged.tag,
 		MAIN_TAG,
 		"a main subclass's own field should come along as the view",
 	);
 
 	assertEquals(
-		labelledMini.tag,
+		labeledMini.tag,
 		MINI_TAG,
 		"a mini subclass's own field should come along as the view",
 	);
 
 	assertEquals(
-		unwrap(annotation({ schema: labelledMini, key: label })),
+		unwrap(annotation({ schema: labeledMini, key: label })),
 		MINI,
 		"the annotated mini subclass should read its annotation",
 	);
 
 	// Then: it is a plain Schema, not the subclass
 	assertStrictEquals(
-		Object.getPrototypeOf(labelledTagged),
+		Object.getPrototypeOf(labeledTagged),
 		main.Schema.prototype,
 		"annotating a main subclass should give a plain main Schema",
 	);
 
 	assertEquals(
-		labelledTagged instanceof Tagged,
+		labeledTagged instanceof Tagged,
 		false,
 		"annotating a main subclass should not give an instance of the subclass",
 	);
@@ -467,11 +467,11 @@ Deno.test("annotate panics on a subclass that adds prototype members", async (t)
 
 Deno.test("annotation is typed by its key, and a key checks its values", () => {
 	// Given: a string key and a number key
-	const labelled = annotate(text, [label("Name"), order(1)]);
+	const labeled = annotate(text, [label("Name"), order(1)]);
 
 	// When: reading each
-	const name = annotation({ schema: labelled, key: label });
-	const position = annotation({ schema: labelled, key: order });
+	const name = annotation({ schema: labeled, key: label });
+	const position = annotation({ schema: labeled, key: order });
 
 	// Then: each Option is typed by its key, and a wrong value doesn't compile
 	assertType<IsExact<typeof name, Option<string>>>(true);
@@ -485,7 +485,7 @@ Deno.test("an annotation can't be forged, nor a key read at another type", () =>
 	const LABEL = "Name";
 
 	// Given: a string key
-	const labelled = annotate(text, [label(LABEL)]);
+	const labeled = annotate(text, [label(LABEL)]);
 
 	// When: forging an annotation from an object literal, and narrowing or
 	// widening the key
@@ -506,7 +506,7 @@ Deno.test("an annotation can't be forged, nor a key read at another type", () =>
 
 	// Then: the real annotation reads back as is
 	assertEquals(
-		unwrap(annotation({ schema: labelled, key: label })),
+		unwrap(annotation({ schema: labeled, key: label })),
 		LABEL,
 		"a key's real annotation should read back as it was given",
 	);

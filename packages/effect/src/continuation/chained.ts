@@ -61,7 +61,7 @@ function chainOutput<S, F, T>({
 }): Continuation<T> {
 	return match(output)({
 		// Pop: the next step runs in a step of its own, so a first step that
-		// cancelled this fiber never reaches it.
+		// canceled this fiber never reaches it.
 		Ready: (result) => Deferred(() => nextStep(result)),
 
 		Async: (asyncFn) => {

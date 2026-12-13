@@ -40,7 +40,8 @@ CI_AI=true deno task ci
 #   external imports, tests excluded from publish, Given/When/Then
 #   comments, tests in the forms their package hands out (test-forms),
 #   a should-string message on every assertion (assertion-messages),
-#   a docs/glossary.md in every package (glossary),
+#   a docs/glossary.md in every package (glossary), American English
+#   spellings in every .ts and .md file (american-english),
 #   README/JSDoc import specifiers, no module-level mutable
 #   state in schema and nun source, no todo from @sekhmet/workflow in package
 #   source (known failures: scripts/ci/src/readiness/allowlisted.ts;
@@ -517,6 +518,9 @@ means:
   - `camelCase` for variables and functions
   - `PascalCase` for types and interfaces
   - `SCREAMING_SNAKE_CASE` for constants
+- **Spelling**: American English everywhere: docs, comments, identifiers,
+  tests and commit messages (readiness `american-english`; CONTRIBUTING.md,
+  "American English")
 - **Prefer functions over classes** except when needed (like `Struct` or `Enum`)
 - **Pure functions over stateful logic**
 

@@ -365,7 +365,7 @@ const summary = match(deployed)({
 	Failed: (error) => `deploy failed: ${String(error)}`,
 	Skipped: () => "deploy skipped",
 	Blocked: (blockedBy) => `deploy blocked by ${blockedBy.join(", ")}`,
-	Cancelled: () => "deploy cancelled",
+	Canceled: () => "deploy canceled",
 });
 
 assertEquals(
@@ -386,7 +386,7 @@ assertEquals(
 `report.outcomes.deploy` is a `JobEnd<void>` and
 `report.outcomes.cleanup` a `JobEnd<boolean>`, as `Promise.all` types
 each promise it's given. A job ends in one of five ways: `Succeeded`,
-`Failed`, `Skipped`, `Blocked` or `Cancelled`. `match` takes one arm per
+`Failed`, `Skipped`, `Blocked` or `Canceled`. `match` takes one arm per
 way, so the compiler tells us if we forget one.
 
 ## What we built

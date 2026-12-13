@@ -1165,12 +1165,12 @@ export const FEATURES: readonly Feature[] = [
 		wraps: [ENUM_OPTION],
 		example: [
 			'import { assertEquals } from "@std/assert";',
-			'import { Cancelled, Failed } from "@sekhmet/effect/fiber-error";',
+			'import { Canceled, Failed } from "@sekhmet/effect/fiber-error";',
 			"",
 			'const error = Failed("not found");',
 			"",
 			'assertEquals(error.unwrapFailed(), "not found");',
-			"assertEquals(Cancelled().isCancelled(), true);",
+			"assertEquals(Canceled().isCanceled(), true);",
 		].join("\n"),
 	},
 	{

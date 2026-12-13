@@ -1,5 +1,5 @@
 /**
- * The {@linkcode FiberError} class and its `Failed`, `Cancelled` and `Panicked`
+ * The {@linkcode FiberError} class and its `Failed`, `Canceled` and `Panicked`
  * constructors.
  *
  * @module
@@ -28,8 +28,8 @@ export type FiberResult<T, E> = Result<T, FiberError<E>>;
 type Variants<T> = Split<{
 	/** The fiber's effect failed with its typed error. */
 	Failed: [error: T];
-	/** The fiber was cancelled before it completed. */
-	Cancelled: [];
+	/** The fiber was canceled before it completed. */
+	Canceled: [];
 	/** The fiber's effect threw: a bug, not a typed failure. */
 	Panicked: [exception: unknown];
 }>;
@@ -38,23 +38,23 @@ export type { Variants as FiberErrorVariants };
 
 /**
  * How a fiber fails: `Failed(error)` with its effect's typed error,
- * `Cancelled()` when it was cancelled, or `Panicked(exception)` when its
+ * `Canceled()` when it was canceled, or `Panicked(exception)` when its
  * effect threw.
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { match } from "@sekhmet/enum/core/mini";
- * import { Cancelled, type FiberError } from "@sekhmet/effect/fiber-error/mini";
+ * import { Canceled, type FiberError } from "@sekhmet/effect/fiber-error/mini";
  *
- * const error: FiberError<string> = Cancelled();
+ * const error: FiberError<string> = Canceled();
  * const line = match(error)({
  * 	Failed: (cause) => `failed: ${cause}`,
- * 	Cancelled: () => "cancelled",
+ * 	Canceled: () => "canceled",
  * 	Panicked: (exception) => `bug: ${String(exception)}`,
  * });
  *
- * assertEquals(line, "cancelled");
+ * assertEquals(line, "canceled");
  * ```
  *
  * @template T The typed error
@@ -83,21 +83,21 @@ export function Failed<T>(error: T): FiberError<T> {
 }
 
 /**
- * The fiber was cancelled before it completed.
+ * The fiber was canceled before it completed.
  *
  * @template T The typed error
- * @returns The `Cancelled` fiber error
+ * @returns The `Canceled` fiber error
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Cancelled, isCancelled } from "@sekhmet/effect/fiber-error/mini";
+ * import { Canceled, isCanceled } from "@sekhmet/effect/fiber-error/mini";
  *
- * assertEquals(isCancelled(Cancelled()), true);
+ * assertEquals(isCanceled(Canceled()), true);
  * ```
  */
-export function Cancelled<T>(): FiberError<T> {
-	return new FiberError<T>("Cancelled");
+export function Canceled<T>(): FiberError<T> {
+	return new FiberError<T>("Canceled");
 }
 
 /**

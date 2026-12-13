@@ -2,7 +2,7 @@ import { union } from "@sekhmet/enum/core/mini";
 import { assert, assertEquals } from "@std/assert";
 import {
 	Blocked,
-	Cancelled,
+	Canceled,
 	Failed,
 	type JobEnd,
 	Skipped,
@@ -10,7 +10,7 @@ import {
 } from "./core.ts";
 import {
 	isBlocked,
-	isCancelled,
+	isCanceled,
 	isFailed,
 	isFailing,
 	isHealthy,
@@ -26,7 +26,7 @@ const EVERY_VARIANT: readonly JobEnd<number>[] = [
 	Failed(new Error("boom")),
 	Skipped(),
 	Blocked(["build"]),
-	Cancelled(),
+	Canceled(),
 ];
 
 Deno.test("exactly one variant predicate holds for each outcome", () => {
@@ -38,7 +38,7 @@ Deno.test("exactly one variant predicate holds for each outcome", () => {
 			isFailed(outcome),
 			isSkipped(outcome),
 			isBlocked(outcome),
-			isCancelled(outcome),
+			isCanceled(outcome),
 		];
 
 		// Then: exactly one holds
@@ -67,28 +67,28 @@ Deno.test("each group pair is a true complement", () => {
 		);
 	}
 
-	// Then: Cancelled is the one healthy but failing variant
+	// Then: Canceled is the one healthy but failing variant
 	assert(
-		isHealthy(Cancelled()) && isFailing(Cancelled()),
+		isHealthy(Canceled()) && isFailing(Canceled()),
 		"a cancellation should be healthy yet failing",
 	);
 });
 
-Deno.test("passing, unhealthy and cancelled partition the variants", () => {
+Deno.test("passing, unhealthy and canceled partition the variants", () => {
 	// Given: one outcome of every variant
 	for (const outcome of EVERY_VARIANT) {
 		// When: each is classified
 		const classes = [
 			isPassing(outcome),
 			isUnhealthy(outcome),
-			isCancelled(outcome),
+			isCanceled(outcome),
 		];
 
 		// Then: exactly one class holds
 		assertEquals(
 			classes.filter(Boolean).length,
 			1,
-			"each outcome should be exactly one of passing, unhealthy or cancelled",
+			"each outcome should be exactly one of passing, unhealthy or canceled",
 		);
 	}
 });

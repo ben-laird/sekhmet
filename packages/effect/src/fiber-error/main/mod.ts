@@ -10,12 +10,12 @@
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Cancelled, Failed } from "@sekhmet/effect/fiber-error";
+ * import { Canceled, Failed } from "@sekhmet/effect/fiber-error";
  *
  * const error = Failed("not found");
  *
  * assertEquals(error.unwrapFailed(), "not found");
- * assertEquals(Cancelled().isCancelled(), true);
+ * assertEquals(Canceled().isCanceled(), true);
  * ```
  *
  * @module
@@ -30,7 +30,7 @@ export type { FiberErrorVariants, FiberResult } from "../mini/mod.ts";
 
 /**
  * How a fiber fails: `Failed(error)` with its effect's typed error,
- * `Cancelled()` when it was cancelled, or `Panicked(exception)` when its
+ * `Canceled()` when it was canceled, or `Panicked(exception)` when its
  * effect threw.
  *
  * This is the main, method-chaining `FiberError`: every `self`-first function of the mini API is a method, and methods whose mini form returns `FiberError` return this class. It extends the mini {@linkcode mini.FiberError}, so instances work with the mini functions too.
@@ -39,16 +39,16 @@ export type { FiberErrorVariants, FiberResult } from "../mini/mod.ts";
  * ```ts
  * import { assertEquals } from "@std/assert";
  * import { match } from "@sekhmet/enum/core/mini";
- * import { Cancelled, type FiberError } from "@sekhmet/effect/fiber-error";
+ * import { Canceled, type FiberError } from "@sekhmet/effect/fiber-error";
  *
- * const error: FiberError<string> = Cancelled();
+ * const error: FiberError<string> = Canceled();
  * const line = match(error)({
  * 	Failed: (cause) => `failed: ${cause}`,
- * 	Cancelled: () => "cancelled",
+ * 	Canceled: () => "canceled",
  * 	Panicked: (exception) => `bug: ${String(exception)}`,
  * });
  *
- * assertEquals(line, "cancelled");
+ * assertEquals(line, "canceled");
  * ```
  * @template T - The typed error
  */
@@ -77,12 +77,12 @@ export class FiberError<T> extends mini.FiberError<T> {
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
 	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
-	 * import { Cancelled, Failed, type FiberError } from "@sekhmet/effect/fiber-error";
+	 * import { Canceled, Failed, type FiberError } from "@sekhmet/effect/fiber-error";
 	 *
 	 * const error: string = "not found";
 	 *
 	 * const held: FiberError<string> = Failed(error);
-	 * const other: FiberError<string> = Cancelled();
+	 * const other: FiberError<string> = Canceled();
 	 *
 	 * assertEquals(unwrap(held.failed()), error);
 	 * assertEquals(isNone(other.failed()), true);
@@ -127,12 +127,12 @@ export class FiberError<T> extends mini.FiberError<T> {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Cancelled, Failed, type FiberError } from "@sekhmet/effect/fiber-error";
+	 * import { Canceled, Failed, type FiberError } from "@sekhmet/effect/fiber-error";
 	 *
 	 * const error: string = "not found";
 	 *
 	 * const held: FiberError<string> = Failed(error);
-	 * const other: FiberError<string> = Cancelled();
+	 * const other: FiberError<string> = Canceled();
 	 *
 	 * assertEquals(held.isFailed(), true);
 	 * assertEquals(other.isFailed(), false);
@@ -191,31 +191,29 @@ export class FiberError<T> extends mini.FiberError<T> {
 	}
 
 	/**
-	 * Checks whether a fiber error is `Cancelled`: the fiber was cancelled before it completed.
+	 * Checks whether a fiber error is `Canceled`: the fiber was canceled before it completed.
 	 *
 	 * Narrows the variant.
 	 *
-	 * @returns Whether it is `Cancelled`
+	 * @returns Whether it is `Canceled`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Cancelled, type FiberError, Panicked } from "@sekhmet/effect/fiber-error";
+	 * import { Canceled, type FiberError, Panicked } from "@sekhmet/effect/fiber-error";
 	 *
 	 * const exception: unknown = new Error("boom");
 	 *
-	 * const held: FiberError<string> = Cancelled();
+	 * const held: FiberError<string> = Canceled();
 	 * const other: FiberError<string> = Panicked(exception);
 	 *
-	 * assertEquals(held.isCancelled(), true);
-	 * assertEquals(other.isCancelled(), false);
+	 * assertEquals(held.isCanceled(), true);
+	 * assertEquals(other.isCanceled(), false);
 	 * ```
-	 * @see {@link mini.isCancelled}
+	 * @see {@link mini.isCanceled}
 	 */
-	isCancelled(): this is Enum<
-		Isolate<mini.FiberErrorVariants<T>, "Cancelled">
-	> &
+	isCanceled(): this is Enum<Isolate<mini.FiberErrorVariants<T>, "Canceled">> &
 		FiberError<T> {
-		return mini.isCancelled(this);
+		return mini.isCanceled(this);
 	}
 
 	/**
@@ -301,12 +299,12 @@ export class FiberError<T> extends mini.FiberError<T> {
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
 	 * import { Panic } from "@sekhmet/panic";
-	 * import { Cancelled, Failed, type FiberError } from "@sekhmet/effect/fiber-error";
+	 * import { Canceled, Failed, type FiberError } from "@sekhmet/effect/fiber-error";
 	 *
 	 * const error: string = "not found";
 	 *
 	 * const held: FiberError<string> = Failed(error);
-	 * const other: FiberError<string> = Cancelled();
+	 * const other: FiberError<string> = Canceled();
 	 *
 	 * assertEquals(held.expectFailed("must be Failed"), error);
 	 * assertThrows(() => other.expectFailed("must be Failed"), Panic, "must be Failed");
@@ -327,12 +325,12 @@ export class FiberError<T> extends mini.FiberError<T> {
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
 	 * import { Panic } from "@sekhmet/panic";
-	 * import { Cancelled, Failed, type FiberError } from "@sekhmet/effect/fiber-error";
+	 * import { Canceled, Failed, type FiberError } from "@sekhmet/effect/fiber-error";
 	 *
 	 * const error: string = "not found";
 	 *
 	 * const held: FiberError<string> = Failed(error);
-	 * const other: FiberError<string> = Cancelled();
+	 * const other: FiberError<string> = Canceled();
 	 *
 	 * assertEquals(held.unwrapFailed(), error);
 	 * assertThrows(() => other.unwrapFailed(), Panic, "FiberError unwrapFailed failed!");
@@ -351,12 +349,12 @@ export class FiberError<T> extends mini.FiberError<T> {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Cancelled, Failed, type FiberError } from "@sekhmet/effect/fiber-error";
+	 * import { Canceled, Failed, type FiberError } from "@sekhmet/effect/fiber-error";
 	 *
 	 * const error: string = "not found";
 	 *
 	 * const held: FiberError<string> = Failed(error);
-	 * const other: FiberError<string> = Cancelled();
+	 * const other: FiberError<string> = Canceled();
 	 *
 	 * assertEquals(held.unwrapFailedOr("none"), error);
 	 * assertEquals(other.unwrapFailedOr(error), error);
@@ -375,12 +373,12 @@ export class FiberError<T> extends mini.FiberError<T> {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Cancelled, Failed, type FiberError } from "@sekhmet/effect/fiber-error";
+	 * import { Canceled, Failed, type FiberError } from "@sekhmet/effect/fiber-error";
 	 *
 	 * const error: string = "not found";
 	 *
 	 * const held: FiberError<string> = Failed(error);
-	 * const other: FiberError<string> = Cancelled();
+	 * const other: FiberError<string> = Canceled();
 	 *
 	 * assertEquals(held.unwrapFailedOrElse(() => ("none")), error);
 	 * assertEquals(other.unwrapFailedOrElse(() => error), error);
@@ -521,20 +519,20 @@ export function Failed<T>(error: T): FiberError<T> {
 }
 
 /**
- * The fiber was cancelled before it completed.
+ * The fiber was canceled before it completed.
  *
  * @template T - The typed error
- * @returns The `Cancelled` fiber error
+ * @returns The `Canceled` fiber error
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Cancelled } from "@sekhmet/effect/fiber-error";
+ * import { Canceled } from "@sekhmet/effect/fiber-error";
  *
- * assertEquals(Cancelled().isCancelled(), true);
+ * assertEquals(Canceled().isCanceled(), true);
  * ```
  */
-export function Cancelled<T>(): FiberError<T> {
-	return FiberError.fromMini(mini.Cancelled());
+export function Canceled<T>(): FiberError<T> {
+	return FiberError.fromMini(mini.Canceled());
 }
 
 /**

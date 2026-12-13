@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { all } from "./all.ts";
-import { Blocked, Cancelled, Failed, Skipped, Succeeded } from "./core.ts";
+import { Blocked, Canceled, Failed, Skipped, Succeeded } from "./core.ts";
 
 Deno.test("all: every success gives the values, keyed the same", () => {
 	// Given: two successes
@@ -39,7 +39,7 @@ Deno.test("all: an empty record succeeds, as Promise.all([]) does", () => {
 	);
 });
 
-Deno.test("all: unhealthy beats cancelled beats skipped", () => {
+Deno.test("all: unhealthy beats canceled beats skipped", () => {
 	// Given: a mix of every non-success
 	/** The key of the failed job, which the blocked one waited on. */
 	const LINT = "lint";
@@ -47,7 +47,7 @@ Deno.test("all: unhealthy beats cancelled beats skipped", () => {
 	const outcomes = {
 		[LINT]: Failed(new Error(LINT)),
 		skipped: Skipped(),
-		cancelled: Cancelled(),
+		canceled: Canceled(),
 		test: Blocked([LINT]),
 	};
 
@@ -60,10 +60,10 @@ Deno.test("all: unhealthy beats cancelled beats skipped", () => {
 		"any unhealthy outcome should block the whole, naming each unhealthy key in order",
 	);
 
-	// Then: without the unhealthy ones, cancelled wins; without it, skipped
+	// Then: without the unhealthy ones, canceled wins; without it, skipped
 	assertEquals(
-		all({ s: Skipped(), c: Cancelled() }),
-		Cancelled(),
+		all({ s: Skipped(), c: Canceled() }),
+		Canceled(),
 		"with no unhealthy outcome, a cancellation should outrank a skip",
 	);
 

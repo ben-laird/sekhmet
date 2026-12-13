@@ -1,6 +1,6 @@
 /**
  * A fiber forked with `ctx.fork` has no link to the fiber that forked it:
- * cancelling the parent leaves its children running, since the package has
+ * canceling the parent leaves its children running, since the package has
  * no structured concurrency. The file also pins `zip`'s orphan window: zip
  * forks its children one step before it installs the cleanup that cancels
  * them, so a cancel in that gap leaves both running. Exercises
@@ -56,7 +56,7 @@ function runEveryTurn(runNextTurn: () => boolean): void {
 
 /**
  * A parent that forks `child` with `ctx.fork`, hands the child fiber to
- * `onChild`, then waits until it is cancelled, logging `parent released`.
+ * `onChild`, then waits until it is canceled, logging `parent released`.
  */
 function parentOf<T>({
 	child,
@@ -74,7 +74,7 @@ function parentOf<T>({
 }
 
 /**
- * A child that logs `<name> started`, then waits until it is cancelled,
+ * A child that logs `<name> started`, then waits until it is canceled,
  * logging `<name> released`.
  */
 function waitingChild({
@@ -114,7 +114,7 @@ function zipBetweenForkAndCleanup({ log }: { log: string[] }): {
 	return { zipped, runNextTurn };
 }
 
-Deno.test("cancelling a parent leaves the child it forked running", () => {
+Deno.test("canceling a parent leaves the child it forked running", () => {
 	// Given: fake time, and a child that succeeds after a delay
 	/** How long the child works, in milliseconds. */
 	const CHILD_MS = 100;
@@ -150,7 +150,7 @@ Deno.test("cancelling a parent leaves the child it forked running", () => {
 		}),
 	);
 
-	// When: the parent is cancelled, and the child's delay passes
+	// When: the parent is canceled, and the child's delay passes
 	parent.cancel();
 	time.tick(CHILD_MS);
 
@@ -158,22 +158,22 @@ Deno.test("cancelling a parent leaves the child it forked running", () => {
 	assertEquals(
 		log,
 		["parent released"],
-		"cancelling the parent should release only the parent",
+		"canceling the parent should release only the parent",
 	);
 
 	assertEquals(
 		childResults,
 		[Ok(CHILD_VALUE)],
-		"the child should outlive its cancelled parent and succeed",
+		"the child should outlive its canceled parent and succeed",
 	);
 });
 
-Deno.test("zip cancelled between forking its children and installing its cleanup orphans them (today)", () => {
+Deno.test("zip canceled between forking its children and installing its cleanup orphans them (today)", () => {
 	// Given: a zip that has forked its children but not installed its cleanup
 	const log: string[] = [];
 	const { zipped, runNextTurn } = zipBetweenForkAndCleanup({ log });
 
-	// When: the zip is cancelled, and every remaining turn runs
+	// When: the zip is canceled, and every remaining turn runs
 	zipped.cancel();
 	runEveryTurn(runNextTurn);
 
@@ -181,20 +181,20 @@ Deno.test("zip cancelled between forking its children and installing its cleanup
 	assertEquals(
 		log,
 		["a started", "b started"],
-		"today both children keep running after their zip is cancelled",
+		"today both children keep running after their zip is canceled",
 	);
 });
 
 Deno.test({
-	// zip orphans children cancelled in the gap: #218
+	// zip orphans children canceled in the gap: #218
 	ignore: true,
-	name: "zip cancelled between forking its children and installing its cleanup releases every child it started",
+	name: "zip canceled between forking its children and installing its cleanup releases every child it started",
 	fn: () => {
 		// Given: a zip that has forked its children but not installed its cleanup
 		const log: string[] = [];
 		const { zipped, runNextTurn } = zipBetweenForkAndCleanup({ log });
 
-		// When: the zip is cancelled, and every remaining turn runs
+		// When: the zip is canceled, and every remaining turn runs
 		zipped.cancel();
 		runEveryTurn(runNextTurn);
 
@@ -205,7 +205,7 @@ Deno.test({
 		assertEquals(
 			released.map((line) => line.replace(" released", "")),
 			started.map((line) => line.replace(" started", "")),
-			"every child the cancelled zip started should be released",
+			"every child the canceled zip started should be released",
 		);
 	},
 });

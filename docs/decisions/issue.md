@@ -144,7 +144,7 @@ every non-empty call with a case it can't hit.
 _Moved by [26](#26-recovery-moves-to-sekhmetbreaker-owner-2026-12-03) (2026-12-03, #164): it now governs `@sekhmet/breaker/recovery`; what it says of attempts and issues is superseded by [25](#25-an-issue-has-no-state-owner-2026-12-02)._
 
 `fromPromise({ repair, panics })` takes a `(value: T) => Promise<R>` and
-gives `Recovery<T, R, unknown>`: fulfilment is `Ok(residue)`, and a rejection
+gives `Recovery<T, R, unknown>`: fulfillment is `Ok(residue)`, and a rejection
 is `Err(reason)` typed `unknown`, as `@sekhmet/vow`'s `fromPromise` does (it
 is built on it). The rejection is always handled, and a dependent that
 throws is reported to the panic runtime's hook. A synchronous throw from
@@ -624,7 +624,7 @@ above; it changed how they are built:
   `repair(value)` is still called outside any boundary, so a synchronous
   throw propagates (decision 10). The promise is then settled under
   `panics.catchUnwind`, with the expected failure classified at the edge:
-  fulfilment is a `Result`'s `Ok`, a rejection that isn't a `Panic` its
+  fulfillment is a `Result`'s `Ok`, a rejection that isn't a `Panic` its
   `Err`, and a `Panic` is rethrown so the boundary reports it and settles
   `Panicked` (decision 18). `fromCaught` flattens that into the recovery's
   `Outcome<R, unknown, unknown>` (since #311, nothing is flattened: the

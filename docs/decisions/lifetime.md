@@ -118,7 +118,7 @@ or a cause mapping that throws something that is no `Panic` throws a
   one rejection behind two cleanups is two panics, each reported. The owner
   accepted this exception (2026-11-30).
 - A cleanup's thenable keeps the name however it fails, at any depth of
-  thenables it fulfils with.
+  thenables it fulfills with.
 
 ## 4. Lifetime's panics carry issues (owner, 2026-12-03, #164)
 

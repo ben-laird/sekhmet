@@ -76,7 +76,7 @@ each resource has exactly one owner, which releases it:
 - **A job's context and its cleanup stack are the runner's.** The context
   factory builds each job's `ctx` just before its `run`, so one job can't
   change another's. A dry run never calls the factory, and neither does a
-  job that never starts (blocked, skipped, or cancelled first). Plans and
+  job that never starts (blocked, skipped, or canceled first). Plans and
   `runIf` see only `meta`, which is why the factory may do real work. The
   factory and `run` share one cleanup stack, which the runner disposes in
   reverse order once `run` settles, so the factory's resources go last.
@@ -105,13 +105,13 @@ Whether a job runs, once its needs settle, is its `runIf`. The built-ins are
 values, not code paths:
 
 - `success()`, the default: every need succeeded, and the run isn't
-  cancelled;
+  canceled;
 - `failure()`: some need is unhealthy, it failed or was blocked by a
   failure;
-- `cancelled()`: the run was cancelled;
+- `canceled()`: the run was canceled;
 - `always()`: whatever happened.
 
-A hand-written `runIf` is a function of `{ meta, cancelled, needs }`.
+A hand-written `runIf` is a function of `{ meta, canceled, needs }`.
 
 The condition also types `run`. Under `success()`, `run` is reached only
 when every need succeeded, so it gets their values. Under any other
@@ -141,7 +141,7 @@ across:
 | `needs:`                 | `p.needs(job)` in the plan                           |
 | `if: success()`, default | `runIf: success()`, the default                      |
 | `if: failure()`          | `runIf: failure()`                                   |
-| `if: cancelled()`        | `runIf: cancelled()`                                 |
+| `if: cancelled()`        | `runIf: canceled()`                                  |
 | `if: always()`           | `runIf: always()`                                    |
 | an `if:` expression      | a hand-written `runIf`                               |
 | `continue-on-error`      | `continueOnError`                                    |
@@ -188,7 +188,7 @@ Every job reached ends with exactly one `JobEnd`:
   skipped;
 - `Blocked`: a need failed or was blocked, so the body never started; it
   names those needs;
-- `Cancelled`: the run was cancelled before or while the job ran.
+- `Canceled`: the run was canceled before or while the job ran.
 
 Errors are values in Sekhmet, and a `throw` means a bug. A body's throw is
 caught and becomes `Failed`; it is never rethrown.
@@ -200,29 +200,29 @@ so `!outcome.isPassing()` always means `outcome.isFailing()`:
 | ----------- | ------------------------- | --------------------------- |
 | `Succeeded` | passing                   | healthy                     |
 | `Skipped`   | passing                   | healthy                     |
-| `Cancelled` | failing                   | healthy                     |
+| `Canceled`  | failing                   | healthy                     |
 | `Failed`    | failing                   | unhealthy                   |
 | `Blocked`   | failing                   | unhealthy                   |
 
 The two pairs answer different questions. Passing asks whether the job did
 what the run needed: a run passes when every job it reached is passing, or
 `Failed` with `continueOnError`. Healthy asks whether something broke. A
-cancelled job is the one that tells them apart: nothing in it broke, but
+canceled job is the one that tells them apart: nothing in it broke, but
 its work didn't get done, so it is healthy yet failing. That is why
 `failure()` asks whether a need is unhealthy, so a cancel alone doesn't page
-anyone, while a cancelled run still doesn't pass.
+anyone, while a canceled run still doesn't pass.
 
 `all(record)` folds a record of outcomes into one, as `Promise.all` folds
 promises. If every outcome succeeded, it is `Succeeded` with their values,
 keyed the same. Otherwise the worst one wins:
 
 1. any unhealthy outcome gives `Blocked`, naming those keys in order;
-2. then any `Cancelled` gives `Cancelled`;
+2. then any `Canceled` gives `Canceled`;
 3. then any `Skipped` gives `Skipped`.
 
 `all` is the default rule. Under `success()`, a job whose needs didn't all
 succeed ends with exactly the outcome `all` gives them, and one whose needs
-succeeded in a cancelled run ends `Cancelled`. So a failure blocks what
+succeeded in a canceled run ends `Canceled`. So a failure blocks what
 depends on it, transitively; a skip propagates as a skip, as in GitHub
 Actions; and a cancel propagates as a cancel. A hand-written `runIf` rebuilds
 the rule with `all(needs).isSucceeded()`.
@@ -274,28 +274,28 @@ couldn't show it.
 
 ## Cancellation
 
-A run is cancelled by its `signal`, or by `failFast` when a job fails
+A run is canceled by its `signal`, or by `failFast` when a job fails
 without `continueOnError`. Either way, every body's `r.signal` aborts.
 
 A job that hasn't started yet runs only if its `runIf` holds for a
-cancelled run. The default `success()` doesn't, so ordinary jobs end
-`Cancelled`; `always()`, `cancelled()`, `failure()` with an unhealthy need,
+canceled run. The default `success()` doesn't, so ordinary jobs end
+`Canceled`; `always()`, `canceled()`, `failure()` with an unhealthy need,
 and a hand-written `runIf` that allows it still run, with `r.signal`
 already aborted. Whether a job survives a cancel is decided by a value you
 can read, not by when it happened to start.
 
 A `runIf` other than `success()` that is false normally makes its job
 `Skipped`. Once a bug (a throwing guard, `runIf` or `onEvent`) has wound the
-run down, it makes the job `Cancelled` instead.
+run down, it makes the job `Canceled` instead.
 
-A body that throws after the abort ends `Cancelled` only if it threw the
+A body that throws after the abort ends `Canceled` only if it threw the
 abort itself: the signal's `reason`, or an `AbortError` such as `fetch`
 rejects with. Any other error is `Failed`, so a real bug hit while winding
 down isn't hidden behind the cancel.
 
 ## Job and `@sekhmet/effect`
 
-Both packages deal with work that takes time and can be cancelled, but at
+Both packages deal with work that takes time and can be canceled, but at
 different grains, and job doesn't depend on effect:
 
 |             | `@sekhmet/effect`                      | `@sekhmet/job`                                                            |

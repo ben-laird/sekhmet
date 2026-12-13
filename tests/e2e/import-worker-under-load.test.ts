@@ -9,7 +9,7 @@
  * stands in for SIGINT: the operator presses Ctrl-C while the import runs,
  * its signal (as an `AbortSignal`) cancels every record not yet imported,
  * and a report job that needs the import lists what succeeded, failed,
- * panicked and was cancelled. The recording `@sekhmet/panic` hook hears
+ * panicked and was canceled. The recording `@sekhmet/panic` hook hears
  * nothing of the corrupt record's panic (#212).
  *
  * @module
@@ -52,7 +52,7 @@ interface Store {
 type Invalid = "negative amount";
 
 /** How a record's import ended. */
-type Ending = "succeeded" | "failed" | "panicked" | "cancelled";
+type Ending = "succeeded" | "failed" | "panicked" | "canceled";
 
 /** The ids of the records that ended each way. */
 type Tally = { readonly [K in Ending]: readonly number[] };
@@ -65,8 +65,8 @@ interface ImportReport {
 	readonly failed: readonly number[];
 	/** The ids of the records whose import panicked */
 	readonly panicked: readonly number[];
-	/** How many records were cancelled */
-	readonly cancelled: number;
+	/** How many records were canceled */
+	readonly canceled: number;
 }
 
 /** What the import and report jobs share. */
@@ -157,7 +157,7 @@ function endingOf(result: Result<number, FiberError<Invalid>>): Ending {
 	const error = result.unwrapErr();
 	if (error.isFailed()) return "failed";
 	if (error.isPanicked()) return "panicked";
-	return "cancelled";
+	return "canceled";
 }
 
 /** Sorts the records by how their imports ended. */
@@ -166,7 +166,7 @@ function tallyOf(results: readonly RecordResult[]): Tally {
 		succeeded: [],
 		failed: [],
 		panicked: [],
-		cancelled: [],
+		canceled: [],
 	};
 	for (const { id, result } of results) tally[endingOf(result)].push(id);
 	return tally;
@@ -210,7 +210,7 @@ function importJobs(): {
 				succeeded: tally.succeeded.length,
 				failed: tally.failed,
 				panicked: tally.panicked,
-				cancelled: tally.cancelled.length,
+				canceled: tally.canceled.length,
 			};
 		},
 	});
@@ -243,7 +243,7 @@ function eventLoopProbe({
 	return ticks;
 }
 
-Deno.test("an import under load keeps the event loop served, contains a poison record, and reports what SIGINT cancelled", async () => {
+Deno.test("an import under load keeps the event loop served, contains a poison record, and reports what SIGINT canceled", async () => {
 	// Given: fake time, a recording panic hook, and an export of a thousand
 	// records, two of them invalid and one corrupt
 	/** The records in the export. */
@@ -302,23 +302,23 @@ Deno.test("an import under load keeps the event loop served, contains a poison r
 	);
 
 	// Then: the report lists the invalid and corrupt records, and every
-	// record not read before Ctrl-C as cancelled
+	// record not read before Ctrl-C as canceled
 	assertEquals(
 		outcomes.report,
 		Succeeded({
 			succeeded: READ_AT_SIGINT - INVALID.length - 1,
 			failed: INVALID,
 			panicked: [CORRUPT],
-			cancelled: RECORD_COUNT - READ_AT_SIGINT,
+			canceled: RECORD_COUNT - READ_AT_SIGINT,
 		}),
-		"the report should count what succeeded and was cancelled, and list what failed and panicked",
+		"the report should count what succeeded and was canceled, and list what failed and panicked",
 	);
 
-	// Then: no cancelled record was read, and every valid one read was saved
+	// Then: no canceled record was read, and every valid one read was saved
 	assertEquals(
 		store.rowsRead,
 		READ_AT_SIGINT,
-		"a record cancelled before its turn should never be read",
+		"a record canceled before its turn should never be read",
 	);
 
 	assertEquals(

@@ -71,7 +71,7 @@ assertEquals(
 assertEquals(half(3).unwrapOr(0), 0);
 ```
 
-Larger features come in two styles with the same behaviour:
+Larger features come in two styles with the same behavior:
 
 - **main** (`@sekhmet/enum/option`): classes with methods that chain, such as
   `Some(1).map(f).unwrapOr(0)`;

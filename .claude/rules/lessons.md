@@ -84,3 +84,9 @@ Rules learned from corrections in this repo. Each carries a one-line _why_.
   couldn't see nun's round-two scenarios under `.claude/worktrees/`
   (2026-12-08), and wants to dogfood in the IDE without agents writing there
   (2026-12-09)._
+- **Sekhmet writes American English,** in docs, comments, identifiers, tests
+  and commit messages: color, behavior, canceled, "the other way around".
+  Readiness `american-english` flags British spellings in `.ts` and `.md`
+  files; commit messages it can't see, so check those yourself. _Why: the
+  owner caught colour and "the other way round" in the docs (#351,
+  2026-12-13)._

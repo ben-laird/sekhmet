@@ -1385,7 +1385,7 @@ and exported as `let`; a mini import renames it
 ### P16. The scheduler
 
 - `schedule({ work, delay })` takes one object (named arguments), and returns
-  a `Cancel` that says whether it cancelled pending work.
+  a `Cancel` that says whether it canceled pending work.
 - A delay must be finite and not negative; anything else is a panic.
 - `realScheduler()` is a function returning a `Scheduler` over `Date.now`,
   `setTimeout` and `clearTimeout`; `VirtualScheduler` is a class holding its
@@ -1397,7 +1397,7 @@ and exported as `let`; a mini import renames it
 
 _Amended (owner, 2026-12-09, #325):_ `VirtualScheduler` gains
 `pending(): readonly number[]`, the due times of its pending tasks in run
-order, as a fresh frozen snapshot, so a test can see that a release cancelled
+order, as a fresh frozen snapshot, so a test can see that a release canceled
 its timer. The `Scheduler` interface and `realScheduler()` are unchanged.
 
 _Amended (2026-12-12, #339, R23):_ `VirtualScheduler` gains

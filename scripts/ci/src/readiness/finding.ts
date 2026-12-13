@@ -22,6 +22,8 @@
  *   `@module` doc, as JSR's score asks of every entrypoint
  * - `readme-examples`: a published package's README (or its `"."` module
  *   doc) has a code example, as JSR's score asks
+ * - `american-english`: `.ts` and `.md` files use American, not British,
+ *   spellings (#351)
  * - `doc-lint`: one `deno doc --lint` over every package's export set
  * - `allowlist`: an allowlist entry that no longer matches a finding
  */
@@ -40,6 +42,7 @@ export type CheckId =
 	| "todo"
 	| "module-doc"
 	| "readme-examples"
+	| "american-english"
 	| "doc-lint"
 	| "allowlist";
 

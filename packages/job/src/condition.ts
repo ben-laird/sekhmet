@@ -1,7 +1,7 @@
 /**
  * `runIf` conditions, as GitHub Actions' status functions:
  * {@linkcode success} (the default), {@linkcode failure},
- * {@linkcode cancelled} and {@linkcode always}.
+ * {@linkcode canceled} and {@linkcode always}.
  *
  * @module
  */
@@ -19,8 +19,8 @@ export type NeedEnds = { readonly [job: string]: JobEnd<unknown> };
  * What a condition is tested with, once the job's needs have settled.
  */
 export interface ConditionInput {
-	/** Whether the run has been cancelled (its signal, or `failFast`) */
-	readonly cancelled: boolean;
+	/** Whether the run has been canceled (its signal, or `failFast`) */
+	readonly canceled: boolean;
 	/** The settled needs' outcomes, by job name */
 	readonly outcomes: NeedEnds;
 }
@@ -42,9 +42,9 @@ export interface Condition<K extends ConditionKind> {
 
 /**
  * The default: every need succeeded (`all` of them is a success), and the
- * run isn't cancelled. When it's false, the job ends with exactly the
- * outcome `all` gives (`Blocked`, `Cancelled` or `Skipped`), or `Cancelled`
- * if the needs succeeded but the run was cancelled.
+ * run isn't canceled. When it's false, the job ends with exactly the
+ * outcome `all` gives (`Blocked`, `Canceled` or `Skipped`), or `Canceled`
+ * if the needs succeeded but the run was canceled.
  *
  * @returns The `success()` condition
  *
@@ -55,16 +55,16 @@ export interface Condition<K extends ConditionKind> {
  * import { assertEquals } from "@std/assert";
  *
  * const outcomes = { build: Succeeded("dist") };
- * assertEquals(success().test({ cancelled: false, outcomes }), true);
- * assertEquals(success().test({ cancelled: true, outcomes }), false);
+ * assertEquals(success().test({ canceled: false, outcomes }), true);
+ * assertEquals(success().test({ canceled: true, outcomes }), false);
  * ```
  */
 export function success(): Condition<"success"> {
 	return {
 		kind: "success",
 		describe: "success()",
-		test: ({ cancelled, outcomes }) => {
-			return !cancelled && all(outcomes).isSucceeded();
+		test: ({ canceled, outcomes }) => {
+			return !canceled && all(outcomes).isSucceeded();
 		},
 	};
 }
@@ -82,7 +82,7 @@ export function success(): Condition<"success"> {
  * import { assertEquals } from "@std/assert";
  *
  * const outcomes = { build: Failed(new Error("boom")) };
- * assertEquals(failure().test({ cancelled: false, outcomes }), true);
+ * assertEquals(failure().test({ canceled: false, outcomes }), true);
  * ```
  */
 export function failure(): Condition<"any"> {
@@ -96,23 +96,23 @@ export function failure(): Condition<"any"> {
 }
 
 /**
- * The run was cancelled, by its signal or `failFast`.
+ * The run was canceled, by its signal or `failFast`.
  *
- * @returns The `cancelled()` condition
+ * @returns The `canceled()` condition
  *
  * @example
  * ```ts
- * import { cancelled } from "@sekhmet/job";
+ * import { canceled } from "@sekhmet/job";
  * import { assertEquals } from "@std/assert";
  *
- * assertEquals(cancelled().test({ cancelled: true, outcomes: {} }), true);
+ * assertEquals(canceled().test({ canceled: true, outcomes: {} }), true);
  * ```
  */
-export function cancelled(): Condition<"any"> {
+export function canceled(): Condition<"any"> {
 	return {
 		kind: "any",
-		describe: "cancelled()",
-		test: ({ cancelled }) => cancelled,
+		describe: "canceled()",
+		test: ({ canceled }) => canceled,
 	};
 }
 
@@ -127,7 +127,7 @@ export function cancelled(): Condition<"any"> {
  * import { always } from "@sekhmet/job";
  * import { assertEquals } from "@std/assert";
  *
- * assertEquals(always().test({ cancelled: true, outcomes: {} }), true);
+ * assertEquals(always().test({ canceled: true, outcomes: {} }), true);
  * ```
  */
 export function always(): Condition<"any"> {
