@@ -115,6 +115,43 @@ Deno.test("A struct stores its params as given, in one reassignable own property
 	);
 });
 
+Deno.test("A setter planted on Object.prototype never sees a struct's params", () => {
+	// Given: a setter for the struct key on Object.prototype, planted after the
+	// module loaded, as code that wants to watch structs being built would
+	const seen: unknown[] = [];
+
+	Object.defineProperty(Object.prototype, struct, {
+		set(value: unknown) {
+			seen.push(value);
+		},
+		configurable: true,
+	});
+
+	try {
+		// When: a struct is built while the setter is in place
+		const params = { count: 0 };
+		const subject = new Struct(params);
+
+		// Then: the setter is never called, and the struct still holds its params
+		// in a reassignable own property
+		assertEquals(seen, [], "the planted setter should never be called");
+
+		assertStrictEquals(
+			getStructParams(subject),
+			params,
+			"the struct should hold the params it was given",
+		);
+
+		assertEquals(
+			Object.getOwnPropertyDescriptor(subject, struct),
+			{ value: params, writable: true, enumerable: true, configurable: true },
+			"the params should be a writable, configurable own data property",
+		);
+	} finally {
+		Reflect.deleteProperty(Object.prototype, struct);
+	}
+});
+
 Deno.test("Two copies of the package read each other's structs", () => {
 	// Given: one params object, held by a struct of each copy
 	const params = { count: 1 };

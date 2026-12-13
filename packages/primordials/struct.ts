@@ -34,6 +34,10 @@
  */
 const STRUCT_LAYOUT = 1;
 
+// Read once as the module evaluates, so a patch to `Object` made later can't
+// watch a struct's params being installed.
+const { defineProperty } = Object;
+
 /**
  * The struct key: the symbol a {@linkcode Struct} stores its params under, and
  * {@linkcode getStructParams} reads them from.
@@ -77,7 +81,14 @@ export class Struct<T> {
 	 * @param params The value to encapsulate within this Struct
 	 */
 	constructor(params: T) {
-		this[struct] = params;
+		// Defined, not assigned: `this[struct] = params` would run a setter
+		// planted on `Object.prototype` for the key, handing it the params
+		defineProperty(this, struct, {
+			value: params,
+			writable: true,
+			enumerable: true,
+			configurable: true,
+		});
 	}
 }
 

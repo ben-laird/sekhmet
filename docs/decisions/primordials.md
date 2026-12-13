@@ -149,6 +149,15 @@ doesn't export, by URL or file path, or patching JavaScript's built-ins before
   package that calls a built-in with an intrinsic in hand captures that
   built-in the same way (patterns.md, "Access tiers", rule 7), and makes its
   sealers at module load.
+  - **`Struct` defines its params, never assigns them (fixed 2026-12-13).**
+    A later review found that `Struct`'s constructor did
+    `this[struct] = params`, which runs any setter for the struct key planted
+    on `Object.prototype` after load and hands it the params: a reviewer used
+    it to catch nun's receiver seeds and build a second working receiver. The
+    constructor now calls an `Object.defineProperty` read once as
+    `struct.ts` evaluates, defining the same writable, enumerable,
+    configurable own property, so tier 2 (`getStructParams`, reassigning the
+    params) is unchanged and a planted setter is never called.
 - **Hardened JS (SES) is the only full enforcement.** Without a module loader
   that confines each package, no mechanism tells another sekhmet package apart
   from a user, so "no one but sekhmet" becomes "no one but the package that
