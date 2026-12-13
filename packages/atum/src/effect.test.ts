@@ -328,3 +328,56 @@ Deno.test("scheduleFlush defers effects until it runs the flush", () => {
 
 	assertEquals(seen, [1, 3], "the deferred flush should run the effect once");
 });
+
+/** A value written once the runaway loop is gone. */
+const AFTER_RUNAWAY = 21;
+
+Deno.test("a runaway flush leaves no memo marked, so a later write reaches its readers", () => {
+	// Given: a loop that never converges, writing `s` each pass, and an effect reading `doubled`
+	const { world } = watchedRealm();
+	const go = signal({ realm: world, initial: false });
+	const counter = signal({ realm: world, initial: 0 });
+	const s = signal({ realm: world, initial: 0 });
+	const doubled = memo({ realm: world, compute: () => s.get() * 2 });
+	const seen: number[] = [];
+	const looper = root({
+		realm: world,
+		run: () => {
+			effect({
+				realm: world,
+				run: () => {
+					if (!go.get()) return;
+					const next = counter.get() + 1;
+					s.set(next);
+					counter.set(next);
+				},
+			});
+		},
+	});
+	root({
+		realm: world,
+		run: () => {
+			return effect({ realm: world, run: () => void seen.push(doubled.get()) });
+		},
+	});
+
+	assertThrows(
+		() => go.set(true),
+		Panic,
+		undefined,
+		"the loop should run away",
+	);
+
+	looper.lifetime.end();
+	const before = seen.length;
+
+	// When: `s` is written after the runaway
+	s.set(AFTER_RUNAWAY);
+
+	// Then: the dropped effect hears the memo again and runs once
+	assertEquals(
+		seen.slice(before),
+		[AFTER_RUNAWAY * 2],
+		"the effect should run once with the memo's new value",
+	);
+});

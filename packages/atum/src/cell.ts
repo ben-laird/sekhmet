@@ -72,6 +72,11 @@ export interface MemoCell<T> {
 	validatedAt: number;
 	/** Whether it is computing now: reading itself then is a cycle. */
 	computing: boolean;
+	/**
+	 * Whether it has forwarded a mark its readers haven't pulled yet: it
+	 * forwards one mark, then nothing until a read refreshes it.
+	 */
+	forwarded: boolean;
 	/** Where it forwards a mark to its own readers. */
 	readonly marks: Marks;
 	/** Computes the value from the previous one. */

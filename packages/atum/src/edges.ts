@@ -147,6 +147,7 @@ function subscribe({
 		attach(source.computation);
 		// Read just now, so up to date until the next mark
 		source.computation.colour = "Clean";
+		source.forwarded = false;
 	}
 }
 

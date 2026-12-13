@@ -88,6 +88,20 @@ export function sourcesChanged(computation: Computation): boolean {
 	return false;
 }
 
+/**
+ * Lets every memo upstream of `computation` that forwarded a mark forward
+ * the next one again: its marked reader was dropped without pulling it.
+ *
+ * @param computation The dropped reader
+ */
+export function rearm(computation: Computation): void {
+	for (const { source } of computation.edges) {
+		if (source.kind !== "memo" || !source.forwarded) continue;
+		source.forwarded = false;
+		rearm(source.computation);
+	}
+}
+
 /** Brings any cell up to date: a signal always is. */
 function refreshCell(cell: Cell): void {
 	if (cell.kind === "memo") refresh(cell);
@@ -102,6 +116,8 @@ function refresh<T>(cell: MemoCell<T>): { readonly value: T } {
 	if (cell.computing) circularMemo();
 	const { computation, realm } = cell;
 	const { cache } = cell;
+	// Its readers are pulling now, so its next mark must reach them
+	cell.forwarded = false;
 	if (cache === undefined) {
 		const fresh = recompute(cell);
 		if (!computation.attached) cell.validatedAt = realm.transaction.writes;

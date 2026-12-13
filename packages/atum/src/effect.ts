@@ -13,7 +13,7 @@ import { poll } from "@sekhmet/vow/mini";
 import type { Computation } from "./cell.ts";
 import { abandonRun, beginRun, detach, endRun } from "./edges.ts";
 import { Disposed, type EffectEnd, Panicked } from "./effect-end/main/mod.ts";
-import { sourcesChanged } from "./graph.ts";
+import { rearm, sourcesChanged } from "./graph.ts";
 import { unowned } from "./issues.ts";
 import { type Realm, stateOf, within } from "./realm.ts";
 import { enqueue, type QueuedWork, transact } from "./transaction.ts";
@@ -99,6 +99,7 @@ export function effect({ realm, run }: EffectOptions): Effect {
 	const lifetime: Lifetime = owner.child({ value: undefined });
 	const ended = new DispatchController<EffectEnd>({ panics: state.panics });
 	let alive = true;
+	let queued = false;
 	let current: Lifetime | undefined;
 
 	const computation: Computation = {
@@ -106,15 +107,15 @@ export function effect({ realm, run }: EffectOptions): Effect {
 		attached: true,
 		edges: [],
 		bySource: new Map(),
-		// Queued once, on the move from Clean; a later mark only strengthens
+		// Queued once until it runs; a later mark only strengthens
 		mark: (mark) => {
 			if (!alive) return;
-			if (computation.colour === "Clean") {
+			if (mark === "Dirty" || computation.colour === "Clean") {
 				computation.colour = mark;
-				enqueue({ transaction: state.transaction, work });
-			} else if (mark === "Dirty") {
-				computation.colour = "Dirty";
 			}
+			if (queued) return;
+			queued = true;
+			enqueue({ transaction: state.transaction, work });
 		},
 	};
 
@@ -154,6 +155,7 @@ export function effect({ realm, run }: EffectOptions): Effect {
 	};
 
 	const step = (): void => {
+		queued = false;
 		const caught = expectReady(
 			poll(state.panics.catchUnwind(body)),
 			"a synchronous effect run settles at once",
@@ -166,8 +168,10 @@ export function effect({ realm, run }: EffectOptions): Effect {
 
 	const work: QueuedWork = {
 		run: step,
+		// Keeps its colour, and rearms the memos that marked it, so the next change re-queues it
 		drop: () => {
-			if (alive) computation.colour = "Clean";
+			queued = false;
+			rearm(computation);
 		},
 	};
 

@@ -100,19 +100,20 @@ export function memoCell<T>({
 			attached: false,
 			edges: [],
 			bySource: new Map(),
-			// A clean memo forwards one mark; a marked one forwards nothing
+			// Forwards one mark until a read refreshes it; a later mark only strengthens
 			mark: (mark) => {
 				const { computation } = cell;
-				if (computation.colour === "Clean") {
+				if (mark === "Dirty" || computation.colour === "Clean") {
 					computation.colour = mark;
-					marks.sender.send();
-				} else if (mark === "Dirty") {
-					computation.colour = "Dirty";
 				}
+				if (cell.forwarded) return;
+				cell.forwarded = true;
+				marks.sender.send();
 			},
 		},
 		validatedAt: -1,
 		computing: false,
+		forwarded: false,
 		marks,
 		compute,
 		equals,
