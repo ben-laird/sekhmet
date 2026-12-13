@@ -12,7 +12,7 @@
 
 import { None, Option, Some } from "@sekhmet/enum/option";
 import { code, value as issueValue } from "@sekhmet/issue/issue/mini/accessors";
-import { type Issue, issue } from "@sekhmet/issue/issue/mini/core";
+import { issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic, toPanic } from "@sekhmet/issue/issue/mini/raise";
 import { readIssue } from "@sekhmet/issue/issue/mini/read";
 import { Panic } from "@sekhmet/panic";
@@ -116,10 +116,8 @@ export interface CommitHooksThrewInfo {
  *
  * @example
  * ```ts
- * import { assert, assertEquals, assertInstanceOf, assertThrows } from "@std/assert";
- * import { Issue } from "@sekhmet/issue/issue";
- * import { Panic } from "@sekhmet/panic";
- * import { isSettleHooksThrewPanic, transact, transactionContext } from "@sekhmet/seshat";
+ * import { assert, assertEquals, assertThrows } from "@std/assert";
+ * import { settleHooksThrewInfo, transact, transactionContext } from "@sekhmet/seshat";
  *
  * const [body, hook] = [new Error("body"), new Error("hook")];
  * const thrown = assertThrows(() => {
@@ -133,11 +131,8 @@ export interface CommitHooksThrewInfo {
  * 		},
  * 	});
  * });
- * assertInstanceOf(thrown, Panic);
  *
- * assert(isSettleHooksThrewPanic(thrown));
- *
- * const info = Issue.fromMini(thrown.cause).value();
+ * const info = settleHooksThrewInfo(thrown).unwrap();
  * assertEquals(info.thrown, [hook]);
  * assert(info.replaced.isSomeAnd((replaced) => replaced === body));
  * ```
@@ -418,19 +413,20 @@ function isObject(value: unknown): value is object {
 }
 
 /**
- * Recognizes the panic of throwing settle hooks by its issue, from any copy
- * of seshat that shares this one's `Option`: a `Panic` whose cause is an
- * issue coded `seshat/SettleHooksThrew` with an array of throws and the
- * throw it replaced. It never throws.
+ * The {@linkcode SettleHooksThrewInfo} of the panic of throwing settle hooks,
+ * read by its issue, from any copy of seshat that shares this one's
+ * `Option`: `Some` of it when `thrown` is a `Panic` whose cause is an issue
+ * coded `seshat/SettleHooksThrew` with an array of throws and the throw it
+ * replaced, and `None` for anything else. It never throws.
  *
- * @param value Anything caught
- * @returns Whether it is that panic, narrowing it to one
+ * @param thrown Anything caught
+ * @returns `Some` of the panic's info, or `None`
  *
  * @example
  * ```ts
- * import { assert, assertThrows } from "@std/assert";
+ * import { assertEquals, assertThrows } from "@std/assert";
  * import { Ok } from "@sekhmet/enum/result";
- * import { isSettleHooksThrewPanic, transact, transactionContext } from "@sekhmet/seshat";
+ * import { settleHooksThrewInfo, transact, transactionContext } from "@sekhmet/seshat";
  *
  * const thrown = assertThrows(() => {
  * 	return transact({
@@ -447,17 +443,17 @@ function isObject(value: unknown): value is object {
  * 	});
  * });
  *
- * assert(isSettleHooksThrewPanic(thrown));
+ * assertEquals(settleHooksThrewInfo(thrown).map((info) => info.thrown.length).unwrap(), 2);
  * ```
  */
-export function isSettleHooksThrewPanic(
-	value: unknown,
-): value is Panic<Issue<SettleHooksThrewInfo>> {
+export function settleHooksThrewInfo(
+	thrown: unknown,
+): Option<SettleHooksThrewInfo> {
 	return carried({
-		thrown: value,
+		thrown,
 		code: SETTLE_HOOKS_THREW,
 		isInfo: isSettleHooksThrewInfo,
-	}).isSome();
+	});
 }
 
 /** Whether `info` has an array of throws and the throw it replaced. */

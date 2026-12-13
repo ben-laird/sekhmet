@@ -8,7 +8,6 @@
  */
 
 import { Err, Ok } from "@sekhmet/enum/result";
-import { Issue } from "@sekhmet/issue/issue";
 import {
 	assert,
 	assertEquals,
@@ -16,10 +15,7 @@ import {
 	assertStrictEquals,
 	assertThrows,
 } from "@std/assert";
-import {
-	isSettleHooksThrewPanic,
-	type SettleHooksThrewInfo,
-} from "./failures.ts";
+import { type SettleHooksThrewInfo, settleHooksThrewInfo } from "./failures.ts";
 import {
 	current,
 	isRollingBack,
@@ -32,10 +28,9 @@ const ABORTED = "aborted";
 
 /** Reads a `seshat/SettleHooksThrew` panic's facts; anything else is a test bug. */
 function settleInfo(thrown: unknown): SettleHooksThrewInfo {
-	if (!isSettleHooksThrewPanic(thrown)) {
-		throw new Error("expected a seshat/SettleHooksThrew panic");
-	}
-	return Issue.fromMini(thrown.cause).value();
+	return settleHooksThrewInfo(thrown).expect(
+		"expected a seshat/SettleHooksThrew panic",
+	);
 }
 
 Deno.test("a settle hook runs after the commit hooks, once the stack is empty", () => {
@@ -200,7 +195,7 @@ Deno.test("several throwing settle hooks panic as one seshat/SettleHooksThrew", 
 	const info = settleInfo(thrown);
 
 	assert(
-		isSettleHooksThrewPanic(thrown),
+		settleHooksThrewInfo(thrown).isSome(),
 		"it should be a SettleHooksThrew panic",
 	);
 
@@ -240,7 +235,7 @@ Deno.test("a settle hook that throws while the body's panic propagates replaces 
 	const info = settleInfo(thrown);
 
 	assert(
-		isSettleHooksThrewPanic(thrown),
+		settleHooksThrewInfo(thrown).isSome(),
 		"it should be a SettleHooksThrew panic",
 	);
 

@@ -30,9 +30,9 @@
 export {
 	type CommitHooksThrewInfo,
 	commitHooksThrewInfo,
-	isSettleHooksThrewPanic,
 	type RollbackFailedInfo,
 	rollbackFailedInfo,
 	type SettleHooksThrewInfo,
+	settleHooksThrewInfo,
 } from "./failures.ts";
 export * from "./transaction.ts";

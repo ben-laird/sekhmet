@@ -338,7 +338,7 @@ Packages (`packages/`):
   failures in run order; `rollbackFailedInfo` reads it as a main `Option`),
   `seshat/CommitHooksThrew` (several hooks threw; one is rethrown
   unchanged), `seshat/SettleHooksThrew` (settle hooks threw; it keeps any
-  throw it replaced), `seshat/AsyncBody`, `seshat/NotAResult`, and the misuses
+  throw it replaced; `settleHooksThrewInfo` reads its info), `seshat/AsyncBody`, `seshat/NotAResult`, and the misuses
   `seshat/TransactionSettled`, `seshat/NotInnermost` and
   `seshat/WriteDuringRollback` (a registration or `transact` from an undo
   entry: a rollback runs on the stack). Packages above it host their own

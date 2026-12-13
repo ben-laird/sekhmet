@@ -310,8 +310,9 @@ back) had nowhere to go.
   any settle hook's throw becomes a `seshat/SettleHooksThrew` whose
   `replaced` holds `Some` of the throw it replaced, as a failed rollback
   keeps its reason; nothing is lost. `SettleHooksThrewInfo` is
-  `{ thrown, replaced: Option<unknown> }`, recognized by
-  `isSettleHooksThrewPanic`. The alternatives were to let the earlier throw
+  `{ thrown, replaced: Option<unknown> }`, read by
+  `settleHooksThrewInfo(thrown: unknown): Option<SettleHooksThrewInfo>`, an
+  info accessor like decision 13's. The alternatives were to let the earlier throw
   win and drop the hooks' throws, or to keep the earlier throw and lose
   them.
 - **`isRollingBack(context): boolean`** is `true` exactly while an undo log

@@ -77,7 +77,7 @@ assertEquals(notified, []); // and nobody heard about them
   throw is rethrown unchanged and several become one
   `seshat/SettleHooksThrew`; if `transact` was already throwing, any settle
   hook's throw becomes a `seshat/SettleHooksThrew` that keeps, as
-  `replaced`, the throw it replaced.
+  `replaced`, the throw it replaced (`settleHooksThrewInfo` reads its info).
 
 - **An undo-log entry throws:** the rest still run, then `transact` panics
   with one `seshat/RollbackFailed`, whose info holds why it was rolling back

@@ -87,7 +87,7 @@ code names it. Terms Sekhmet's packages share, such as
 ## Failures
 
 - **Throwing settle hooks** (`seshat/SettleHooksThrew`,
-  `SettleHooksThrewInfo`, `isSettleHooksThrewPanic`): two or more settle
+  `SettleHooksThrewInfo`, `settleHooksThrewInfo`): two or more settle
   hooks threw, or any did while `transact` was already throwing. Its
   `thrown` holds each throw in run order, and `replaced` an `Option` of the
   throw it replaced.
