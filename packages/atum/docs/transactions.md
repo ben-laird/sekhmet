@@ -41,8 +41,9 @@ from a `transact`, as below.
 
 ## Return `Err` to roll back
 
-Make the context yourself and give it to the realm. Then `transact` on it:
-`Ok` commits and flushes once, `Err` rolls back and is returned.
+Call seshat's `transact` on the realm's context, `world.transactions()`
+(or on a context you made and gave the realm, as here): `Ok` commits and
+flushes once, `Err` rolls back and is returned.
 
 ```ts
 import { effect, realm, root, signal } from "@sekhmet/atum";
@@ -110,6 +111,58 @@ transact({
 assertEquals(count.reader.peek(), 0);
 assertEquals(names.size, 0);
 ```
+
+## Make an effect's writes all-or-nothing
+
+An effect's runs aren't transactions: if a run writes one signal and then
+panics, the write stays. To make a run's writes all-or-nothing, wrap them
+in `transact` on `realm.transactions()`. A panic inside rolls them back,
+then reaches the effect's boundary, which ends the effect `Panicked`.
+
+```ts
+import { effect, realm, root, signal } from "@sekhmet/atum";
+import { Ok } from "@sekhmet/enum/result";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { transact } from "@sekhmet/seshat";
+import { assert, assertEquals } from "@std/assert";
+
+const panics = definePanicRuntime();
+panics.setHook(() => {}); // keep the panic report out of the output
+const world = realm({ panics });
+const ordered = signal({ realm: world, initial: 0 });
+const stock = signal({ realm: world, initial: 3 });
+const shipped = signal({ realm: world, initial: 0 });
+
+const { value: fulfil } = root({
+	realm: world,
+	run: () => {
+		return effect({
+			realm: world,
+			run: () => {
+				const want = ordered.reader.get();
+				transact({
+					context: world.transactions(),
+					run: () => {
+						stock.writer.update((n) => n - want);
+						shipped.writer.update((n) => n + want);
+						if (stock.reader.peek() < 0) throw new Error("oversold");
+						return Ok(undefined);
+					},
+				});
+			},
+		});
+	},
+});
+
+ordered.writer.set(5); // more than the stock
+
+assertEquals([stock.reader.peek(), shipped.reader.peek()], [3, 0]);
+assert(fulfil.ended.poll().isReady()); // the effect ended Panicked
+```
+
+A throw is a panic: it ends the effect. For a failure the effect should
+survive, return `Err` from the body instead; the writes roll back, and the
+effect carries on.
 
 ## What a rollback does and doesn't undo
 

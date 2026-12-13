@@ -110,7 +110,8 @@ a private one it makes. Inside a transaction:
 
 `batch({ realm, run })` is a transaction on the realm's context that
 returns its body's value and aborts only by throwing. To abort with an
-`Err`, or to roll back together with other participants, make the context
+`Err`, call seshat's `transact` on `world.transactions()`, the realm's
+context; to roll back together with other participants, make the context
 yourself and pass it to the realm. The how-to
 [Undo a change with a transaction](./docs/transactions.md) shows each.
 
@@ -148,7 +149,7 @@ defined in its [glossary](./docs/glossary.md).
 
 | Export                                             | Does                                                                                                                                                                                                                                          |
 | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `realm({ panics, scheduleFlush?, transactions? })` | a new reactive world; effect bodies run under `panics`; `scheduleFlush(flush)` defers each flush (synchronous when absent); its writes join the seshat `transactions` context, a private one when absent                                      |
+| `realm({ panics, scheduleFlush?, transactions? })` | a new reactive world; effect bodies run under `panics`; `scheduleFlush(flush)` defers each flush (synchronous when absent); its writes join the seshat `transactions` context, a private one when absent; `transactions()` returns it         |
 | `signal({ realm, initial, equals? })`              | a `SignalPair<T>`, `{ reader, writer }`: a `SignalReader<T>` (`get()` tracked, `peek()` untracked) and a `SignalWriter<T>` (`set(value)`, `update(step)`); an `equals` value (`Object.is` by default) changes nothing                         |
 | `memo({ realm, compute, equals? })`                | a lazy `SignalReader<T>`; `compute(previous)` gets an `Option` of its last value; a recompute to an equal value keeps the version, so its readers don't run; it subscribes to its sources only while something tracks it, and keeps its cache |
 | `effect({ realm, run })`                           | an `Effect` owned by the owner now; `run({ onCleanup })` runs at once, then once per change; `lifetime()` disposes it; `ended` dispatches `Disposed()` or `Panicked(payload)`                                                                 |

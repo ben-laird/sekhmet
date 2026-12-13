@@ -9,7 +9,8 @@
  *
  * Inside a transaction (`transaction.ts`), a subscription it opens gets an
  * undo entry that closes it, a close waits for the commit, and a memo
- * enlists its sources before they change.
+ * enlists its own state, sources included, before a mark or a refresh
+ * changes it.
  *
  * @module
  */

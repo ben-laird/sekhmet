@@ -74,9 +74,9 @@ export function root<T>({
  * the same context, a `batch` is a savepoint: its throw rolls back only
  * its own writes.
  *
- * A `batch` can't abort without throwing. To abort with a value, pass the
- * realm a context of your own and call `@sekhmet/seshat`'s `transact` on
- * it, whose body returns `Err` to roll back.
+ * A `batch` can't abort without throwing. To abort with a value, call
+ * `@sekhmet/seshat`'s `transact` on `realm.transactions()`, whose body
+ * returns `Err` to roll back.
  *
  * @template T What `run` returns
  * @param options The realm, and the work to run

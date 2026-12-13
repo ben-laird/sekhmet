@@ -273,9 +273,12 @@ realm takes an optional context and makes a private one otherwise (OQ-10);
 rollback is exact, its cost accepted (OQ-4); undo entries restore directly
 (seshat decision 12); a sync `transact` returns `Result`, and a panic
 propagates after rollback (OQ-2). Every choice below was made while
-building it (2026-12-13), for the owner to accept or replace.
+building it (2026-12-13); the owner decided each on 2026-12-13, as marked
+under its heading.
 
 ### P17. atum is a seshat participant, and `batch` is a transaction
+
+Owner-confirmed (2026-12-13).
 
 `realm({ panics, scheduleFlush?, transactions? })` takes a seshat
 `TransactionContext`, or makes a private one. `src/transaction.ts` is the
@@ -293,6 +296,9 @@ adapter; under an open transaction on the context:
   colour, `forwarded` flag, `validatedAt`, attachment, and each source's
   edge, version and subscription. Restoring the colour and flag too means
   a rollback leaves no memo marked for a change that never happened.
+  (Fixed 2026-12-13: as first built, the mark handler set the colour and
+  `forwarded` without enlisting, so after a rollback the memo stayed
+  forwarded and its effect never heard a change again.)
 - **A marked effect enlists** its colour and queued flag.
 - **A subscription opened** gets an undo entry that closes it; **one
   closed** waits in the realm's deferred closes for the commit, so a
@@ -312,6 +318,11 @@ it and commit. atum's own batch depth is gone.
 
 ### P18. Only an effect's first run joins a transaction; later runs don't
 
+Owner-confirmed (2026-12-13). For a run whose writes must be all or
+nothing, the effect wraps them in `transact` on `realm.transactions()`
+(added for this), so a panic rolls them back, then ends the effect; the
+transactions guide shows it.
+
 Inside an open transaction, P5's first run is part of it: its writes are
 tentative and flush at the outermost commit. Outside any transaction, it
 is a **hold** (`hold` in `src/transaction.ts`, a counter the flush waits
@@ -329,6 +340,8 @@ alternative.
 
 ### P19. An effect made inside a transaction runs at once, and a rollback disposes it
 
+Owner-confirmed (2026-12-13).
+
 It keeps P5: the first run happens before `effect` returns, so it sees the
 transaction's tentative values, like any read in the body, and its side
 effects can't be undone. A rollback of the transaction that made it ends
@@ -337,6 +350,8 @@ The alternative was to defer its first run to the commit, which changes P5
 inside every `batch`.
 
 ### P20. An effect disposed inside a transaction keeps its edges until the outermost settles
+
+Revised by owner decision (2026-12-13): seshat gained settle hooks for it.
 
 Disposal isn't transactional: a lifetime that ended stays ended. Closing
 the effect's edges at once would let its sources' memos detach, and a
@@ -351,11 +366,15 @@ for the realm's next write).
 
 ### P21. The write clock never turns back
 
+Owner-confirmed (2026-12-13).
+
 A rollback restores versions, caches and `validatedAt`, but not the
 realm's write count (P4), so a detached memo always revalidates after a
 rollback.
 
 ### P22. Graph changes during a rollback are direct
+
+Revised by owner decision (2026-12-13): seshat gained `isRollingBack`.
 
 While any transaction on the realm's context rolls back
 (`isRollingBack(context)`, seshat decision 13), closing an edge or
@@ -368,6 +387,8 @@ with `seshat/WriteDuringRollback`, as from a user's undo entry or an
 effect's cleanup run by such a disposal.
 
 ### P23. A deferred flush that arrives inside a transaction joins it
+
+Owner-confirmed (2026-12-13), with the fix below.
 
 With `scheduleFlush`, a flush that arrives while a transaction is open on
 the realm's context enlists the realm in it and waits, so the commit

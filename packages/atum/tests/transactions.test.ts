@@ -28,7 +28,7 @@ import {
 	transact,
 	transactionContext,
 } from "@sekhmet/seshat";
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 
 /** Where the first of the two summed signals starts. */
 const A_START = 1;
@@ -389,4 +389,24 @@ Deno.test("after a batch throws past a memo read, a later write still reaches th
 		[10, LATER * 10],
 		"the effect should hear the later write",
 	);
+});
+
+Deno.test("a realm's private context is reached through transactions()", () => {
+	// Given: a realm made with no context, and a signal in it
+	const world = realm({ panics: definePanicRuntime() });
+	const count = signal({ realm: world, initial: 0 });
+
+	// When: a transact on the realm's context writes the signal and aborts
+	const out = transact({
+		context: world.transactions(),
+		run: () => {
+			count.writer.set(1);
+			return Err("abort");
+		},
+	});
+
+	// Then: the write was rolled back
+	assert(out.isErr(), "the transaction should abort");
+
+	assertEquals(count.reader.peek(), 0, "the private context should roll back");
 });

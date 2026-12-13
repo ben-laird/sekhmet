@@ -101,12 +101,15 @@ says why each term is shaped the way it is.
 - **Transaction**: a `@sekhmet/seshat` transaction on the realm's
   _transaction context_. Writes inside it are tentative: reads see them,
   effects wait for the outermost commit, and a rollback (an `Err`, or a
-  throw) puts every signal and memo back. `batch({ realm, run })` is one;
-  so is an effect's first run. A write outside any transaction flushes on
-  its own.
-- **Transaction context** (`realm({ transactions? })`): the seshat context
-  a realm's writes join, its own unless one is passed in. Sharing one makes
-  atum commit and roll back together with other participants.
+  throw) puts every signal and memo back. `batch({ realm, run })` is one.
+  A write outside any transaction flushes on its own.
+- **Hold**: what an effect's first run is outside a transaction: the flush
+  waits until it returns, so its writes flush once, but nothing is
+  snapshotted, since nothing outside a transaction can roll back.
+- **Transaction context** (`realm({ transactions? })`, `realm.transactions()`):
+  the seshat context a realm's writes join, its own unless one is passed in.
+  Sharing one makes atum commit and roll back together with other
+  participants.
 - **Participant**: what joins a transaction to be undone or announced.
   The realm takes part once per transaction (its commit flushes, its
   rollback drops the effects queued since), and each cell it changes

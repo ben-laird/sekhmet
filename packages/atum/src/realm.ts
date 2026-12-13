@@ -46,7 +46,7 @@ export interface RealmOptions {
 	 * participants to make atum commit and roll back together with them; a
 	 * `transact` on it makes its writes tentative, and an `Err` or a panic
 	 * puts every signal and memo back and runs no effect. When absent, the
-	 * realm makes a private one, reached only through `batch`.
+	 * realm makes a private one; `realm.transactions()` returns either.
 	 *
 	 * @example
 	 * ```ts
@@ -123,7 +123,40 @@ export interface RealmState {
  * assertEquals(count.reader.get(), 1);
  * ```
  */
-export class Realm extends Struct<RealmState> {}
+export class Realm extends Struct<RealmState> {
+	/**
+	 * The `@sekhmet/seshat` context the realm's writes join: the one passed
+	 * as `realm({ transactions })`, or the private one it made. Open a
+	 * `transact` on it to make writes tentative and roll them back with an
+	 * `Err`.
+	 *
+	 * @returns The realm's transaction context
+	 *
+	 * @example
+	 * ```ts
+	 * import { realm, signal } from "@sekhmet/atum";
+	 * import { Err } from "@sekhmet/enum/result";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { transact } from "@sekhmet/seshat";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const world = realm({ panics: definePanicRuntime() });
+	 * const { reader, writer } = signal({ realm: world, initial: 1 });
+	 *
+	 * transact({
+	 * 	context: world.transactions(),
+	 * 	run: () => {
+	 * 		writer.set(2);
+	 * 		return Err("changed my mind");
+	 * 	},
+	 * });
+	 * assertEquals(reader.peek(), 1);
+	 * ```
+	 */
+	transactions(): TransactionContext {
+		return getStructParams(this).transactions;
+	}
+}
 
 /**
  * Makes a realm: a new, empty reactive world.
