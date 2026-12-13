@@ -9,6 +9,7 @@ import { None, type Option, Some } from "@sekhmet/enum/option";
 import { issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import { channel, type Receiver, type Sender } from "@sekhmet/nun";
+import type { Scheduler } from "@sekhmet/nun/scheduler";
 import type {
 	Begin,
 	EventId,
@@ -99,8 +100,15 @@ export interface Trace {
 	readonly since: (mark: EventId) => readonly TraceEvent[];
 	/**
 	 * A new receiver of every event recorded from now on, in order,
-	 * delivered once the graph is quiet: never inside a nun delivery or a
-	 * send. A consumer that throws is reported and detached alone.
+	 * delivered once this recorder is quiet: no span of a node it traces is
+	 * open. By default the drain runs at that moment, so a consumer never
+	 * runs inside a delivery or a send of this recorder's nodes, but it can
+	 * run inside an untraced node's delivery, or one traced by another
+	 * recorder, that sent into a traced node; and with one recorder it runs
+	 * inside `sender.send`, after the send's own deliveries have finished,
+	 * before `send` returns. Given a `scheduler`, the drain waits for its
+	 * next task instead, so a consumer never runs inside any delivery. A
+	 * consumer that throws is reported and detached alone.
 	 */
 	readonly receiver: () => Receiver<TraceEvent>;
 	/**
@@ -140,6 +148,13 @@ export interface TracingOptions {
 	 * if left out. A whole number of at least 1.
 	 */
 	readonly keep?: number;
+	/**
+	 * Where the consumers' drain runs: a task on it, scheduled once the
+	 * recorder is quiet, so a consumer never runs inside any delivery (a
+	 * devtools panel rendering into the app's own realm, say). Left out,
+	 * the drain runs at once, as soon as the recorder is quiet.
+	 */
+	readonly scheduler?: Scheduler;
 }
 
 /** The facts of a `thoth/InvalidKeep` issue: the `keep` that was given. */
@@ -162,13 +177,15 @@ interface NotInnermostSpanInfo {
  * what it recorded. Recording is synchronous and in program order; each
  * event's `parent` is the innermost span open as it was recorded, and its
  * ids, events' and subjects' alike, are dense from 1. Consumers hear the
- * events once the graph is quiet: after an event recorded with no span
- * open, never in the middle of one.
+ * events once the recorder is quiet (no span of its nodes open): at once
+ * by default, or in a task on `scheduler`, if given (see
+ * `Trace.receiver`).
  *
  * The recorder holds everything in the value it returns: no module-level
  * state, so two recorders never share a log.
  *
- * @param options The panic runtime, and how many events to keep
+ * @param options The panic runtime, how many events to keep, and the
+ *   scheduler the consumers' drain runs on, if any
  * @returns The tracer and the trace
  * @throws {Panic} `thoth/InvalidKeep` when `keep` is not a whole number of
  *   at least 1
@@ -193,7 +210,7 @@ interface NotInnermostSpanInfo {
  * ```
  */
 export function tracing(options: TracingOptions): Tracing {
-	const { keep } = options;
+	const { keep, scheduler } = options;
 	if (keep !== undefined && !(Number.isInteger(keep) && keep >= 1)) {
 		raiseToPanic(
 			issue<InvalidKeepInfo>({
@@ -210,6 +227,7 @@ export function tracing(options: TracingOptions): Tracing {
 	const pending: TraceEvent[] = [];
 	const identities = new WeakMap<Identity["handle"], SubjectId>();
 	let draining = false;
+	let scheduled = false;
 	let nextEvent = 1;
 	let nextSubject = 1;
 
@@ -234,6 +252,24 @@ export function tracing(options: TracingOptions): Tracing {
 		}
 	};
 
+	// Runs the drain now, or in a task on the scheduler; a task that finds
+	// a span open leaves the events for the next quiet moment's task
+	const flush = (): void => {
+		if (scheduler === undefined) {
+			drain();
+			return;
+		}
+		if (scheduled) return;
+		scheduled = true;
+		scheduler.schedule({
+			delay: 0,
+			work: () => {
+				scheduled = false;
+				if (stack.length === 0) drain();
+			},
+		});
+	};
+
 	const record = ({
 		phase,
 		record,
@@ -252,7 +288,7 @@ export function tracing(options: TracingOptions): Tracing {
 		if (outlets.length > 0) {
 			pending.push(event);
 			// Quiet: no span open, and this event opens none
-			if (phase !== "begin" && stack.length === 0) drain();
+			if (phase !== "begin" && stack.length === 0) flush();
 		}
 		return id;
 	};

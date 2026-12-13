@@ -382,11 +382,12 @@ Packages (`packages/`):
   adapters: atum's realm is a participant (atum depends on seshat, never
   the reverse). Its decision record is `docs/decisions/seshat.md`
 - `@sekhmet/thoth` (prototype, `"publish": false`): a debug layer for
-  `@sekhmet/nun` (atum later, #356): `tracing({ panics, keep? })` returns
+  `@sekhmet/nun` (atum later, #356): `tracing({ panics, keep?, scheduler? })` returns
   `{ tracer, trace }`, the tracer going to `channel({ panics, tracer })`.
   The `trace` reads `events()`, `mark(label)`, `since(mark)` and
   `receiver()` (a main nun receiver of events from then on, over an
-  untraced channel, drained only when no span is open, trampolined, a
+  untraced channel, drained once no span of its nodes is open (quiet is per
+  recorder), or in a task on the optional `scheduler`, trampolined, a
   throwing consumer isolated): frozen
   `TraceEvent`s, plain envelopes (`id`, `phase` `"instant" | "begin" |
   "end"`, `parent?` from the span stack, `causes`) around a record enum

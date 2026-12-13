@@ -6,7 +6,8 @@
  * each isolated from the others.
  */
 
-import { channel } from "@sekhmet/nun";
+import { channel, type Sender } from "@sekhmet/nun";
+import { VirtualScheduler } from "@sekhmet/nun/scheduler";
 import { NunRecord, Sent } from "@sekhmet/nun/trace-record";
 import { definePanicRuntime, Panic, panicWithoutCause } from "@sekhmet/panic";
 import { getStructParams } from "@sekhmet/primordials/struct";
@@ -388,5 +389,108 @@ Deno.test("a trace event's record is frozen all the way down, even through getSt
 		trace.events()[0]?.record.toJSON(),
 		{ kind: "Opened", subject: 1, label: LABEL },
 		"the trace should be unchanged",
+	);
+});
+
+/**
+ * A graph where an untraced channel's subscriber sends each value it hears
+ * into a channel `tracing` traces, and a trace consumer notes, for each
+ * event it hears, whether it runs inside the untraced channel's delivery.
+ */
+function untracedUpstream({
+	scheduler,
+}: {
+	readonly scheduler?: VirtualScheduler;
+}): {
+	readonly upstream: Sender<number>;
+	readonly insideUpstream: boolean[];
+} {
+	const panics = definePanicRuntime();
+	const { tracer, trace } = tracing(
+		scheduler === undefined ? { panics } : { panics, scheduler },
+	);
+	const upstream = channel<number>({ panics });
+	const traced = channel<number>({ panics, tracer });
+	traced.receiver.subscribe(() => {});
+	let inUpstream = false;
+	upstream.receiver.subscribe((signal) => {
+		signal.inspect((n) => {
+			inUpstream = true;
+			traced.sender.send(n);
+			inUpstream = false;
+		});
+	});
+	const insideUpstream: boolean[] = [];
+	trace.receiver().subscribe(() => {
+		insideUpstream.push(inUpstream);
+	});
+	return { upstream: upstream.sender, insideUpstream };
+}
+
+Deno.test("quiet is per recorder: by default a consumer can run inside an untraced node's delivery", () => {
+	/** A send to a traced channel with one subscriber: two begins, two ends. */
+	const EVENTS_PER_SEND = 4;
+
+	// Given: an untraced channel feeding a traced one, and a consumer of the trace
+	const { upstream, insideUpstream } = untracedUpstream({});
+
+	// When: a value goes through the untraced channel
+	upstream.send(1);
+
+	// Then: the consumer heard the traced send's events while the untraced delivery was still running
+	assertEquals(
+		insideUpstream,
+		Array<boolean>(EVENTS_PER_SEND).fill(true),
+		"the recorder is quiet once its own spans close, inside the untraced delivery",
+	);
+});
+
+Deno.test("with a scheduler, a consumer hears nothing until the scheduler runs, then everything in order, inside no delivery", () => {
+	/** A send to a traced channel with one subscriber: two begins, two ends. */
+	const EVENTS_PER_SEND = 4;
+
+	// Given: the same graph, its recorder given a virtual scheduler
+	const scheduler = new VirtualScheduler();
+	const { upstream, insideUpstream } = untracedUpstream({ scheduler });
+
+	// When: two values go through, then the scheduler runs
+	upstream.send(1);
+	upstream.send(2);
+	const beforeRun = insideUpstream.length;
+	scheduler.run();
+
+	// Then: the consumer heard nothing before the run, then every event, none inside a delivery
+	assertEquals(beforeRun, 0, "the consumer should hear nothing before the run");
+
+	assertEquals(
+		insideUpstream,
+		Array<boolean>(EVENTS_PER_SEND * 2).fill(false),
+		"the consumer should hear every event of both sends, outside any delivery",
+	);
+});
+
+Deno.test("with a scheduler, a consumer hears the events in the order they were recorded", () => {
+	// Given: a recorder with a virtual scheduler, a traced channel, and a consumer
+	const panics = definePanicRuntime();
+	const scheduler = new VirtualScheduler();
+	const { tracer, trace } = tracing({ panics, scheduler });
+	const { sender, receiver } = channel<number>({ panics, tracer });
+	receiver.subscribe(() => {});
+	const act = trace.mark("act");
+	const ids: number[] = [];
+	trace.receiver().subscribe((signal) => {
+		signal.inspect((event) => void ids.push(event.id));
+	});
+
+	// When: two values are sent, then the scheduler runs
+	sender.send(1);
+	sender.send(2);
+	scheduler.run();
+
+	// Then: the consumer heard each event after the mark, in order
+	assertEquals(
+		ids,
+		trace.since(act).map((event) => event.id),
+		"the consumer should hear every event in recorded order",
 	);
 });

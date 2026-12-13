@@ -167,9 +167,9 @@ which keeps only the newest `keep` events.
 ## 6. Watch it live
 
 `trace.receiver()` hands out a nun receiver of every event recorded from
-then on. It hears them once the graph is **quiet**, when no span is open:
-a send's events arrive together, after the send is over, never in the
-middle of a delivery. So a consumer may act on the graph it watches; what
+then on. It hears them once the recorder is **quiet**, when no span of its
+nodes is open: a send's events arrive together, after the send is over,
+never in the middle of a delivery of a traced node. So a consumer may act on the graph it watches; what
 it causes is recorded at once, and heard after the batch it is hearing.
 
 ```ts
@@ -199,6 +199,39 @@ assertEquals(heard, ["subscriber heard 1", "Sent", "Delivery"]);
 
 A consumer that throws is reported through the recorder's `panics` and
 detached; the other consumers, and the graph, carry on.
+
+Quiet is per recorder: it knows only the spans of the nodes it traces.
+Here the consumer ran inside `sender.send`, once the send's deliveries
+were over, and a send made from an untraced node's subscriber would have
+the consumer run inside that untraced delivery. To keep consumers out of
+every delivery (a devtools panel that renders into your app, say), give
+the recorder a nun `Scheduler`: the drain then waits for a task on it.
+
+```ts
+import { assertEquals } from "@std/assert";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { channel } from "@sekhmet/nun";
+import { VirtualScheduler } from "@sekhmet/nun/scheduler";
+import { tracing } from "@sekhmet/thoth";
+
+const panics = definePanicRuntime();
+const scheduler = new VirtualScheduler();
+const { tracer, trace } = tracing({ panics, scheduler });
+const { sender, receiver } = channel<number>({ panics, tracer });
+receiver.subscribe(() => {});
+let heard = 0;
+trace.receiver().subscribe(() => {
+	heard++;
+});
+
+sender.send(1);
+// Nothing yet: the drain waits for the scheduler
+assertEquals(heard, 0);
+
+scheduler.run();
+// The send's two begins and two ends
+assertEquals(heard, 4);
+```
 
 ## 7. See the graph
 

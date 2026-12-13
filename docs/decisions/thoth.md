@@ -150,7 +150,7 @@ to confirm._
 
 _Built 2026-12-13 (#356, phase 1)._
 
-- **`tracing({ panics, keep? })` returns `{ tracer, trace }`** (T5). The
+- **`tracing({ panics, keep?, scheduler? })` returns `{ tracer, trace }`** (T5). The
   `tracer` is a frozen object of `open`, `fact`, `begin`, `end` and
   `identify`; the `trace` a frozen object of `events()`, `mark(label)`
   and `since(mark)`. Neither is a `Struct`, so neither has params to
@@ -185,9 +185,30 @@ to confirm._
   logged as it happens, and queued for consumers. The queue drains only
   when no span is open: after an instant recorded outside any span (an
   `Opened`, a `Mark`), and when an outermost span ends. So a consumer
-  never runs inside a nun delivery, or inside a send before its signal
-  is posted (the reason a send is a span, nun R31), and a later atum
-  compute won't track a consumer's reads.
+  never runs inside a delivery of this recorder's nodes, or inside a
+  send before its signal is posted (the reason a send is a span, nun
+  R31), and a later atum compute won't track a consumer's reads.
+- **Quiet is per recorder** (owner, 2026-12-13, after the phase 0-3
+  review, which found the first wording, "never inside a nun delivery or
+  a send", too broad). The recorder sees only the spans of the nodes it
+  traces, so by default a consumer can run inside the delivery of an
+  untraced node, or of one another recorder traces, whose observer sent
+  into a traced node; and with one recorder it runs inside
+  `sender.send`, once that send's own deliveries have finished, before
+  `send` returns. The promise is "quiet with respect to this recorder's
+  traced nodes", and `Trace.receiver`'s TSDoc says so.
+- **An optional scheduler defers the drain** (owner, 2026-12-13):
+  `tracing({ panics, scheduler? })` takes a nun `Scheduler`
+  (`realScheduler()`, `VirtualScheduler`). Given one, a quiet moment
+  schedules one task (`delay: 0`) instead of draining, and the task
+  drains what is queued, so a consumer never runs inside any delivery,
+  traced or not; a task that finds a span open leaves the queue for the
+  next quiet moment's task. The return type is the same either way. The
+  use cases: a devtools consumer that renders into the app's own realm
+  (an atum realm or a UI framework that must not see a write mid-flush),
+  a consumer that sends into an untraced part of the graph, or one that
+  must never lengthen a `send` call; with a `VirtualScheduler`, a test
+  decides when the consumers hear the trace.
 - **Trampolined.** Events a consumer causes (a send into a traced
   channel) are recorded at once and queued behind the batch it is
   hearing, never delivered to it recursively; the drain that is running

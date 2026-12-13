@@ -20,7 +20,7 @@ in [nun's glossary](https://github.com/ben-laird/sekhmet/blob/main/packages/nun/
 - **Tracer** (`Tracer`, from `@sekhmet/nun/trace`): the write side,
   handed to the code being watched (`channel({ panics, tracer })`). It
   records; it can't read.
-- **Recorder** (`tracing({ panics, keep? })`, `Tracing`): what keeps a
+- **Recorder** (`tracing({ panics, keep?, scheduler? })`, `Tracing`): what keeps a
   trace: a log, a stack of open spans and two id counters, held in the
   value `tracing()` returns, which hands out the two halves,
   `{ tracer, trace }`. A `keep` that isn't a whole number of at least 1
@@ -33,10 +33,18 @@ in [nun's glossary](https://github.com/ben-laird/sekhmet/blob/main/packages/nun/
   order, once the graph is quiet, through an untraced nun channel built
   with the recorder's `panics`, so one that throws is reported and
   detached alone.
-- **Quiet**: no span open. Consumers hear the trace only then: after an
-  event recorded outside any span, or when an outermost span ends, never
-  in the middle of a send or a delivery. Events a consumer causes queue
-  behind the batch it is hearing.
+- **Quiet**: no span of the recorder's own nodes open. Consumers hear
+  the trace only then: after an event recorded outside any span, or when
+  an outermost span ends, never in the middle of a send or a delivery of
+  a node the recorder traces. Quiet is per recorder: a consumer can still
+  run inside an untraced node's delivery, or another recorder's, that
+  sent into a traced node, and with one recorder it runs inside
+  `sender.send`, once the send's deliveries are over. Events a consumer
+  causes queue behind the batch it is hearing.
+- **Scheduler** (`tracing({ panics, scheduler })`): a nun `Scheduler`
+  the consumers' drain waits for: a quiet moment schedules a task, and
+  the task delivers what is queued, so a consumer never runs inside any
+  delivery at all.
 
 ## Events
 
