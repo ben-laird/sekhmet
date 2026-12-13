@@ -1400,7 +1400,8 @@ No approval is required. Repository admins can bypass the ruleset.
   whenever a source changes (a README, a `docs/*.md` page, an example test,
   a package's `deno.json`), once per burst such as a branch switch; it
   writes only the pages whose text changed and removes stale ones, so the
-  server hot-updates those pages instead of restarting. The built site, which
+  server hot-updates those pages instead of restarting, and lists each page
+  it changed with the URL to open it at. The built site, which
   `.github/workflows/docs.yml` deploys, leaves out unpublished packages
   (`"publish": false`): they have no JSR page, and links to them point at
   GitHub. `docs:dev` previews them locally: it passes

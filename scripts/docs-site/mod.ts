@@ -33,6 +33,13 @@ export {
 	rootLinks,
 	titleOf,
 } from "./src/assemble.ts";
+export type { ChangedFiles, SiteAddress } from "./src/change-report.ts";
+export {
+	CHANGE_LIST_LIMIT,
+	describeChanges,
+	pageUrl,
+	parseServedRoot,
+} from "./src/change-report.ts";
 export type { ContentChanges, ContentTree } from "./src/content-sync.ts";
 export {
 	changesNavigation,
@@ -85,6 +92,7 @@ export type {
 export { IDLE, rerunner, stepRerun } from "./src/rerun.ts";
 export type { Result } from "./src/result.ts";
 export { err, ok } from "./src/result.ts";
+export { CLEAN_URLS, SITE_BASE } from "./src/site-config.ts";
 export {
 	COMPOSITIONS_DIR,
 	DOC_SUFFIX,
