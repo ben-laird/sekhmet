@@ -197,6 +197,23 @@ Deno.test("isAmericanEnglishCheckedPath skips history, scratch, generated pages,
 	assertEquals(checked, [], "skipped files should never be checked");
 });
 
+Deno.test("isAmericanEnglishCheckedPath reads the .claude docs but not the agent worktrees under them", () => {
+	// Given: an agent doc, an agent rule and a file in an agent's worktree
+	const claudeDocs = [".claude/CLAUDE.md", ".claude/rules/lessons.md"];
+	const worktreeFile = ".claude/worktrees/agent/CONTRIBUTING.md";
+
+	// When: deciding which to check
+	const unchecked = claudeDocs.filter(
+		(path) => !isAmericanEnglishCheckedPath(path),
+	);
+	const worktreeChecked = isAmericanEnglishCheckedPath(worktreeFile);
+
+	// Then: the docs are checked and the worktree file is not
+	assertEquals(unchecked, [], "the .claude docs should be checked");
+
+	assert(!worktreeChecked, "a file in an agent worktree should not be checked");
+});
+
 Deno.test("isAmericanEnglishCheckedPath skips only the pending packages themselves", () => {
 	// Given: a package whose name starts like a pending one
 	const path = "packages/nunjucks/mod.ts";

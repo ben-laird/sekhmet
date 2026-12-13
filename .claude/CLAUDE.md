@@ -41,7 +41,8 @@ CI_AI=true deno task ci
 #   comments, tests in the forms their package hands out (test-forms),
 #   a should-string message on every assertion (assertion-messages),
 #   a docs/glossary.md in every package (glossary), American English
-#   spellings in every .ts and .md file (american-english),
+#   spellings in every .ts and .md file, .claude/ docs included
+#   (american-english),
 #   README/JSDoc import specifiers, no module-level mutable
 #   state in schema source, no todo from @sekhmet/workflow in package
 #   source (known failures: scripts/ci/src/readiness/allowlisted.ts;
