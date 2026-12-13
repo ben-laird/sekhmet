@@ -416,9 +416,17 @@ function openLevel(levels: Level[]): Level {
 				assertWritable("enlist");
 				if (keys.has(key)) return;
 
-				const enlisted = participant();
-				const commit = enlisted.commit;
+				// The key goes in first, so a factory that enlists it again does
+				// nothing; a factory that throws gives it back
 				keys.add(key);
+				let enlisted: Participant;
+				try {
+					enlisted = participant();
+				} catch (thrown: unknown) {
+					keys.delete(key);
+					throw thrown;
+				}
+				const commit = enlisted.commit;
 				undo.push({ run: () => enlisted.rollback(), key });
 				if (commit !== undefined) {
 					commits.push({ run: () => commit.call(enlisted), key });

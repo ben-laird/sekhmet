@@ -186,7 +186,10 @@ _Implemented 2026-12-12; confirmed by the owner on 2026-12-12 (#345)._
   inside it `1`. A settled handle still answers `depth()`.
 - **A participant factory that throws** propagates through `enlist` into the
   body, so the body throws and the transaction rolls back; the key isn't
-  recorded.
+  recorded. The key is recorded before the factory runs (and given back if
+  it throws), so a factory that enlists its own key again does nothing
+  rather than registering a second rollback (found by review,
+  2026-12-12).
 - **The context is a `Struct` of closures** (`TransactionContextParams`:
   `transact` and `current`), so its stack lives in no field anyone can read.
 - **Its cross-package types are allowlisted under #11,** as nun's are: the

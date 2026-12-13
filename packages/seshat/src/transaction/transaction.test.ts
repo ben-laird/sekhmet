@@ -321,3 +321,70 @@ Deno.test("a savepoint's participant for a new key moves up and runs with the ou
 	// Then: the savepoint's participant moved up, so the outer's enlist did nothing
 	assertEquals(ran, ["inner publish"], "the moved-up participant should run");
 });
+
+Deno.test("a factory that enlists its own key again registers once", () => {
+	// Given: a context, a journal and a key
+	const context = transactionContext();
+	const { ran, note } = journal();
+	const key = {};
+	let made = 0;
+
+	// When: the key's factory enlists the same key while it runs, and the body
+	// rolls back
+	transact({
+		context,
+		run: (tx) => {
+			const enlist = (): void => {
+				tx.enlist({
+					key,
+					participant: () => {
+						made += 1;
+						enlist();
+						return { rollback: note(`restore ${made}`) };
+					},
+				});
+			};
+			enlist();
+			return Err("undo it");
+		},
+	});
+
+	// Then: the factory ran once, and one rollback ran
+	assertEquals(made, 1, "the re-entrant enlist should do nothing");
+
+	assertEquals(ran, ["restore 1"], "one rollback should be registered");
+});
+
+Deno.test("a factory that throws leaves its key free to enlist again", () => {
+	// Given: a context, a journal and a key
+	const context = transactionContext();
+	const { ran, note } = journal();
+	const key = {};
+	const broken = new Error("no snapshot");
+
+	// When: the key's factory throws once, then a later enlist of the key
+	// succeeds, and the body rolls back
+	let caught: unknown;
+	transact({
+		context,
+		run: (tx) => {
+			try {
+				tx.enlist({
+					key,
+					participant: () => {
+						throw broken;
+					},
+				});
+			} catch (thrown: unknown) {
+				caught = thrown;
+			}
+			tx.enlist({ key, participant: () => ({ rollback: note("restore") }) });
+			return Err("undo it");
+		},
+	});
+
+	// Then: the throw reached the body, and the later participant rolled back
+	assertStrictEquals(caught, broken, "the factory's throw should propagate");
+
+	assertEquals(ran, ["restore"], "the key should enlist again after a throw");
+});
