@@ -74,8 +74,9 @@ assertEquals(notified, []); // and nobody heard about them
 - **A commit hook throws:** the state stays committed and the other hooks
   still run; one throw comes out unchanged, several as one
   `seshat/CommitHooksThrew` (`isCommitHooksThrewPanic`).
-- **Misuse panics:** a body that returns a promise (`seshat/AsyncBody`,
-  after rolling back), a handle used after its transaction settled
+- **Misuse panics:** a body that returns a promise (`seshat/AsyncBody`) or
+  anything else but a `Result` (`seshat/NotAResult`), each after rolling
+  back, a handle used after its transaction settled
   (`seshat/TransactionSettled`), an outer handle used while a savepoint is
   open (`seshat/NotInnermost`).
 

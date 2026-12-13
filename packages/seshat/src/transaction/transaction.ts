@@ -10,6 +10,7 @@
 import { None, type Option, Some } from "@sekhmet/enum/option";
 import { Result } from "@sekhmet/enum/result";
 import type * as mini from "@sekhmet/enum/result/mini";
+import type { Panic } from "@sekhmet/primordials/panic";
 import { getStructParams, Struct } from "@sekhmet/primordials/struct";
 import {
 	Aborted,
@@ -18,6 +19,7 @@ import {
 } from "../rollback-reason/main/mod.ts";
 import {
 	asyncBodyPanic,
+	notAResultPanic,
 	raiseCommitHooksThrew,
 	raiseNotInnermost,
 	raiseRollbackFailed,
@@ -277,6 +279,10 @@ export function current(context: TransactionContext): Option<Transaction> {
  *   rethrown, untouched and unreported: a panic propagates.
  * - `run` returns a thenable: the transaction rolls back, then panics with
  *   `seshat/AsyncBody`, since writes after an `await` would land outside it.
+ *   seshat leaves the thenable alone: if it rejects later, that rejection
+ *   is the caller's to handle.
+ * - `run` returns anything else that isn't a `Result` (only untyped code
+ *   can): the transaction rolls back, then panics with `seshat/NotAResult`.
  *
  * When participants fail: if undo-log entries throw, the rest still run,
  * then `transact` panics with one `seshat/RollbackFailed` whose
@@ -298,7 +304,7 @@ export function current(context: TransactionContext): Option<Transaction> {
  *   roll back
  * @returns What `run` returned, as a main `Result`
  * @throws What `run` threw, after the rollback; `seshat/AsyncBody`,
- *   `seshat/RollbackFailed`, `seshat/CommitHooksThrew` or a single commit
+ *   `seshat/NotAResult`, `seshat/RollbackFailed`, `seshat/CommitHooksThrew` or a single commit
  *   hook's throw, as above
  *
  * @example
@@ -357,13 +363,13 @@ function transactOn<T, E>({
 	}
 	settle({ levels, level });
 
-	if (isThenable(returned)) {
-		const asyncBody = asyncBodyPanic();
-		rollBack({ level, reason: Panicked(asyncBody) });
-		throw asyncBody;
+	const ending = endingOf(returned);
+	if (ending.kind === "Refused") {
+		rollBack({ level, reason: Panicked(ending.panic) });
+		throw ending.panic;
 	}
 
-	const result = Result.fromMini(returned);
+	const { result } = ending;
 	if (result.isErr()) {
 		rollBack({ level, reason: Aborted(result.unwrapErr()) });
 	} else if (parent === undefined) {
@@ -437,6 +443,35 @@ function settle({
 }): void {
 	levels.pop();
 	level.settled = true;
+}
+
+/**
+ * What a body's return means for its transaction: a `Result` to commit or
+ * roll back with, or a panic to roll back and throw.
+ */
+type Ending<T, E> =
+	| { readonly kind: "Returned"; readonly result: Result<T, E> }
+	| { readonly kind: "Refused"; readonly panic: Panic<unknown> };
+// {}
+
+/**
+ * Reads what a body returned without letting a throw escape, so the
+ * transaction always settles: a thenable is refused with
+ * `seshat/AsyncBody`, and anything that fails to read as a `Result` (or
+ * whose `then` getter throws) with `seshat/NotAResult`.
+ */
+function endingOf<T, E>(returned: mini.Result<T, E>): Ending<T, E> {
+	try {
+		if (isThenable(returned)) {
+			return { kind: "Refused", panic: asyncBodyPanic() };
+		}
+		const result = Result.fromMini(returned);
+		// Reading the variant is what fails for a value that isn't a Result
+		result.isErr();
+		return { kind: "Returned", result };
+	} catch (cause: unknown) {
+		return { kind: "Refused", panic: notAResultPanic({ returned, cause }) };
+	}
 }
 
 /** Whether a body's return is a thenable: anything with a callable `then`. */

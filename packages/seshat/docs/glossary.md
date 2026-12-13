@@ -87,3 +87,6 @@ code names it. Terms Sekhmet's packages share, such as
 - **Async body** (`seshat/AsyncBody`): a body that returned a thenable. The
   transaction rolls back first, since writes after an `await` would land
   outside it.
+- **Not a result** (`seshat/NotAResult`): a body that returned anything
+  else that isn't a `Result`, which only untyped code can. The transaction
+  rolls back first.

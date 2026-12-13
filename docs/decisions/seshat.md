@@ -134,6 +134,7 @@ as its reason before it is thrown), named after its code:
 | `Panic (seshat/RollbackFailed)`     | One or more undo-log entries threw; every entry still ran     | `RollbackFailedInfo`, `{ reason, failures }` |
 | `Panic (seshat/CommitHooksThrew)`   | Two or more commit hooks threw; the state stays committed     | `CommitHooksThrewInfo`, `{ thrown }`         |
 | `Panic (seshat/AsyncBody)`          | The body returned a thenable                                  | `undefined`                                  |
+| `Panic (seshat/NotAResult)`         | The body returned anything else that isn't a `Result`         | `{ returned, cause }`                        |
 | `Panic (seshat/TransactionSettled)` | A handle was used after its transaction settled               | `{ operation, depth }`                       |
 | `Panic (seshat/NotInnermost)`       | An outer handle was used while a savepoint inside it was open | `{ operation, depth, innermost }`            |
 
@@ -204,3 +205,19 @@ another copy of seshat works as it is: `transact` and `current` call its own
 closures. The code `seshat/ForeignContext` is reserved for a future adapter
 that takes both a context and a transaction, where the two can disagree;
 the core never raises it.
+
+## 11. A body that returns no `Result` still settles its transaction
+
+_Found by review on 2026-12-12 (#345). Implemented 2026-12-12._
+
+A body that returned something other than a `Result` (only untyped code
+can: `undefined`, a number, an object whose `then` getter throws) made
+`Result.fromMini` or the thenable check throw after the transaction was
+popped, with no rollback and no hand-up, so a savepoint's undo entries were
+lost for good. Now everything that reads the return runs inside one guard:
+a thenable is refused with `seshat/AsyncBody`, and anything that fails to
+read as a `Result` with `seshat/NotAResult` (its value holds what was
+returned and what reading it threw). Either way the transaction rolls back
+first, carrying the panic as its `Panicked` reason, then throws it. A
+refused thenable is left alone: if it rejects later, the rejection is the
+caller's.

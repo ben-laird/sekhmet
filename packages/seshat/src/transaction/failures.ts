@@ -2,7 +2,8 @@
  * The panics a transaction raises, each caused by a `seshat/…` issue: a
  * rollback whose entries threw (`seshat/RollbackFailed`), several commit
  * hooks that threw (`seshat/CommitHooksThrew`), a body that returned a
- * thenable (`seshat/AsyncBody`), and the misuses `seshat/TransactionSettled`
+ * thenable (`seshat/AsyncBody`) or something else that isn't a `Result`
+ * (`seshat/NotAResult`), and the misuses `seshat/TransactionSettled`
  * and `seshat/NotInnermost`.
  *
  * @module
@@ -12,6 +13,7 @@ import { code, value as issueValue } from "@sekhmet/issue/issue/mini/accessors";
 import { type Issue, issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic, toPanic } from "@sekhmet/issue/issue/mini/raise";
 import { readIssue } from "@sekhmet/issue/issue/mini/read";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
 import { Panic } from "@sekhmet/primordials/panic";
 import { RollbackReason } from "../rollback-reason/main/mod.ts";
 
@@ -161,6 +163,32 @@ export function asyncBodyPanic(): Panic<unknown> {
 				"A transaction's body returned a thenable; it must be synchronous.",
 			value: undefined,
 		}),
+	);
+}
+
+/** The facts of a `seshat/NotAResult` issue. */
+interface NotAResultInfo {
+	/** What the body returned */
+	readonly returned: unknown;
+	/** What reading it as a `Result` threw */
+	readonly cause: unknown;
+}
+
+/**
+ * The `seshat/NotAResult` panic for a body that returned something that
+ * isn't a `Result`, which only untyped code can. Made, not thrown, so the
+ * rollback can carry it as its reason before it is thrown.
+ */
+export function notAResultPanic(info: NotAResultInfo): Panic<unknown> {
+	return toPanic(
+		issue<NotAResultInfo>({
+			code: "seshat/NotAResult",
+			message: "A transaction's body returned something other than a Result.",
+			value: info,
+		}),
+		{
+			message: `a transaction's body returned ${describeThrown(info.returned)}, not a Result`,
+		},
 	);
 }
 

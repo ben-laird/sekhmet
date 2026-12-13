@@ -211,6 +211,110 @@ Deno.test("an async body rolls back and panics with AsyncBody", () => {
 	);
 });
 
+Deno.test("a body that returns no Result rolls back and panics with NotAResult", async (t) => {
+	await t.step("at the outermost transaction", () => {
+		// Given: a context and a journal of undo entries
+		const context = transactionContext();
+		const undone: string[] = [];
+
+		// When: a body registers an undo entry and returns nothing
+		const thrown = thrownBy(() => {
+			return transact({
+				context,
+				// @ts-expect-error a body must return a Result
+				run: (tx: Transaction) => {
+					tx.onRollback(() => void undone.push("undone"));
+				},
+			});
+		});
+
+		// Then: it rolled back, and panicked with seshat/NotAResult
+		assertEquals(undone, ["undone"], "the undo log should run");
+
+		assertEquals(
+			issueCode(thrown),
+			"seshat/NotAResult",
+			"it should panic with NotAResult",
+		);
+	});
+
+	await t.step(
+		"in a savepoint, whose entries an outer abort still undoes",
+		() => {
+			/** What the savepoint's untyped body returns. */
+			const NOT_A_RESULT = 42;
+
+			// Given: a context and a journal of undo entries
+			const context = transactionContext();
+			const undone: string[] = [];
+
+			// When: a savepoint registers an undo entry and returns a number, and
+			// the outer body catches the panic and returns Err
+			let inner: unknown;
+			transact({
+				context,
+				run: () => {
+					inner = thrownBy(() => {
+						return transact({
+							context,
+							// @ts-expect-error a body must return a Result
+							run: (tx: Transaction) => {
+								tx.onRollback(() => void undone.push("inner undone"));
+								return NOT_A_RESULT;
+							},
+						});
+					});
+					return Err("give up");
+				},
+			});
+
+			// Then: the savepoint rolled back once, and panicked with NotAResult
+			assertEquals(undone, ["inner undone"], "the savepoint should roll back");
+
+			assertEquals(
+				issueCode(inner),
+				"seshat/NotAResult",
+				"the savepoint should panic with NotAResult",
+			);
+		},
+	);
+
+	await t.step("when reading its then throws", () => {
+		// Given: a context, a journal, and a value any read of which throws
+		const context = transactionContext();
+		const undone: string[] = [];
+		const treacherous = new Proxy(
+			{},
+			{
+				get: () => {
+					throw new Error("no reading me");
+				},
+			},
+		);
+
+		// When: a body registers an undo entry and returns it
+		const thrown = thrownBy(() => {
+			return transact({
+				context,
+				// @ts-expect-error a body must return a Result
+				run: (tx: Transaction) => {
+					tx.onRollback(() => void undone.push("undone"));
+					return treacherous;
+				},
+			});
+		});
+
+		// Then: it still rolled back, and panicked with NotAResult
+		assertEquals(undone, ["undone"], "the undo log should run");
+
+		assertEquals(
+			issueCode(thrown),
+			"seshat/NotAResult",
+			"it should panic with NotAResult",
+		);
+	});
+});
+
 Deno.test("an outer handle used inside a savepoint panics with NotInnermost", () => {
 	// Given: a context
 	const context = transactionContext();

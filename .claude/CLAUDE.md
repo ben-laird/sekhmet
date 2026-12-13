@@ -303,7 +303,7 @@ Packages (`packages/`):
   `Panicked(payload)`, a main/mini enum at `./rollback-reason`, and the
   failures in run order; `isRollbackFailedPanic`),
   `seshat/CommitHooksThrew` (several hooks threw; one is rethrown
-  unchanged), `seshat/AsyncBody`, and the misuses
+  unchanged), `seshat/AsyncBody`, `seshat/NotAResult`, and the misuses
   `seshat/TransactionSettled` and `seshat/NotInnermost`. Its decision
   record is
   `docs/decisions/seshat.md`
