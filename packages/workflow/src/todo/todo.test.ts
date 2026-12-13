@@ -282,7 +282,7 @@ Deno.test("todo and unimplemented panic with a workflow issue as the cause", () 
 	);
 });
 
-Deno.test("the guards tell todo, unimplemented and other panics apart", () => {
+Deno.test("the info accessors tell todo, unimplemented and other panics apart", () => {
 	// Given: a todo panic and an unimplemented panic
 	const fromTodo = assertThrows(() => todo(), "todo should panic");
 	const fromUnimplemented = assertThrows(

@@ -352,7 +352,7 @@ Deno.test("panicking requests open the breaker, later ones get the stand-in, and
 	);
 
 	assert(
-		reported.every(invariantInfo),
+		reported.every((payload) => invariantInfo(payload).isSome()),
 		"every logged payload should be the refinement's invariant panic",
 	);
 
