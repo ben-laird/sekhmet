@@ -75,7 +75,8 @@ helper threw.
   no instance of this copy's classes and has no methods. A caller reads it
   with main's `Issue.fromMini(payload.cause).value()`, or mini's `value`.
   Typing it as the main `Issue` would promise methods a second copy's issue
-  lacks.
+  lacks. _(Superseded by [decision 8](#8-info-accessors-replace-the-guards-owner-2026-12-13-346):
+  the info accessors hand out the info itself, in a main `Option`.)_
 
 ## 3. `WorkflowPanic` is removed (2026-12-03, #164)
 
@@ -89,8 +90,9 @@ reached them. The workflow panic is now a plain `Panic` (of whichever copy of
 
 `TodoCause`, `UnimplementedCause`, `UnreachableCause` and `InvariantCause`
 are renamed `TodoInfo`, `UnimplementedInfo`, `UnreachableInfo` and
-`InvariantInfo`, with the same shapes and no aliases (pre-1.0). The guards
-narrow to `Panic<Issue<TodoInfo>>` and so on.
+`InvariantInfo`, with the same shapes and no aliases (pre-1.0). The info
+accessors ([decision 8](#8-info-accessors-replace-the-guards-owner-2026-12-13-346))
+hand out a `TodoInfo` and so on in a main `Option`.
 
 - **Why:** since decision 1, the panic's cause is the issue, and the record is
   the issue's value. A name ending in `Cause` said the record was the cause,
@@ -113,6 +115,9 @@ for `InvariantInfo`), read from the `readIssue` snapshot inside the same
 - **Gap, closed by [decision 7](#7-the-guards-check-the-infos-types-owner-2026-12-03-164):**
   this checked only the keys, not their values, so a hand-built info with
   `subtasks: null` or `check: null` still passed.
+- _(Superseded by [decision 8](#8-info-accessors-replace-the-guards-owner-2026-12-13-346):
+  the info accessors check the same keys, and hand out the info in a main
+  `Option` rather than narrowing.)_
 
 ## 6. An issue's message is the header; the panic's carries the values (owner, 2026-12-03, #164)
 
@@ -159,3 +164,23 @@ with that kind's fields (`defined`'s `absent` one of its three modes, and its
 - **Not checked:** a field typed `unknown` (an impossible value, a
   condition, `actual` and `expected`), which anything satisfies; and a `URL`
   from another realm, which fails `instanceof URL` and so fails the guard.
+- _(Superseded by [decision 8](#8-info-accessors-replace-the-guards-owner-2026-12-13-346):
+  the info accessors make the same type checks, and return `None` where a
+  guard returned false.)_
+
+## 8. Info accessors replace the guards (owner, 2026-12-13, #346)
+
+`isTodoPanic`, `isUnimplementedPanic`, `isUnreachablePanic` and
+`isInvariantPanic` are replaced by `todoInfo`, `unimplementedInfo`,
+`unreachableInfo` and `invariantInfo`, each `(thrown: unknown) =>
+Option<…Info>` with the main `Option` from `@sekhmet/enum/option`, since the
+package has no main/mini split. Each recognizes the panic exactly as its
+guard did (decisions 2, 5 and 7) and returns `Some` of the issue's value, or
+`None`; none throws. The guards are removed, with no alias. The rule and its
+reasons are [panic decision 9](panic.md#9-a-panic-is-read-through-an-info-accessor-that-hands-out-a-main-option-346).
+
+- **Mechanism:** the internal `isWorkflowPanic` became `workflowInfo`, which
+  takes a type predicate per record (`isTodoInfo` and the rest, each
+  `matchesShape` over the record's `InfoShape`), so the accessors need no
+  cast.
+- **Effect:** workflow depends on `@sekhmet/enum` too.

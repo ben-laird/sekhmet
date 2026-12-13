@@ -16,12 +16,42 @@ file the assembler reads (`src/sources.ts`) re-assembles the content, so
 VitePress hot-updates the changed pages. Changes settle for 300 ms first, so
 a branch switch or merge assembles once, and changes during an assembly
 queue at most one more (`src/rerun.ts`). Each re-assembly logs one line
-naming what triggered it; a failed one, such as a dead link, logs its errors
-and the server keeps running. VitePress reads the sidebar and nav
+naming what triggered it, then each page it wrote or removed with the URL to
+open, such as `  wrote    http://localhost:5173/sekhmet/atum/transactions`;
+a failed one, such as a dead link, logs its errors and the server keeps
+running. VitePress reads the sidebar and nav
 (`content/site.json`) only when it starts, so a re-assembly that changes them,
 such as a new page or a new `#` title, restarts VitePress on the same port
 (`src/supervise.ts`). Ctrl-C stops VitePress and the watcher, with
 VitePress's exit code, even mid-restart.
+
+## What an assembly prints
+
+`deno task docs:assemble` prints a summary line, such as
+`assembled 98 pages into …/content/ (wrote 2 files, removed 1)`, then the
+pages it changed (`src/change-report.ts`):
+
+```txt
+  wrote    /sekhmet/atum/transactions
+  removed  /sekhmet/job/old
+  not pages: wrote site.json
+```
+
+A page's URL is routed as VitePress routes it: `index.md` is its folder's URL
+(`enum/index.md` is `/sekhmet/enum/`), and any other page drops `.md`, since
+the site has clean URLs. The base and `cleanUrls` live in
+`src/site-config.ts`, which `.vitepress/config.mts` reads too, so the two
+can't drift apart. Files that aren't pages, such as `site.json`, share one
+line. The list stops after 20 pages with `and N more`.
+
+`docs:assemble` serves nothing, so it prints paths under the base; prefix
+the address of a running server to open one. `docs:dev` prints full URLs on
+the address VitePress's own `Local:` line gives, so they carry the port it
+picked when the one asked for is taken; until that line appears (and again
+during a restart), it prints paths too. Its first assembly, before VitePress
+starts, prints paths like `docs:assemble`.
+
+## Checks and deployment
 
 `deno task docs:assemble --check` plans the deployed site and the preview
 without writing either, and `deno task ci` runs it (the Docs Site step). It

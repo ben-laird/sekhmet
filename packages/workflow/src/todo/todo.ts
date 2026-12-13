@@ -7,12 +7,12 @@
  * @module
  */
 
-import type { Issue } from "@sekhmet/issue/issue/mini/core";
-import type { Panic } from "@sekhmet/panic/mini/core";
+import type { Option } from "@sekhmet/enum/option";
 import {
 	BOOLEAN,
 	type InfoField,
 	type InfoShape,
+	matchesShape,
 	OPTIONAL_URL,
 	STRING,
 } from "../workflow-panic/info-shape.ts";
@@ -24,9 +24,9 @@ import {
 	urlField,
 } from "../workflow-panic/read.ts";
 import {
-	isWorkflowPanic,
 	messageLines,
 	raiseWorkflowPanic,
+	workflowInfo,
 } from "../workflow-panic/workflow-panic.ts";
 
 /** One item of a {@linkcode todo}'s or {@linkcode unimplemented}'s checklist. */
@@ -96,9 +96,9 @@ export type UnimplementedInfo = TodoInfo;
  *
  * @example
  * ```ts
- * import { Issue } from "@sekhmet/issue/issue";
- * import { isTodoPanic, todo } from "@sekhmet/workflow/todo";
- * import { assert, assertEquals, assertThrows } from "@std/assert";
+ * import { Panic } from "@sekhmet/panic";
+ * import { todo, todoInfo } from "@sekhmet/workflow/todo";
+ * import { assertEquals, assertThrows } from "@std/assert";
  *
  * function parseConfig(_text: string): Record<string, string> {
  *   return todo({
@@ -107,12 +107,10 @@ export type UnimplementedInfo = TodoInfo;
  *   });
  * }
  *
- * const thrown = assertThrows(() => parseConfig("port = 80"));
- * assert(isTodoPanic(thrown));
+ * const thrown = assertThrows(() => parseConfig("port = 80"), Panic);
  * assertEquals(thrown.name, "Panic (workflow/Todo)");
- * const cause = Issue.fromMini(thrown.cause);
- * assertEquals(cause.code(), "workflow/Todo");
- * assertEquals(cause.value().description, "parse the config file");
+ * const info = todoInfo(thrown).expect("a todo panic");
+ * assertEquals(info.description, "parse the config file");
  * ```
  */
 export function todo(options: TodoOptions = {}): never {
@@ -137,9 +135,10 @@ export function todo(options: TodoOptions = {}): never {
  *
  * @example
  * ```ts
+ * import { Panic } from "@sekhmet/panic";
  * import {
- *   isUnimplementedPanic,
  *   unimplemented,
+ *   unimplementedInfo,
  * } from "@sekhmet/workflow/todo";
  * import { assert, assertEquals, assertThrows } from "@std/assert";
  *
@@ -150,8 +149,8 @@ export function todo(options: TodoOptions = {}): never {
  *   },
  * };
  *
- * const thrown = assertThrows(() => readOnlyStore.set("a", "b"));
- * assert(isUnimplementedPanic(thrown));
+ * const thrown = assertThrows(() => readOnlyStore.set("a", "b"), Panic);
+ * assert(unimplementedInfo(thrown).isSome());
  * assertEquals(
  *   thrown.message,
  *   "a code path that is deliberately not implemented was executed\n" +
@@ -164,35 +163,29 @@ export function unimplemented(options: UnimplementedOptions = {}): never {
 }
 
 /**
- * Whether `value` is the panic {@linkcode todo} throws: a `Panic` whose cause
- * is an issue with the code `workflow/Todo`. It recognizes a panic and an
- * issue from another copy of their packages too, and never throws; a cause
- * that can't be read fails it, as does an issue whose value lacks
- * {@linkcode TodoInfo}'s fields and types. Any `Panic` with such a cause
- * passes, even one
- * built by hand.
+ * The {@linkcode TodoInfo} of the panic {@linkcode todo} throws: `Some` when
+ * `thrown` is a `Panic` whose cause is an issue with the code
+ * `workflow/Todo`, holding the issue's value, and `None` for anything else.
+ * It recognizes a panic and an issue from another copy of their packages
+ * too, and never throws; a cause that can't be read makes it `None`, as does
+ * an issue whose value lacks {@linkcode TodoInfo}'s fields and types. Any
+ * `Panic` with such a cause passes, even one built by hand.
  *
- * It narrows to the mini `Issue`, since another copy's issue has no
- * methods: read it with `Issue.fromMini(payload.cause).value()`.
- *
- * @param value Any caught value
- * @returns True if `value` is a `todo` panic, narrowing it to
- *   `Panic<Issue<TodoInfo>>`
+ * @param thrown Any caught value
+ * @returns `Some` of the panic's info if `thrown` is a `todo` panic,
+ *   otherwise `None`
  *
  * @example
  * ```ts
- * import { Issue } from "@sekhmet/issue/issue";
  * import { definePanicRuntime } from "@sekhmet/panic";
- * import { isTodoPanic, todo } from "@sekhmet/workflow/todo";
+ * import { todo, todoInfo } from "@sekhmet/workflow/todo";
  * import { assertEquals } from "@std/assert";
  *
  * const runtime = definePanicRuntime();
  * const unfinished: string[] = [];
  * runtime.setHook(({ payload }) => {
- *   if (isTodoPanic(payload)) {
- *     const { description } = Issue.fromMini(payload.cause).value();
- *     unfinished.push(description ?? "");
- *   }
+ *   const info = todoInfo(payload);
+ *   if (info.isSome()) unfinished.push(info.unwrap().description ?? "");
  * });
  *
  * runtime.catchUnwind(() => todo({ description: "retry on timeout" }));
@@ -200,46 +193,45 @@ export function unimplemented(options: UnimplementedOptions = {}): never {
  * assertEquals(unfinished, ["retry on timeout"]);
  * ```
  */
-export function isTodoPanic(value: unknown): value is Panic<Issue<TodoInfo>> {
-	return isWorkflowPanic({
-		value,
+export function todoInfo(thrown: unknown): Option<TodoInfo> {
+	return workflowInfo({
+		value: thrown,
 		code: "workflow/Todo",
-		info: TODO_INFO_SHAPE,
+		isInfo: isTodoInfo,
 	});
 }
 
 /**
- * Whether `value` is the panic {@linkcode unimplemented} throws: a `Panic`
- * whose cause is an issue with the code `workflow/Unimplemented`, from any
- * copy. It never throws, and, like {@linkcode isTodoPanic}, passes any
- * `Panic` with such a cause whose value has the info's fields and types.
+ * The {@linkcode UnimplementedInfo} of the panic {@linkcode unimplemented}
+ * throws: `Some` when `thrown` is a `Panic` whose cause is an issue with the
+ * code `workflow/Unimplemented`, from any copy, and `None` otherwise. It
+ * never throws, and, like {@linkcode todoInfo}, accepts any `Panic` with
+ * such a cause whose value has the info's fields and types.
  *
- * @param value Any caught value
- * @returns True if `value` is an `unimplemented` panic, narrowing it to
- *   `Panic<Issue<UnimplementedInfo>>`
+ * @param thrown Any caught value
+ * @returns `Some` of the panic's info if `thrown` is an `unimplemented`
+ *   panic, otherwise `None`
  *
  * @example
  * ```ts
  * import {
- *   isTodoPanic,
- *   isUnimplementedPanic,
+ *   todoInfo,
  *   unimplemented,
+ *   unimplementedInfo,
  * } from "@sekhmet/workflow/todo";
- * import { assert, assertFalse, assertThrows } from "@std/assert";
+ * import { assert, assertThrows } from "@std/assert";
  *
  * const thrown = assertThrows(() => unimplemented());
  *
- * assert(isUnimplementedPanic(thrown));
- * assertFalse(isTodoPanic(thrown));
+ * assert(unimplementedInfo(thrown).isSome());
+ * assert(todoInfo(thrown).isNone());
  * ```
  */
-export function isUnimplementedPanic(
-	value: unknown,
-): value is Panic<Issue<UnimplementedInfo>> {
-	return isWorkflowPanic({
-		value,
+export function unimplementedInfo(thrown: unknown): Option<UnimplementedInfo> {
+	return workflowInfo({
+		value: thrown,
 		code: "workflow/Unimplemented",
-		info: TODO_INFO_SHAPE,
+		isInfo: isTodoInfo,
 	});
 }
 
@@ -307,7 +299,7 @@ function workMessage({
 /** How many subtasks a message lists; the info keeps them all. */
 const MAX_SUBTASK_LINES = 50;
 
-/** What a {@linkcode Subtask} is, field by field, for the guards. */
+/** What a {@linkcode Subtask} is, field by field, for the accessors. */
 const SUBTASK_SHAPE: InfoShape = {
 	kind: "record",
 	fields: {
@@ -316,7 +308,7 @@ const SUBTASK_SHAPE: InfoShape = {
 	} satisfies Record<keyof Subtask, InfoField>,
 };
 
-/** What a {@linkcode TodoInfo} is, field by field, for the guards. */
+/** What a {@linkcode TodoInfo} is, field by field, for the accessors. */
 const TODO_INFO_SHAPE: InfoShape = {
 	kind: "record",
 	fields: {
@@ -325,6 +317,11 @@ const TODO_INFO_SHAPE: InfoShape = {
 		trackingUrl: { shape: OPTIONAL_URL },
 	} satisfies Record<keyof TodoInfo, InfoField>,
 };
+
+/** Whether `value` has {@linkcode TodoInfo}'s fields and types; it may throw. */
+function isTodoInfo(value: unknown): value is TodoInfo {
+	return matchesShape({ value, shape: TODO_INFO_SHAPE });
+}
 
 /** `Todo: <description> (tracked at <url>)`, `Tracked at <url>`, or nothing. */
 function workLine({

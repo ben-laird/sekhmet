@@ -1,8 +1,7 @@
 import { Enum, type Split } from "@sekhmet/enum/core";
 import * as enumMini from "@sekhmet/enum/core/mini";
 import { Err, Ok, type Result } from "@sekhmet/enum/result";
-import { Issue } from "@sekhmet/issue/issue";
-import { definePanicRuntime, isPanicHookFailure, Panic } from "@sekhmet/panic";
+import { definePanicRuntime, hookFailureInfo, Panic } from "@sekhmet/panic";
 import { Outcome } from "@sekhmet/panic/outcome";
 import { Vow, vowWithResolver } from "@sekhmet/vow";
 import {
@@ -703,12 +702,12 @@ Deno.test("a sync double fault escapes the send, and the machine keeps draining"
 	// Then: the hook's failure escapes the send, and nothing is left busy
 	await t.step("the double fault escapes the send", () => {
 		assert(
-			isPanicHookFailure(thrown),
+			hookFailureInfo(thrown).isSome(),
 			"what escapes should be the panic hook's failure",
 		);
 
 		assertStrictEquals(
-			Issue.fromMini(thrown.cause).value().payload,
+			hookFailureInfo(thrown).unwrap().payload,
 			failures[0],
 			"the hook failure should carry the handler's panic",
 		);
@@ -733,7 +732,7 @@ Deno.test("a sync double fault escapes the send, and the machine keeps draining"
 		);
 
 		assert(
-			isPanicHookFailure(closeThrown),
+			hookFailureInfo(closeThrown).isSome(),
 			"what escapes the close should be the panic hook's failure",
 		);
 
@@ -812,12 +811,12 @@ Deno.test("a double fault a send's dependent met escapes once, not reported agai
 	// Then: the dependent's own double fault escapes, reported only once
 	await t.step("the double fault escapes, not reported again", () => {
 		assert(
-			isPanicHookFailure(thrown),
+			hookFailureInfo(thrown).isSome(),
 			"what escapes should be the panic hook's failure",
 		);
 
 		assertStrictEquals(
-			Issue.fromMini(thrown.cause).value().payload,
+			hookFailureInfo(thrown).unwrap().payload,
 			failure,
 			"the hook failure should carry the dependent's panic",
 		);

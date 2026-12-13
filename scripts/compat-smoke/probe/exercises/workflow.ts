@@ -1,18 +1,19 @@
 /**
  * Exercises `@sekhmet/workflow`: each helper panics through a panic runtime,
- * whose boundary settles sync work at once, and its guard recognizes the
+ * whose boundary settles sync work at once, and its info accessor reads the
  * payload, through the root and the subpaths. It is a panic to
  * `@sekhmet/primordials/panic`'s `Panic` too, whichever copy that is.
  * The 0.2.0 checks `defined`, `satisfies` and `invariantEqual` pass on good
  * values and panic with their own `check.kind` on bad ones. Since 0.4.0 each
  * panic's cause is an `@sekhmet/issue` issue whose code names the helper, the
- * panic is named after it, and the guards recognize it by that code.
+ * panic is named after it. Since 0.5.0 the info accessors (`todoInfo` and the
+ * rest) recognize it by that code and hand out its info as a main `Option`.
  *
  * @module
  */
 
 import { expectReady } from "@sekhmet/enum/poll/mini";
-import { readIssue, value } from "@sekhmet/issue/issue/mini";
+import { readIssue } from "@sekhmet/issue/issue/mini";
 import { code } from "@sekhmet/issue/issue/mini/accessors";
 import { definePanicRuntime } from "@sekhmet/panic";
 import type { Outcome } from "@sekhmet/panic/outcome/mini/core";
@@ -21,22 +22,20 @@ import { isOk } from "@sekhmet/panic/outcome/mini/predicates";
 import { unwrap } from "@sekhmet/panic/outcome/mini/unwrap";
 import { Panic as PrimordialsPanic } from "@sekhmet/primordials/panic";
 import { poll } from "@sekhmet/vow/mini";
-import { isTodoPanic, todo } from "@sekhmet/workflow";
-import { invariant, isInvariantPanic } from "@sekhmet/workflow/invariant";
+import { todo, todoInfo } from "@sekhmet/workflow";
+import { invariant, invariantInfo } from "@sekhmet/workflow/invariant";
 import { defined } from "@sekhmet/workflow/invariant/defined";
 import { invariantEqual } from "@sekhmet/workflow/invariant/invariant-equal";
 import { satisfies } from "@sekhmet/workflow/invariant/satisfies";
-import { isUnimplementedPanic, unimplemented } from "@sekhmet/workflow/todo";
+import { unimplemented, unimplementedInfo } from "@sekhmet/workflow/todo";
 import {
-	isUnreachablePanic,
 	unreachable,
+	unreachableInfo,
 } from "@sekhmet/workflow/unreachable/unreachable";
 import { expectEqual } from "../check.ts";
 
 function checkKind(payload: unknown): string | undefined {
-	return isInvariantPanic(payload)
-		? value(payload.cause).check.kind
-		: undefined;
+	return invariantInfo(payload).mapOr(undefined, (info) => info.check.kind);
 }
 
 function causeCode(payload: unknown): string | undefined {
@@ -136,7 +135,7 @@ export function exercise(): void {
 	expectEqual({
 		label: "todo panics with its checklist",
 		actual: [
-			isTodoPanic(fromTodo),
+			todoInfo(fromTodo).isSome(),
 			fromTodo instanceof PrimordialsPanic,
 			fromTodo instanceof Error ? fromTodo.message : undefined,
 		],
@@ -164,12 +163,12 @@ export function exercise(): void {
 		}),
 	);
 	expectEqual({
-		label: "each guard recognizes its own helper",
+		label: "each info accessor reads its own helper's panic",
 		actual: [
-			isUnimplementedPanic(fromUnimplemented),
-			isUnreachablePanic(fromUnreachable),
-			isInvariantPanic(fromInvariant),
-			isTodoPanic(fromInvariant),
+			unimplementedInfo(fromUnimplemented).isSome(),
+			unreachableInfo(fromUnreachable).isSome(),
+			invariantInfo(fromInvariant).isSome(),
+			todoInfo(fromInvariant).isSome(),
 		],
 		expected: [true, true, true, false],
 	});

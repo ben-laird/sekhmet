@@ -10,7 +10,10 @@
  * git. A run writes only the files whose text changed and removes only the
  * stale ones (then any directory left empty), so re-running it under a live
  * `vitepress dev` hot-updates the changed pages instead of restarting the
- * server. A docs page with unreadable frontmatter or an unknown `kind`, or a
+ * server. After its summary, a run lists each page it wrote or removed by
+ * its path under the site base, such as `/sekhmet/enum/concepts`, up to
+ * twenty, and the files that aren't pages apart (`src/change-report.ts`). A
+ * docs page with unreadable frontmatter or an unknown `kind`, or a
  * link to a page the site doesn't have, fails the run, naming the file.
  *
  * Unpublished packages are left out unless the run is passed
@@ -28,12 +31,14 @@
 import { walk } from "@std/fs";
 import { dirname, fromFileUrl, join, relative, SEPARATOR } from "@std/path";
 import {
+	CLEAN_URLS,
 	COMPOSITIONS_DIR,
 	type ContentChanges,
 	type ContentTree,
 	changesNavigation,
 	DOC_SUFFIX,
 	type DocFile,
+	describeChanges,
 	describePageError,
 	diffContent,
 	err,
@@ -49,6 +54,8 @@ import {
 	ROOT_GLOSSARY,
 	ROOT_README,
 	SCENARIOS_DIR,
+	SITE_BASE,
+	type SiteAddress,
 	siteTree,
 	TEST_SUFFIX,
 	type TestFile,
@@ -204,10 +211,10 @@ async function readSources(): Promise<SiteSources> {
 export interface Assembly {
 	/** How many pages the site has. */
 	readonly pages: number;
-	/** How many files it wrote, new or changed. */
-	readonly written: number;
-	/** How many stale files it removed. */
-	readonly removed: number;
+	/** The files it wrote, new or changed, by path under {@linkcode CONTENT_DIR}. */
+	readonly written: readonly string[];
+	/** The stale files it removed, by path under {@linkcode CONTENT_DIR}. */
+	readonly removed: readonly string[];
 	/** Whether it wrote or removed the navigation, which a running VitePress reads only at startup. */
 	readonly navigationChanged: boolean;
 }
@@ -219,7 +226,36 @@ export interface Assembly {
  * @returns The description, such as `wrote 7 files, removed 0`
  */
 export function describeWrites(assembly: Assembly): string {
-	return `wrote ${assembly.written} files, removed ${assembly.removed}`;
+	return `wrote ${assembly.written.length} files, removed ${assembly.removed.length}`;
+}
+
+/** The site as a run that serves nothing knows it: page paths under the base. */
+export const SITE_PATHS: SiteAddress = {
+	root: SITE_BASE,
+	cleanUrls: CLEAN_URLS,
+};
+
+/**
+ * Prints the summary line, then each page the assembly wrote or removed with
+ * its URL on `site`.
+ *
+ * @param params.summary - The line that sums up the assembly
+ * @param params.assembly - The assembly
+ * @param params.site - Where the site is served, or {@linkcode SITE_PATHS}
+ */
+export function reportAssembly({
+	summary,
+	assembly,
+	site,
+}: {
+	readonly summary: string;
+	readonly assembly: Assembly;
+	readonly site: SiteAddress;
+}): void {
+	console.log(summary);
+	for (const line of describeChanges({ changes: assembly, site })) {
+		console.log(line);
+	}
 }
 
 /**
@@ -245,8 +281,8 @@ export async function assemble({
 	await applyChanges({ dir: CONTENT_DIR, changes });
 	return ok({
 		pages: site.pages.length,
-		written: changes.write.length,
-		removed: changes.remove.length,
+		written: changes.write.map((file) => file.path),
+		removed: changes.remove,
 		navigationChanged: changesNavigation(changes),
 	});
 }
@@ -296,9 +332,11 @@ export async function main(args: readonly string[]): Promise<number> {
 		return 1;
 	}
 	const preview = includeUnpublished ? ", previewing unpublished packages" : "";
-	console.log(
-		`assembled ${assembled.value.pages} pages into ${CONTENT_DIR}${preview} (${describeWrites(assembled.value)})`,
-	);
+	reportAssembly({
+		summary: `assembled ${assembled.value.pages} pages into ${CONTENT_DIR}${preview} (${describeWrites(assembled.value)})`,
+		assembly: assembled.value,
+		site: SITE_PATHS,
+	});
 	return 0;
 }
 

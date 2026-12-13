@@ -1,12 +1,14 @@
 /**
  * The panic every workflow helper throws: a {@linkcode Panic} whose cause is
  * an issue with the helper's code, such as `workflow/Todo`, holding what the
- * helper was told as the issue's value. The `is…Panic` guards recognize it by
- * that code, so they recognize another copy's panics too.
+ * helper was told as the issue's value. The `…Info` accessors recognize it by
+ * that code, so they recognize another copy's panics too, and hand out that
+ * value.
  *
  * @module
  */
 
+import { None, type Option, Some } from "@sekhmet/enum/option";
 import {
 	code as codeOf,
 	value as issueValue,
@@ -15,7 +17,6 @@ import { issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import { readIssue } from "@sekhmet/issue/issue/mini/read";
 import { Panic } from "@sekhmet/panic/mini/core";
-import { type InfoShape, matchesShape } from "./info-shape.ts";
 
 /**
  * The code of the issue a workflow helper's panic carries. The panic is named
@@ -54,38 +55,42 @@ export function raiseWorkflowPanic<T>({
 }
 
 /**
- * Whether `value` is a `Panic` (of any copy) whose cause is an issue (of any
- * copy) with `code`, and whose value has the `info` shape, its record's every
- * field and type, so a guard never narrows to a record the value isn't. It
- * reads the cause once and never throws: a `cause` getter, getter or Proxy
- * trap that throws makes it `false`.
+ * The info `value` holds if it is a `Panic` (of any copy) whose cause is an
+ * issue (of any copy) with `code`, and whose issue value passes `isInfo`, so
+ * an accessor never hands out a record the value isn't. It reads the cause
+ * once and never throws: a `cause` getter, getter or Proxy trap that throws
+ * makes it `None`.
  *
+ * @template T The info record the issue's value holds
  * @param params.value Any caught value
  * @param params.code The code its cause issue should have
- * @param params.info The shape of the info record the issue's value holds
- * @returns Whether `value` is a workflow panic of `code`
+ * @param params.isInfo Whether the issue's value has the info record's every
+ *   field and type; it may throw, as a getter or Proxy trap it reads can
+ * @returns `Some` of the issue's value if `value` is a workflow panic of
+ *   `code`, otherwise `None`
  */
-export function isWorkflowPanic({
+export function workflowInfo<T>({
 	value,
 	code,
-	info,
+	isInfo,
 }: {
 	value: unknown;
 	code: WorkflowCode;
-	info: InfoShape;
-}): boolean {
+	isInfo: (value: unknown) => value is T;
+}): Option<T> {
 	if (!(value instanceof Panic)) {
-		return false;
+		return None();
 	}
 	try {
 		const cause = readIssue(value.cause);
 		if (cause === undefined || codeOf(cause) !== code) {
-			return false;
+			return None();
 		}
-		return matchesShape({ value: issueValue(cause), shape: info });
+		const info = issueValue(cause);
+		return isInfo(info) ? Some(info) : None();
 	} catch {
 		// The `cause` getter, or a getter or Proxy trap of the value, threw
-		return false;
+		return None();
 	}
 }
 

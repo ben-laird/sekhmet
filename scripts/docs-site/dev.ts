@@ -13,6 +13,11 @@
  * this script's; a Ctrl-C during a restart starts nothing. Its arguments go
  * to `vitepress dev`, such as `--port 5174`.
  *
+ * Each re-assembly lists the pages it wrote or removed with the URL to open
+ * (`src/change-report.ts`), on the address VitePress's own `Local:` line
+ * says it serves, so the port it picked and `--port` are both honored; until
+ * VitePress prints that line, the list gives paths under the base.
+ *
  * @module
  */
 
@@ -24,13 +29,17 @@ import {
 	describeWrites,
 	INCLUDE_UNPUBLISHED,
 	ROOT,
+	reportAssembly,
+	SITE_PATHS,
 } from "./main.ts";
 import {
 	describeTriggers,
 	isSource,
+	parseServedRoot,
 	rerunner,
 	type Scheduler,
 	type Server,
+	type SiteAddress,
 	supervise,
 } from "./mod.ts";
 
@@ -55,23 +64,28 @@ const realScheduler: Scheduler = {
 };
 
 /**
- * Re-assembles, logging one line: what triggered it, and what it wrote or why
- * it failed; calls `navigationChanged` when the assembly rewrote the navigation.
+ * Re-assembles, logging one line, what triggered it and what it wrote or why
+ * it failed, then each page it changed with its URL on `site`; calls
+ * `navigationChanged` when the assembly rewrote the navigation.
  */
 async function reassemble({
 	triggers,
+	site,
 	navigationChanged,
 }: {
 	readonly triggers: readonly string[];
+	readonly site: SiteAddress;
 	readonly navigationChanged: () => void;
 }): Promise<void> {
 	const trigger = `${describeTriggers(triggers)} changed`;
 	try {
 		const assembled = await assemble({ includeUnpublished: true });
 		if (assembled.ok) {
-			console.log(
-				`docs:dev: ${trigger}; re-assembled ${assembled.value.pages} pages (${describeWrites(assembled.value)})`,
-			);
+			reportAssembly({
+				summary: `docs:dev: ${trigger}; re-assembled ${assembled.value.pages} pages (${describeWrites(assembled.value)})`,
+				assembly: assembled.value,
+				site,
+			});
 			if (assembled.value.navigationChanged) navigationChanged();
 			return;
 		}
@@ -83,15 +97,51 @@ async function reassemble({
 	}
 }
 
-/** Starts `vitepress dev` with `args`, sharing this terminal. */
-function startVitePress(args: readonly string[]): Server {
+/**
+ * Copies `output` to this process's stdout as it arrives, and hands each
+ * complete line to `line`.
+ */
+async function relayLines({
+	output,
+	line,
+}: {
+	readonly output: ReadableStream<Uint8Array>;
+	readonly line: (text: string) => void;
+}): Promise<void> {
+	const decoder = new TextDecoder();
+	let pending = "";
+	for await (const chunk of output) {
+		await Deno.stdout.write(chunk);
+		const lines = (pending + decoder.decode(chunk, { stream: true })).split(
+			"\n",
+		);
+		pending = lines.pop() ?? "";
+		for (const text of lines) line(text);
+	}
+	if (pending !== "") line(pending);
+}
+
+/**
+ * Starts `vitepress dev` with `args`, sharing this terminal; its output
+ * passes through, and each line goes to `line` too.
+ */
+function startVitePress({
+	args,
+	line,
+}: {
+	readonly args: readonly string[];
+	readonly line: (text: string) => void;
+}): Server {
 	const child = new Deno.Command(Deno.execPath(), {
 		args: ["run", "--no-prompt", "-A", VITEPRESS, "dev", ...args],
 		cwd: SITE_DIR,
+		// Piped output is no terminal, so keep VitePress's colors when ours is one.
+		env: Deno.stdout.isTerminal() ? { FORCE_COLOR: "1" } : {},
 		stdin: "inherit",
-		stdout: "inherit",
+		stdout: "piped",
 		stderr: "inherit",
 	}).spawn();
+	const relayed = relayLines({ output: child.stdout, line });
 	return {
 		kill: () => {
 			try {
@@ -100,7 +150,7 @@ function startVitePress(args: readonly string[]): Server {
 				// It has already exited.
 			}
 		},
-		exited: child.status.then((status) => {
+		exited: Promise.all([child.status, relayed]).then(([status]) => {
 			return status.code;
 		}),
 	};
@@ -136,8 +186,16 @@ export async function main(args: readonly string[]): Promise<number> {
 	const first = await assembleMain([INCLUDE_UNPUBLISHED]);
 	if (first !== 0) return first;
 
+	// Paths under the base until VitePress says where it serves the site.
+	let site = SITE_PATHS;
 	const vitepress = supervise(() => {
-		return startVitePress(args);
+		return startVitePress({
+			args,
+			line: (text) => {
+				const root = parseServedRoot(text);
+				if (root !== undefined) site = { ...site, root };
+			},
+		});
 	});
 	const stop = (): void => {
 		vitepress.stop();
@@ -153,8 +211,11 @@ export async function main(args: readonly string[]): Promise<number> {
 		run: (triggers) => {
 			return reassemble({
 				triggers,
+				site,
 				navigationChanged: () => {
 					console.log("docs:dev: navigation changed; restarting VitePress");
+					// The restarted VitePress may serve on another port; wait for its Local line.
+					site = SITE_PATHS;
 					vitepress.restart();
 				},
 			});

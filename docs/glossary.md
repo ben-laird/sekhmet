@@ -221,7 +221,7 @@ object raw; a primitive thrown raw again is a new panic.
 
 A panic hook that throws while it reports. On sync work the boundary throws a
 `Panic (panic/HookFailure)`, caused by an issue with that code
-(`isPanicHookFailure`), to the next boundary out; on async
+(`hookFailureInfo` reads it), to the next boundary out; on async
 work the vow settles `Panicked` first, then the hook failure escapes as an
 unhandled rejection. Dispatch and lifetime finish their work before they let
 it out (see
@@ -323,6 +323,6 @@ disposed once its run settles.
 ### Guard
 
 Most packages mean a type guard, a predicate that narrows: enum's `isSome`,
-schema's `is`, workflow's `isTodoPanic`. Job's `Guard` is a conditional
+schema's `is`. Job's `Guard` is a conditional
 need's condition, as data, and a breaker's `guard` is a recovery wrapped in
 the breaker.

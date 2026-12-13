@@ -35,7 +35,7 @@ import {
 import type { PanicRuntime } from "@sekhmet/panic";
 import { object } from "@sekhmet/schema/composites";
 import { number, string } from "@sekhmet/schema/primitives";
-import { invariant, isInvariantPanic } from "@sekhmet/workflow/invariant";
+import { invariant, invariantInfo } from "@sekhmet/workflow/invariant";
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
 import { fakeClock, recordingPanicRuntime } from "../support/mod.ts";
 
@@ -222,7 +222,7 @@ Deno.test("a request whose reply breaks an invariant in the schema's refinement 
 	const [payload] = reported;
 
 	assert(
-		isInvariantPanic(payload),
+		invariantInfo(payload).isSome(),
 		"the logged payload should be the refinement's invariant panic",
 	);
 
@@ -294,7 +294,7 @@ Deno.test({
 		);
 
 		assert(
-			isInvariantPanic(reported[0]),
+			invariantInfo(reported[0]).isSome(),
 			"the logged payload should be the refinement's invariant panic",
 		);
 
@@ -352,7 +352,7 @@ Deno.test("panicking requests open the breaker, later ones get the stand-in, and
 	);
 
 	assert(
-		reported.every(isInvariantPanic),
+		reported.every((payload) => invariantInfo(payload).isSome()),
 		"every logged payload should be the refinement's invariant panic",
 	);
 

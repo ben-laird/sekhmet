@@ -391,13 +391,13 @@ When a hook throws while a boundary reports sync work, the boundary stops
 recovering and throws a `Panic (panic/HookFailure)` instead, which an
 outer boundary catches. Its cause is an issue (from `@sekhmet/issue`) with
 the code `panic/HookFailure`, whose value holds `payload` (what the hook
-was reporting) and `thrown` (what the hook threw). Recognize it with
-`isPanicHookFailure`, which narrows the payload so neither needs a cast:
+was reporting) and `thrown` (what the hook threw). Read them with
+`hookFailureInfo`, which returns that value as a main `Option`, `Some` for a
+hook failure and `None` for any other payload, so neither needs a cast:
 
 ```ts
-import { Issue } from "@sekhmet/issue/issue";
-import { definePanicRuntime, isPanicHookFailure, panic } from "@sekhmet/panic";
-import { assert, assertEquals } from "@std/assert";
+import { definePanicRuntime, hookFailureInfo, panic } from "@sekhmet/panic";
+import { assertEquals } from "@std/assert";
 
 const outer = definePanicRuntime();
 outer.setHook(() => {}); // keep the example quiet
@@ -413,19 +413,16 @@ const caught = outer.catchUnwind(() => {
 });
 const payload = caught.poll().expectReady("sync work").unwrapPanicked();
 
-assert(
-	isPanicHookFailure(payload),
-	"the outer boundary should catch the inner hook's failure",
-);
+const failure = hookFailureInfo(payload).expect("a hook failure");
 
 assertEquals(
-	String(Issue.fromMini(payload.cause).value().thrown),
+	String(failure.thrown),
 	"Error: reporter offline",
 	"the failure's cause should hold what the hook threw",
 );
 ```
 
-`isPanicHookFailure` recognizes the panic by its cause: any `Panic` whose
+`hookFailureInfo` recognizes the panic by its cause: any `Panic` whose
 cause is an issue with that code and a value holding `payload` and `thrown`.
 So it accepts a hook failure from another copy of this package, and also a
 `Panic` built by hand that way.

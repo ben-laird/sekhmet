@@ -1,9 +1,9 @@
 import * as enumMini from "@sekhmet/enum/core/mini";
 import { Some } from "@sekhmet/enum/option";
-import { Issue, issue } from "@sekhmet/issue/issue";
+import { issue, readIssue } from "@sekhmet/issue/issue";
 import {
 	definePanicRuntime,
-	isPanicHookFailure,
+	hookFailureInfo,
 	Panic,
 	type PanicRuntime,
 } from "@sekhmet/panic";
@@ -17,10 +17,10 @@ import {
 } from "@std/assert";
 import { assertType, type IsExact } from "@std/testing/types";
 import {
-	isSetupTeardownPanic,
 	Lifetime,
 	Resource,
 	type SetupEnd,
+	setupTeardownFailedInfo,
 } from "@/mod.ts";
 
 type Cause = "done" | "canceled" | "shutdown";
@@ -348,24 +348,23 @@ Deno.test("an init panic whose setup teardown fails too settles both in one payl
 		assert(result.isPanicked(), "a panicked init should settle Panicked");
 		const failure = result.unwrapPanicked();
 
-		assert(
-			isSetupTeardownPanic(failure),
+		const { init, teardown } = setupTeardownFailedInfo(failure).expect(
 			"a failed setup teardown should make the payload a SetupTeardownFailed carrier",
 		);
+
+		assertInstanceOf(failure, Panic, "the carrier should be a Panic");
 
 		assertEquals(
 			failure.name,
 			"Panic (lifetime/SetupTeardownFailed)",
 			"the carrier should be named after its issue's code",
 		);
-		const cause = Issue.fromMini(failure.cause);
 
 		assertEquals(
-			cause.message(),
+			readIssue(failure.cause)?.message(),
 			"A resource's init panicked, and tearing its setup down failed too.",
 			"the issue should say init and its setup's teardown both failed",
 		);
-		const { init, teardown } = cause.value();
 		return [init.message, ...teardown.map((panic) => panic.message)];
 	});
 
@@ -393,12 +392,12 @@ Deno.test("an init panic whose setup teardown fails too settles both in one payl
 	);
 
 	assert(
-		!reported.some((payload) => isSetupTeardownPanic(payload)),
+		!reported.some((payload) => setupTeardownFailedInfo(payload).isSome()),
 		"the hook should never see the carrier",
 	);
 });
 
-Deno.test("isSetupTeardownPanic recognizes a panic by its issue's code and the facts' shape", () => {
+Deno.test("setupTeardownFailedInfo reads a panic by its issue's code and the facts' shape", () => {
 	/** The code a setup teardown failure's issue carries. */
 	const CODE = "lifetime/SetupTeardownFailed";
 
@@ -412,19 +411,21 @@ Deno.test("isSetupTeardownPanic recognizes a panic by its issue's code and the f
 	};
 
 	// When: each is checked
-	const recognized = isSetupTeardownPanic(carrier({ init, teardown: [init] }));
-	const wrongInit = isSetupTeardownPanic(
+	const recognized = setupTeardownFailedInfo(
+		carrier({ init, teardown: [init] }),
+	).isSome();
+	const wrongInit = setupTeardownFailedInfo(
 		carrier({ init: "handshake failed", teardown: [] }),
-	);
-	const wrongTeardown = isSetupTeardownPanic(
+	).isSome();
+	const wrongTeardown = setupTeardownFailedInfo(
 		carrier({ init, teardown: ["lock"] }),
-	);
-	const otherCode = isSetupTeardownPanic(
+	).isSome();
+	const otherCode = setupTeardownFailedInfo(
 		carrier({ init, teardown: [] }, "lifetime/NoDisposeCause"),
-	);
-	const notAPanic = isSetupTeardownPanic(
+	).isSome();
+	const notAPanic = setupTeardownFailedInfo(
 		issue({ code: CODE, message: "", value: { init, teardown: [] } }),
-	);
+	).isSome();
 
 	// Then: only the panic with the code and the facts' fields and types passes
 	assert(recognized, "a panic with the code and the facts' shape should pass");
@@ -438,7 +439,7 @@ Deno.test("isSetupTeardownPanic recognizes a panic by its issue's code and the f
 	assert(!notAPanic, "an issue that is no Panic should not pass");
 });
 
-Deno.test("isSetupTeardownPanic never throws: a hostile cause or facts make it false", () => {
+Deno.test("setupTeardownFailedInfo never throws: a hostile cause or facts make it None", () => {
 	// Given: a panic whose cause getter throws, and one whose facts are a Proxy that throws on every read
 	const throwingCause = new Panic({ message: "", cause: null });
 	Object.defineProperty(throwingCause, "cause", {
@@ -464,13 +465,13 @@ Deno.test("isSetupTeardownPanic never throws: a hostile cause or facts make it f
 	});
 
 	// When: each is checked
-	const fromThrowingCause = isSetupTeardownPanic(throwingCause);
-	const fromHostileFacts = isSetupTeardownPanic(hostile);
+	const fromThrowingCause = setupTeardownFailedInfo(throwingCause).isSome();
+	const fromHostileFacts = setupTeardownFailedInfo(hostile).isSome();
 
-	// Then: both are false, and neither check threw
-	assert(!fromThrowingCause, "a throwing cause getter should make it false");
+	// Then: both are None, and neither read threw
+	assert(!fromThrowingCause, "a throwing cause getter should make it None");
 
-	assert(!fromHostileFacts, "facts that throw on a read should make it false");
+	assert(!fromHostileFacts, "facts that throw on a read should make it None");
 });
 
 Deno.test("an init panic whose message can't be read still settles a setup teardown Panic", async () => {
@@ -499,7 +500,12 @@ Deno.test("an init panic whose message can't be read still settles a setup teard
 	assert(result.isPanicked(), "a panicked init should settle Panicked");
 	const failure = result.unwrapPanicked();
 
-	assert(isSetupTeardownPanic(failure), "the payload should be the carrier");
+	assert(
+		setupTeardownFailedInfo(failure).isSome(),
+		"the payload should be the carrier",
+	);
+
+	assertInstanceOf(failure, Panic, "the carrier should be a Panic");
 
 	assertEquals(
 		failure.message,
@@ -697,12 +703,12 @@ Deno.test("init's panic is reported once, as its wrapper, even when unwrapped in
 			);
 
 			assert(
-				!reported.some((payload) => isSetupTeardownPanic(payload)),
+				!reported.some((payload) => setupTeardownFailedInfo(payload).isSome()),
 				"the hook should never see the carrier",
 			);
 
 			assert(
-				isSetupTeardownPanic(outer.unwrapPanicked()),
+				setupTeardownFailedInfo(outer.unwrapPanicked()).isSome(),
 				"the outer boundary should catch the carrier",
 			);
 		},
@@ -726,7 +732,10 @@ Deno.test("a double fault in a sync init tears setup down, then start rethrows i
 	}, "a sync double fault should escape start");
 
 	// Then: setup was released with the hook failure, which start rethrew
-	assert(isPanicHookFailure(thrown), "start should rethrow the hook failure");
+	assert(
+		hookFailureInfo(thrown).isSome(),
+		"start should rethrow the hook failure",
+	);
 
 	assertEquals(
 		released,
@@ -775,7 +784,7 @@ Deno.test("a double fault in an async init is never thrown: init's panic is the 
 	assertEquals(released.length, 1, "setup should be released once");
 
 	assert(
-		isPanicHookFailure(await escaped),
+		hookFailureInfo(await escaped).isSome(),
 		"the hook failure should escape the boundary's callback",
 	);
 });

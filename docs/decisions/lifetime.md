@@ -155,7 +155,10 @@ Every panic lifetime raises has an `@sekhmet/issue` issue as its cause, per
   narrows to `Panic<Issue<SetupTeardownFailedInfo>>` with the mini `Issue`. The
   private `SetupTeardownPanic` class is gone, and so is the promise that a
   hand-built panic never passes: one with the code and the facts' shape
-  does, and that is accepted.
+  does, and that is accepted. _(Superseded by
+  [decision 6](#6-setupteardownfailedinfo-replaces-the-guard-owner-2026-12-13-346):
+  `setupTeardownFailedInfo` recognizes it the same way and hands out the
+  info.)_
 - **Several failures at the `using` boundary are one panic** (owner,
   2026-12-03): one failure is still thrown as it is; several are one
   `Panic (lifetime/CleanupsFailed)` whose issue's value is a
@@ -206,3 +209,12 @@ showed it most.
   with `lifetime/NoDisposeCause`. One adopted with a `fromParent` into a
   parent that has a dispose cause disposes as before.
 - **Pinned** in `lifetime.test.ts`.
+
+## 6. `setupTeardownFailedInfo` replaces the guard (owner, 2026-12-13, #346)
+
+`isSetupTeardownPanic` is replaced by `setupTeardownFailedInfo(thrown:
+unknown): Option<SetupTeardownFailedInfo>`, named after the issue's code,
+returning the main `Option` (the resource feature has no main/mini split). It
+recognizes the panic exactly as the guard did (decision 4) and returns `Some`
+of the issue's value, or `None`, and never throws. The guard is removed, with
+no alias. The rule and its reasons are [panic decision 9](panic.md#9-a-panic-is-read-through-an-info-accessor-that-hands-out-a-main-option-346).

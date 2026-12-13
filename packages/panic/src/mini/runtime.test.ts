@@ -1,3 +1,4 @@
+import { expect, isSome } from "@sekhmet/enum/option/mini";
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import { Err, type Result, unwrapErr } from "@sekhmet/enum/result/mini";
 import { code, value } from "@sekhmet/issue/issue/mini/accessors";
@@ -30,7 +31,7 @@ import { Panic, panic } from "@/src/mini/core.ts";
 import {
 	defaultPanicHook,
 	definePanicRuntime,
-	isPanicHookFailure,
+	hookFailureInfo,
 	type PanicHook,
 	type PanicHookInfo,
 	type PanicRuntime,
@@ -571,7 +572,7 @@ Deno.test("A throwing hook panics out of the boundary", async (t) => {
 		);
 
 		assert(
-			isPanicHookFailure(thrown),
+			isSome(hookFailureInfo(thrown)),
 			"the panic should still be a hook failure",
 		);
 	});
@@ -661,7 +662,7 @@ Deno.test("A throwing hook panics out of the boundary", async (t) => {
 	});
 });
 
-Deno.test("isPanicHookFailure() recognizes a hook failure by its cause issue's code", async (t) => {
+Deno.test("hookFailureInfo() reads a hook failure by its cause issue's code", async (t) => {
 	/** The code of the issue that causes a hook failure. */
 	const HOOK_FAILURE_CODE = "panic/HookFailure";
 
@@ -674,7 +675,7 @@ Deno.test("isPanicHookFailure() recognizes a hook failure by its cause issue's c
 		});
 		const payload = boom();
 
-		// When: the boundary's hook fails and the guard checks what escaped
+		// When: the boundary's hook fails and hookFailureInfo reads what escaped
 		const thrown = assertThrows(
 			() =>
 				runtime.catchUnwind(() => {
@@ -683,22 +684,22 @@ Deno.test("isPanicHookFailure() recognizes a hook failure by its cause issue's c
 			"a boundary whose hook throws should throw",
 		);
 
-		// Then: the guard accepts it and narrows the cause without a cast
+		// Then: it is Some of the info, read without a cast
 		assert(
-			isPanicHookFailure(thrown),
-			"the guard should accept a boundary's hook-failure panic",
+			isSome(hookFailureInfo(thrown)),
+			"hookFailureInfo should find a boundary's hook-failure info",
 		);
 
 		assertStrictEquals(
-			value(thrown.cause).payload,
+			expect(hookFailureInfo(thrown), "a hook failure").payload,
 			payload,
-			"the narrowed cause should hold the payload",
+			"the info should hold the payload",
 		);
 
 		assertStrictEquals(
-			value(thrown.cause).thrown,
+			expect(hookFailureInfo(thrown), "a hook failure").thrown,
 			hookError,
-			"the narrowed cause should hold the hook's throw",
+			"the info should hold the hook's throw",
 		);
 	});
 
@@ -715,16 +716,16 @@ Deno.test("isPanicHookFailure() recognizes a hook failure by its cause issue's c
 			}),
 		});
 
-		// When: the guard checks it
-		const recognized = isPanicHookFailure(theirs);
+		// When: reading its info
+		const recognized = isSome(hookFailureInfo(theirs));
 
 		// Then: it is recognized by the issue's shape and code
 		assert(recognized, "another copy's hook failure should be recognized");
 
 		assertStrictEquals(
-			value(theirs.cause).payload,
-			failure.payload,
-			"its value should be readable through this copy's accessors",
+			expect(hookFailureInfo(theirs), "a hook failure"),
+			failure,
+			"the info should be the issue's value itself",
 		);
 	});
 
@@ -739,8 +740,8 @@ Deno.test("isPanicHookFailure() recognizes a hook failure by its cause issue's c
 			}),
 		});
 
-		// When: the guard checks it
-		const recognized = isPanicHookFailure(forged);
+		// When: reading its info
+		const recognized = isSome(hookFailureInfo(forged));
 
 		// Then: it passes, the accepted cost of recognizing by code
 		assert(recognized, "a Panic caused by that issue should be recognized");
@@ -780,14 +781,14 @@ Deno.test("isPanicHookFailure() recognizes a hook failure by its cause issue's c
 			revoked.proxy,
 		];
 
-		// When: the guard checks each
-		const accepted = others.filter(isPanicHookFailure);
+		// When: reading the info of each
+		const accepted = others.filter((other) => isSome(hookFailureInfo(other)));
 
-		// Then: it rejects them all, without throwing
+		// Then: each is None, and none threw
 		assertEquals(
 			accepted,
 			[],
-			"the guard should reject every other cause and payload",
+			"hookFailureInfo should be None for every other cause and payload",
 		);
 	});
 });
@@ -1132,12 +1133,12 @@ Deno.test("A hook that throws on async work escapes after the vow settles", asyn
 	);
 
 	assert(
-		isPanicHookFailure(reason),
+		isSome(hookFailureInfo(reason)),
 		"the hook-failure panic should escape the callback",
 	);
 
 	assertStrictEquals(
-		value(reason.cause).payload,
+		expect(hookFailureInfo(reason), "a hook failure").payload,
 		payload,
 		"the escaping panic should carry the rejection",
 	);
@@ -1173,12 +1174,12 @@ Deno.test("A hook that throws on a synchronous rejection escapes catchUnwind", a
 
 		// Then: the Panic (panic/HookFailure) escapes synchronously, as when then throws
 		assert(
-			isPanicHookFailure(thrown),
+			isSome(hookFailureInfo(thrown)),
 			"what escapes should be the hook-failure panic",
 		);
 
 		assertStrictEquals(
-			value(thrown.cause).payload,
+			expect(hookFailureInfo(thrown), "a hook failure").payload,
 			payload,
 			"the escaping panic should carry the rejection",
 		);
@@ -1203,12 +1204,12 @@ Deno.test("A hook that throws on a synchronous rejection escapes catchUnwind", a
 
 		// Then: the Panic (panic/HookFailure) escapes synchronously
 		assert(
-			isPanicHookFailure(thrown),
+			isSome(hookFailureInfo(thrown)),
 			"what escapes should be the hook-failure panic",
 		);
 
 		assertStrictEquals(
-			value(thrown.cause).payload,
+			expect(hookFailureInfo(thrown), "a hook failure").payload,
 			payload,
 			"the escaping panic should carry then's throw",
 		);
@@ -1232,12 +1233,12 @@ Deno.test("A hook that throws on a synchronous rejection escapes catchUnwind", a
 
 		// Then: the Panic (panic/HookFailure) escapes through both levels
 		assert(
-			isPanicHookFailure(thrown),
+			isSome(hookFailureInfo(thrown)),
 			"what escapes should be the hook-failure panic",
 		);
 
 		assertStrictEquals(
-			value(thrown.cause).payload,
+			expect(hookFailureInfo(thrown), "a hook failure").payload,
 			payload,
 			"the escaping panic should carry the inner rejection",
 		);
@@ -1285,12 +1286,12 @@ Deno.test("A hook that throws on a throwing dependent escapes its callback", asy
 	);
 
 	assert(
-		isPanicHookFailure(reason),
+		isSome(hookFailureInfo(reason)),
 		"the hook-failure panic should escape the callback",
 	);
 
 	assertStrictEquals(
-		value(reason.cause).payload,
+		expect(hookFailureInfo(reason), "a hook failure").payload,
 		bug,
 		"the escaping panic should carry the dependent's throw",
 	);
@@ -1343,12 +1344,12 @@ Deno.test("A hook that throws on a rejection and a dependent lets the first esca
 	);
 
 	assert(
-		isPanicHookFailure(reason),
+		isSome(hookFailureInfo(reason)),
 		"a hook-failure panic should escape the callback",
 	);
 
 	assertStrictEquals(
-		value(reason.cause).payload,
+		expect(hookFailureInfo(reason), "a hook failure").payload,
 		rejection,
 		"the first failure, the rejection's, should be the one that escapes",
 	);

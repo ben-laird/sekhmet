@@ -208,7 +208,7 @@ each, through each runtime's own hook. One runtime can never silence another.
 
 Two copies of this package in one program share their panics, so long as both
 are 0.6.1 or later. A panic that passes boundaries of copies A, B and A again is
-reported once by each copy's runtime. `isPanicHookFailure` crosses copies too:
+reported once by each copy's runtime. `hookFailureInfo` crosses copies too:
 it recognizes a hook failure by its cause issue's code, which every copy
 shares.
 
@@ -218,9 +218,9 @@ primordials directly, since they put the direct install and the one other
 packages ask for in two folders. The two classes
 [recognize each other's panics](https://ben-laird.github.io/sekhmet/primordials/concepts#one-panic-across-copies),
 so a boundary keeps either's as is. A subclass is a `Panic` to both, but a
-check for the subclass itself still knows only its own copy; a guard that
-reads the cause issue's code, as `@sekhmet/workflow`'s `isTodoPanic` does,
-knows them all.
+check for the subclass itself still knows only its own copy; an accessor
+that reads the cause issue's code, as `@sekhmet/workflow`'s `todoInfo`
+does, knows them all.
 
 An older copy doesn't take part. Primordials 0.1.1 has no mark to recognize, and
 a panic package before 0.6.1 doesn't look for one, so across such a pair each
@@ -305,6 +305,6 @@ its payload was still passed to the hook. Before the boundary was one
 
 This is the second difference from Rust: a throwing hook doesn't abort, it
 escalates to the next boundary out, or, on async work, settles the vow first
-and then escapes. `isPanicHookFailure` recognizes the escalated panic by its
+and then escapes. `hookFailureInfo` recognizes the escalated panic by its
 cause issue's code, so it accepts one from any copy of this package, and also
 a `Panic` built by hand with that cause.

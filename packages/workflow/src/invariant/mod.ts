@@ -2,7 +2,7 @@
  * Invariant checks: `invariant` asserts a condition and `invariantEqual` two
  * equal values, while `defined` and `satisfies` return a value narrowed to
  * what the program relies on. Each panics as `Panic (workflow/Invariant)` when the
- * program is wrong, with one cause and type guard for all of them.
+ * program is wrong, with one info record and info accessor for all of them.
  *
  * @module
  */

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { DefaultTheme, UserConfig } from "vitepress";
+import { CLEAN_URLS, SITE_BASE } from "../src/site-config.ts";
 
 /** The navigation `main.ts` writes next to the assembled pages. */
 interface SiteNavigation {
@@ -19,9 +20,9 @@ const config: UserConfig<DefaultTheme.Config> = {
 	title: "Sekhmet",
 	description:
 		"Type-safe TypeScript primitives: enums, Option and Result, effects and more.",
-	base: "/sekhmet/",
+	base: SITE_BASE,
 	srcDir: "./content",
-	cleanUrls: true,
+	cleanUrls: CLEAN_URLS,
 	lastUpdated: false,
 	themeConfig: {
 		nav: [
