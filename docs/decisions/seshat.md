@@ -266,6 +266,7 @@ the main `Option` from `@sekhmet/enum/option`, since the transaction feature
 has no main/mini split. Each recognizes its panic exactly as its guard did
 and returns `Some` of the issue's value, or `None`, and never throws. The
 guards are removed, with no alias. The rule and its reasons are panic's
-decision 9 (`docs/decisions/panic.md`): a guard narrowed to a mini `Issue`,
+decision 9 (#346, on main; `docs/decisions/panic.md` once main is merged in):
+a guard narrowed to a mini `Issue`,
 so a main caller had to write `Issue.fromMini(p.cause).value()` to reach the
 info.

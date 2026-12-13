@@ -347,6 +347,7 @@ function isCommitHooksThrewInfo(info: unknown): info is CommitHooksThrewInfo {
 	return isObject(info) && Array.isArray(Reflect.get(info, "thrown"));
 }
 
+/** Whether `value` is a non-null object, so its fields can be read. */
 function isObject(value: unknown): value is object {
 	return typeof value === "object" && value !== null;
 }
