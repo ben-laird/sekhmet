@@ -580,7 +580,7 @@ function heardBy(telemetry: Receiver<Telemetry>): string[] {
 	telemetry.subscribe((signal) => {
 		if (signal.isNext()) {
 			const { kind, name, attributes } = signal.unwrap();
-			heard.push(`${kind} ${name} ${String(attributes["service"])}`);
+			heard.push(`${kind} ${name} ${String(attributes.service)}`);
 		}
 	});
 	return heard;

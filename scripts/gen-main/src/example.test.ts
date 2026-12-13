@@ -90,7 +90,8 @@ Deno.test("toMainImports imports a relocated name from its main home", () => {
 		[
 			'import { channel } from "@sekhmet/nun/channel";',
 			'import { other } from "@sekhmet/nun/receiver/mini";',
-		].join("\n") + "\n",
+			"",
+		].join("\n"),
 		"a relocated name should be imported from its main home",
 	);
 });
