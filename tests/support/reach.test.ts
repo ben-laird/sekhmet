@@ -1,0 +1,166 @@
+/**
+ * A reach walk finds a capability a value leaks by any route: behind a symbol
+ * key no one exports, inside struct params or an enum's payload, thrown, or
+ * handed to a function the caller passed in. What sits in a sealed box it
+ * doesn't reach. Exercises `@sekhmet/primordials` and `@sekhmet/enum`.
+ */
+
+import { Some } from "@sekhmet/enum/option";
+import { sealed, sealer } from "@sekhmet/primordials/seal";
+import { Struct } from "@sekhmet/primordials/struct";
+import { assert, assertEquals, assertFalse } from "@std/assert";
+import { reach } from "./reach.ts";
+
+/** A stand-in for a package's intrinsic: something no caller should hold. */
+function plantedCapability(): { readonly send: (value: unknown) => void } {
+	return { send: () => {} };
+}
+
+Deno.test("a reach walk finds a capability behind a hidden symbol key", () => {
+	// Given: a value keeping a capability under a symbol it never exports
+	const capability = plantedCapability();
+	const hidden = Symbol("hidden");
+	const value = { [hidden]: capability };
+
+	// When: the walk starts from the value
+	const walk = reach({ roots: { value } });
+
+	// Then: reflection on its keys reaches the capability, and the key
+	assert(
+		walk.reached.has(capability),
+		"a capability under a hidden symbol key should be reached",
+	);
+
+	assert(walk.reached.has(hidden), "the hidden key itself should be reached");
+
+	assertEquals(
+		walk.reached.get(capability),
+		"value.[Symbol(hidden)]",
+		"the route should name the symbol key that reached it",
+	);
+});
+
+Deno.test("a reach walk finds a capability in struct params and enum payloads", () => {
+	// Given: a struct whose params hold one capability, and an Option of another
+	const inParams = plantedCapability();
+	const inPayload = plantedCapability();
+
+	class Handle extends Struct<{ readonly kernel: unknown }> {}
+
+	const handle = new Handle({ kernel: inParams });
+	const option = Some(inPayload);
+
+	// When: the walk starts from both
+	const walk = reach({ roots: { handle, option } });
+
+	// Then: both are reached, the first through the struct key
+	assert(
+		walk.reached.has(inParams),
+		"a capability in a struct's params should be reached",
+	);
+
+	assert(
+		walk.reached.get(inParams)?.includes("@sekhmet/struct@1"),
+		"the route should go through the struct key",
+	);
+
+	assert(
+		walk.reached.has(inPayload),
+		"a capability in an enum's payload should be reached",
+	);
+});
+
+Deno.test("a reach walk finds a capability handed to a probe callback", () => {
+	// Given: a view whose methods hand a capability to what the caller passes:
+	// a callback, and a method looked up on an object
+	const toCallback = plantedCapability();
+	const toMethod = plantedCapability();
+
+	const view = {
+		subscribe: (callback: unknown) => {
+			if (typeof callback === "function") {
+				callback(toCallback);
+			}
+		},
+		observe: (into: { addSource?: (source: unknown) => void } | undefined) => {
+			into?.addSource?.(toMethod);
+		},
+	};
+
+	// When: the walk calls each with its probes
+	const walk = reach({ roots: { view } });
+
+	// Then: both capabilities were handed to a probe, and the route says where
+	assert(
+		walk.handed.has(toCallback),
+		"a capability passed to a callback should be recorded as handed",
+	);
+
+	assert(
+		walk.handed.has(toMethod),
+		"a capability passed to a method of a probe Proxy should be recorded",
+	);
+
+	assertEquals(
+		walk.handed.get(toMethod),
+		"view.observe(proxy).addSource#0",
+		"the route should name the call and the argument's position",
+	);
+});
+
+Deno.test("a reach walk finds a capability a getter returns or a call throws", () => {
+	// Given: a value with a getter and a method that throws, each leaking one
+	const fromGetter = plantedCapability();
+	const thrown = plantedCapability();
+
+	const value = {
+		get kernel(): unknown {
+			return fromGetter;
+		},
+		fail: (): never => {
+			throw thrown;
+		},
+	};
+
+	// When: the walk starts from it
+	const walk = reach({ roots: { value } });
+
+	// Then: both are reached
+	assert(walk.reached.has(fromGetter), "a getter's result should be reached");
+
+	assert(walk.reached.has(thrown), "a thrown value should be reached");
+});
+
+Deno.test("a reach walk does not open a sealed box", () => {
+	// Given: a value holding its capability in a box from a private sealer
+	const capability = plantedCapability();
+	const kernel = sealer<typeof capability>();
+	const value = { [sealed]: kernel.seal(capability) };
+
+	// When: the walk starts from the value
+	const walk = reach({ roots: { value } });
+
+	// Then: it finishes, reaches the box, and never the capability
+	assertFalse(walk.exhausted, "the walk should finish within its budget");
+
+	assert(walk.reached.has(value[sealed]), "the box itself should be reached");
+
+	assertFalse(
+		walk.reached.has(capability) || walk.handed.has(capability),
+		"a capability in a sealed box should be neither reached nor handed",
+	);
+});
+
+Deno.test("a reach walk says when it stops at its budget", () => {
+	// Given: more values than the walk's budget
+	/** A budget smaller than the values to visit. */
+	const BUDGET = 1;
+
+	const roots = { first: {}, second: {} };
+
+	// When: the walk runs with that budget
+	const walk = reach({ roots, budget: BUDGET });
+
+	// Then: it reports that it stopped early
+	assert(walk.exhausted, "a walk cut short by its budget should say so");
+});

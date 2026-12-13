@@ -14,7 +14,10 @@ CONTRIBUTING.md, "Integration tests").
   `effectRuntime` (a runtime on a chosen schedule), `fiberToVow` (a fiber's
   result as a vow of main values) and `untilCanceled` (an effect that runs
   until its fiber is canceled); and for fake time `settle`, which runs
-  every pending `FakeTime` timer with the microtasks between them. They are plain modules with
+  every pending `FakeTime` timer with the microtasks between them; and
+  `reach`, the reach walk a package's access test runs from its public
+  values to show none of its intrinsics is reached or handed to a probe
+  (#357; `.claude/patterns.md`, "Access tiers"). They are plain modules with
   TSDoc and a co-located `*.test.ts` each, and import only `@sekhmet/*` main
   forms and `@std/*`, like the tests that use them. For a deferred promise,
   use `Promise.withResolvers()`, or `@sekhmet/vow`'s `vowWithResolver()` for
