@@ -1,9 +1,9 @@
 # @sekhmet/atum
 
 > **Prototype.** Unpublished (`"publish": false`) while its design settles in
-> [#342](https://github.com/ben-laird/sekhmet/issues/342). Phases 1 and 2 are
-> built: the realm, signals, lazy memos, effects, `batch` and owners, and
-> writes take part in `@sekhmet/seshat` transactions
+> [#342](https://github.com/ben-laird/sekhmet/issues/342). Phases 1 to 3 are
+> built: the realm, signals, lazy memos, effects, `batch` and owners,
+> dynamic dependencies, and writes take part in `@sekhmet/seshat` transactions
 > ([#345](https://github.com/ben-laird/sekhmet/issues/345)).
 
 Fine-grained reactivity, in the style of SolidJS, built from a graph of

@@ -7,7 +7,7 @@ Status: **Proposed** (2026-12-12). The package is an unpublished prototype
 (`"publish": false`) on `feat/342-atum`, branched from
 `feat/113-nun-integration` (main has no nun yet).
 [#342](https://github.com/ben-laird/sekhmet/issues/342) is the tracker; this
-file is the source of truth for the decisions. Phases 1 and 2 of the design's
+file is the source of truth for the decisions. Phases 1 to 3 of the design's
 plan are built, and atum takes part in `@sekhmet/seshat` transactions
 (seshat's phase 6, [#345](https://github.com/ben-laird/sekhmet/issues/345),
 P17 to P23); the owner's decisions below are settled, and every choice
@@ -413,15 +413,18 @@ nothing, so committed effects never ran).
 
 ## Deferred
 
-- Phase 3: the rest of dynamic dependencies. The rewiring is built, since a
-  run that drops a read must close its edge for phases 1 and 2 to be
-  correct, and `src/edges.test.ts` counts it through nun's observers: a
-  switched branch closes the old edge, a shared lazy upstream stays attached
-  while its readers swap, a memo detaches with its cache, and an effect that
-  ends its own owner mid-run closes the edges that run opened. Those counts
-  stay in an internal test: the public scenarios (`tests/shopping-cart.test.ts`)
-  can't reach a cell's nun channel, and the owner chose not to widen the API
-  for it (2026-12-12); nun's public event graph (#344) would let them count.
+- Phase 3, dynamic dependencies, is done through behavior (2026-12-13).
+  `tests/dynamic-dependencies.test.ts` shows it from the public API: a
+  switched branch stops hearing the source it dropped and hears it again
+  when it switches back, a memo whose sources change between runs shows
+  its reader no glitch, a shared upstream computes once per change while
+  its readers swap, and a memo nothing reads stops computing until it is
+  read. The edges themselves are counted only in the internal
+  `src/edges.test.ts`, through nun's observers: a public scenario can't
+  reach a cell's nun channel, and the owner chose not to widen the API for
+  it (2026-12-12). Counting edges from public scenarios waits on nun's
+  public event graph ([#344](https://github.com/ben-laird/sekhmet/issues/344)),
+  being designed now.
 - Phase 4: `eagerMemo`, owner ordering (a nested effect queued in the same
   pass as its parent may run before the parent's re-run disposes it), and
   lazy detach and restart counted through nun's audience.
