@@ -322,6 +322,84 @@ Deno.test("a savepoint's participant for a new key moves up and runs with the ou
 	assertEquals(ran, ["inner publish"], "the moved-up participant should run");
 });
 
+Deno.test("a savepoint's commit hook for a key its parent has is dropped on commit", () => {
+	// Given: a context, a journal and a key
+	const context = transactionContext();
+	const { ran, note } = journal();
+	const key = {};
+
+	// When: the outer and a committed savepoint both enlist the key, and the
+	// outer then commits
+	transact({
+		context,
+		run: (outer) => {
+			outer.enlist({
+				key,
+				participant: () => ({
+					rollback: note("outer restore"),
+					commit: note("outer publish"),
+				}),
+			});
+			transact({
+				context,
+				run: (inner) => {
+					inner.enlist({
+						key,
+						participant: () => ({
+							rollback: note("inner restore"),
+							commit: note("inner publish"),
+						}),
+					});
+					return Ok(undefined);
+				},
+			});
+			return Ok(undefined);
+		},
+	});
+
+	// Then: only the parent's participant published
+	assertEquals(
+		ran,
+		["outer publish"],
+		"the parent's participant should win the key",
+	);
+});
+
+Deno.test("a savepoint's participant that moved up rolls back with the outermost", () => {
+	// Given: a context, a journal and a key
+	const context = transactionContext();
+	const { ran, note } = journal();
+	const key = {};
+
+	// When: only a committed savepoint enlists the key, and the outer rolls back
+	transact({
+		context,
+		run: () => {
+			transact({
+				context,
+				run: (inner) => {
+					inner.enlist({
+						key,
+						participant: () => ({
+							rollback: note("inner restore"),
+							commit: note("inner publish"),
+						}),
+					});
+					return Ok(undefined);
+				},
+			});
+			return Err("undo it");
+		},
+	});
+
+	// Then: the moved-up participant restored, and never published
+	assertEquals(
+		ran,
+		["inner restore"],
+		"the moved-up participant should roll back with the outermost",
+	);
+});
+
 Deno.test("a factory that enlists its own key again registers once", () => {
 	// Given: a context, a journal and a key
 	const context = transactionContext();

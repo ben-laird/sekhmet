@@ -511,6 +511,11 @@ const ENUM_RESULT_IMPORTS: MainImport = {
 	entrypoint: "@sekhmet/enum/result",
 	names: ["Err", "Ok", "Result"],
 };
+/** Enum's main `Option` constructors, for main examples. */
+const ENUM_OPTION_IMPORTS: MainImport = {
+	entrypoint: "@sekhmet/enum/option",
+	names: ["None", "Some"],
+};
 /** Enum's main `Option`, imported from another package through its entrypoint. */
 const ENUM_OPTION: WrapTarget = {
 	type: "Option",
@@ -1765,6 +1770,7 @@ export const FEATURES: readonly Feature[] = [
 		primary: "RollbackReason",
 		construct: "variant",
 		wraps: [ENUM_OPTION],
+		mainImports: [ENUM_OPTION_IMPORTS],
 		example: [
 			'import { assertEquals } from "@std/assert";',
 			'import { Aborted, Panicked } from "@sekhmet/seshat/rollback-reason";',

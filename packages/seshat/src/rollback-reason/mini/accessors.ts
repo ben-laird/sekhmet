@@ -18,11 +18,11 @@ import type { RollbackReason } from "./core.ts";
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+ * import { None, Some } from "@sekhmet/enum/option/mini";
  * import { Aborted, aborted, Panicked } from "@sekhmet/seshat/rollback-reason/mini";
  *
- * assertEquals(unwrap(aborted(Aborted("overdrawn"))), "overdrawn");
- * assertEquals(isNone(aborted(Panicked("boom"))), true);
+ * assertEquals(aborted(Aborted("overdrawn")), Some("overdrawn"));
+ * assertEquals(aborted(Panicked("boom")), None());
  * ```
  */
 export function aborted(self: RollbackReason): Option<unknown> {
@@ -41,11 +41,11 @@ export function aborted(self: RollbackReason): Option<unknown> {
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+ * import { None, Some } from "@sekhmet/enum/option/mini";
  * import { Aborted, Panicked, panicked } from "@sekhmet/seshat/rollback-reason/mini";
  *
- * assertEquals(unwrap(panicked(Panicked("boom"))), "boom");
- * assertEquals(isNone(panicked(Aborted("overdrawn"))), true);
+ * assertEquals(panicked(Panicked("boom")), Some("boom"));
+ * assertEquals(panicked(Aborted("overdrawn")), None());
  * ```
  */
 export function panicked(self: RollbackReason): Option<unknown> {

@@ -76,11 +76,11 @@ export class RollbackReason extends mini.RollbackReason {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+	 * import { None, Some } from "@sekhmet/enum/option";
 	 * import { Aborted, Panicked } from "@sekhmet/seshat/rollback-reason";
 	 *
-	 * assertEquals(unwrap(Aborted("overdrawn").aborted()), "overdrawn");
-	 * assertEquals(isNone(Panicked("boom").aborted()), true);
+	 * assertEquals(Aborted("overdrawn").aborted(), Some("overdrawn"));
+	 * assertEquals(Panicked("boom").aborted(), None());
 	 * ```
 	 * @see {@link mini.aborted}
 	 */
@@ -95,11 +95,11 @@ export class RollbackReason extends mini.RollbackReason {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
+	 * import { None, Some } from "@sekhmet/enum/option";
 	 * import { Aborted, Panicked } from "@sekhmet/seshat/rollback-reason";
 	 *
-	 * assertEquals(unwrap(Panicked("boom").panicked()), "boom");
-	 * assertEquals(isNone(Aborted("overdrawn").panicked()), true);
+	 * assertEquals(Panicked("boom").panicked(), Some("boom"));
+	 * assertEquals(Aborted("overdrawn").panicked(), None());
 	 * ```
 	 * @see {@link mini.panicked}
 	 */

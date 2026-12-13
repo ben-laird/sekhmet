@@ -13,8 +13,8 @@ import { code, value as issueValue } from "@sekhmet/issue/issue/mini/accessors";
 import { type Issue, issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic, toPanic } from "@sekhmet/issue/issue/mini/raise";
 import { readIssue } from "@sekhmet/issue/issue/mini/read";
+import { Panic } from "@sekhmet/panic";
 import { describeThrown } from "@sekhmet/panic/mini/describe";
-import { Panic } from "@sekhmet/primordials/panic";
 import { RollbackReason } from "../rollback-reason/main/mod.ts";
 
 /** The code of the issue a failed rollback's panic carries. */
@@ -119,8 +119,8 @@ interface MisuseInfo {
  */
 export function raiseRollbackFailed(info: RollbackFailedInfo): never {
 	const count = info.failures.length;
-	const entries =
-		count === 1 ? "1 undo-log entry" : `${count} undo-log entries`;
+	let entries = `${count} undo-log entries`;
+	if (count === 1) entries = "1 undo-log entry";
 	return raiseToPanic(
 		issue({
 			code: ROLLBACK_FAILED,
@@ -187,7 +187,7 @@ export function notAResultPanic(info: NotAResultInfo): Panic<unknown> {
 			value: info,
 		}),
 		{
-			message: `a transaction's body returned ${describeThrown(info.returned)}, not a Result`,
+			message: `A transaction's body returned ${describeThrown(info.returned)}, not a Result.`,
 		},
 	);
 }
@@ -202,7 +202,7 @@ export function raiseTransactionSettled(info: MisuseInfo): never {
 			value: info,
 		}),
 		{
-			message: `tx.${info.operation} was called on a settled transaction (depth ${info.depth})`,
+			message: `tx.${info.operation} was called on a settled transaction (depth ${info.depth}).`,
 		},
 	);
 }
@@ -220,7 +220,7 @@ export function raiseNotInnermost(
 			value: info,
 		}),
 		{
-			message: `tx.${info.operation} was called on depth ${info.depth} while depth ${info.innermost} was open`,
+			message: `tx.${info.operation} was called on depth ${info.depth} while depth ${info.innermost} was open.`,
 		},
 	);
 }
