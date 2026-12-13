@@ -1,28 +1,127 @@
 # @sekhmet/atum
 
-> **Prototype.** Unpublished (`"publish": false`) while it is built, in
-> phases, in [#342](https://github.com/ben-laird/sekhmet/issues/342).
+> **Prototype.** Unpublished (`"publish": false`) while its design settles in
+> [#342](https://github.com/ben-laird/sekhmet/issues/342). Phases 1 and 2 are
+> built: the realm, signals, lazy memos, effects, `batch` and owners.
 
 Fine-grained reactivity, in the style of SolidJS, built from a graph of
-[`@sekhmet/nun`](https://github.com/ben-laird/sekhmet/blob/main/packages/nun/README.md) nodes: nun carries "something changed"
-marks along its edges, and atum keeps the values, decides what to
-recompute, and runs exactly the side effects a change needs.
+[`@sekhmet/nun`](https://github.com/ben-laird/sekhmet/blob/main/packages/nun/README.md) nodes. In Egyptian myth Atum rises out of
+Nun, the primordial waters, and orders the world: here nun stays the events
+layer, carrying "something changed" marks along its edges, and atum keeps the
+values, decides what to recompute, and runs exactly the side effects a change
+needs.
+
+- A **signal** holds a value you write.
+- A **memo** derives a value from what it reads. It is lazy: it computes
+  nothing until read, caches the result, and recomputes only when a source
+  changed.
+- An **effect** runs a side effect, again whenever something it read
+  changed: **once per change**, and never seeing half of one.
+- A **realm** is one reactive world. It knows which computation is reading
+  now, so `a.get()` subscribes with no module-level state.
 
 ## Example
 
-So far the package holds `EffectEnd`, how an effect ends:
+The diamond: one signal feeds two memos, and an effect reads both. When the
+signal changes, the effect runs once, and sees a consistent pair.
 
 ```ts
-import { Disposed, Panicked } from "@sekhmet/atum/effect-end";
+import { batch, effect, memo, realm, root, signal } from "@sekhmet/atum";
+import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals } from "@std/assert";
 
-assertEquals(Disposed().isDisposed(), true);
-assertEquals(Panicked("boom").panicked().unwrap(), "boom");
+const world = realm({ panics: definePanicRuntime() });
+const s = signal({ realm: world, initial: 1 });
+const a = memo({ realm: world, compute: () => s.get() * 10 });
+const b = memo({ realm: world, compute: () => s.get() * 100 });
+
+const pairs: string[] = [];
+const { lifetime } = root({
+	realm: world,
+	run: () => {
+		effect({
+			realm: world,
+			run: () => void pairs.push(`${a.get()},${b.get()}`),
+		});
+	},
+});
+
+s.set(2);
+batch({
+	realm: world,
+	run: () => {
+		s.set(3);
+		s.set(4);
+	},
+});
+lifetime.end();
+s.set(5);
+
+assertEquals(pairs, ["10,100", "20,200", "40,400"]);
 ```
+
+The effect ran at once, then once for `s.set(2)` (never `20,100`), once for
+the whole batch, and not at all after its root ended.
+
+## How it works
+
+A write pushes a `void` **mark** down nun's edges, and reads **pull**
+values back up:
+
+1. `s.set(2)` stores the value, ticks `s`'s version, and sends one mark on
+   `s`'s nun channel. Its readers `a` and `b` become _Dirty_. Each forwards
+   one mark, so the effect becomes _Check_ (once: a marked node forwards
+   nothing) and is queued.
+2. When the outermost write returns, the realm **flushes**: the effect asks
+   its sources, in the order it last read them, whether they changed. `a`
+   recomputes to 20, a new version, so the effect runs, and reads `b`,
+   which recomputes to 200 first.
+
+An edge is exactly a nun subscription: tracking a read subscribes to the
+cell's mark channel, and dropping the read closes it. Values never travel
+through nun. The explanation
+[How atum stays glitch-free on nun](./docs/glitch-freedom.md) walks through
+it, and the tutorial [Your first reactive graph](./docs/first-reactive-graph.md)
+builds one step by step.
 
 ## Ubiquitous language
 
-The package's terms are defined in its [glossary](./docs/glossary.md).
+The package's terms, from _realm_ and _mark_ to _colour_ and _flush_, are
+defined in its [glossary](./docs/glossary.md).
+
+## API
+
+| Export                                             | Does                                                                                                                                                                                                                                            |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `realm({ panics, scheduleFlush? })`                | a new reactive world; effect bodies run under `panics`; `scheduleFlush(flush)` defers each flush (synchronous when absent)                                                                                                                      |
+| `signal({ realm, initial, equals? })`              | a `Signal<T>`: `get()` (tracked), `peek()` (untracked), `set(value)`, `update(step)`; an `equals` value (`Object.is` by default) changes nothing                                                                                                |
+| `memo({ realm, compute, equals? })`                | a lazy `ReadonlySignal<T>`; `compute(previous)` gets an `Option` of its last value; a recompute to an equal value keeps the version, so its readers don't run; it subscribes to its sources only while something tracks it, and keeps its cache |
+| `effect({ realm, run })`                           | an `Effect` owned by the owner now; `run({ onCleanup })` runs at once, then once per change; `lifetime()` disposes it; `ended` dispatches `Disposed()` or `Panicked(payload)`                                                                   |
+| `root({ realm, run })`                             | runs `run(lifetime)` untracked, as the owner of the effects it makes; returns `{ value, lifetime }`                                                                                                                                             |
+| `batch({ realm, run })`                            | one transaction: writes mark at once, effects wait for the outermost `batch` or write to return                                                                                                                                                 |
+| `untrack({ realm, read })`                         | reads that make no source of the computation running now                                                                                                                                                                                        |
+| `EffectEnd` (`@sekhmet/atum/effect-end`, and mini) | how an effect ended: `Disposed()` or `Panicked(payload)`, structured like `Option`                                                                                                                                                              |
+
+Misuse panics with an issue as the cause:
+
+- `atum/WriteInMemo`: a memo's compute wrote a signal.
+- `atum/CircularMemo`: a memo read itself while computing.
+- `atum/Unowned`: an effect was made outside a `root` or an effect's run.
+- `atum/RunawayFlush`: a flush ran 100 passes with effects still queued,
+  as when an effect writes a signal it reads without converging.
+
+## Not yet
+
+Later phases of #342: dynamic-dependency rewiring tests, `eagerMemo`, a
+memo that caches a panic, nested-owner ordering, the bridges between
+streams and state (`hold`, `changes`), and a benchmark.
+
+## Design record
+
+The package's
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/atum.md)
+keeps the owner's decisions, the choices made while prototyping, and what is
+deferred.
 
 ## License
 

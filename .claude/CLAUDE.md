@@ -102,8 +102,20 @@ collection. The workspace is defined in the root `deno.json` with packages under
 Packages (`packages/`):
 
 - `@sekhmet/atum` (prototype, `"publish": false`): fine-grained,
-  SolidJS-style reactivity built from a graph of `@sekhmet/nun` nodes
-  (#342, being built in phases); its decision record will be
+  SolidJS-style reactivity built from a graph of `@sekhmet/nun` nodes. A
+  `realm({ panics, scheduleFlush? })` holds what Solid keeps in module
+  globals (the reader now, the owner now, the transaction), so `a.get()`
+  tracks with no module state. `signal`, lazy `memo` (detached when
+  unobserved, keeping its cache and the versions it saw), `effect` (owned
+  by a `root` or another effect's run; `onCleanup` per run; ends
+  `Disposed` or `Panicked`, isolated, through `ended`, a `DispatchSignal`
+  of `EffectEnd`, a main/mini feature at `@sekhmet/atum/effect-end`),
+  `batch` and `untrack`. A write pushes `void` marks down nun edges (an
+  edge is a nun subscription); reads pull to validate (Clean/Check/Dirty),
+  so a diamond runs its effect once per change. Effects flush when the
+  outermost write or `batch` returns, capped at 100 passes. Its panics
+  carry issues: `atum/RunawayFlush`, `atum/WriteInMemo`,
+  `atum/CircularMemo` and `atum/Unowned`. Its decision record is
   `docs/decisions/atum.md`
 - `@sekhmet/breaker` (prototype, `"publish": false`): a circuit breaker on
   `@sekhmet/machine`: `Closed({ failures, era })`, `Open(since)`,
