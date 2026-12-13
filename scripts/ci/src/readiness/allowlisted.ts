@@ -11,7 +11,9 @@ import { RATCHETED } from "./ratcheted.ts";
  * only nun's sender combinators read (nun R22). And `PLACE`, the internal key
  * an `Audience` holds its node's `Place` under, which only mini's
  * `graphNode` and main's `meta.node()` read, so a handle is reached without
- * a field on any view (nun R27). Settle them before nun publishes.
+ * a field on any view (nun R27), and `GRAPH_KEY`, the unexported key that
+ * alone opens it, so nothing a user holds reaches the place. Settle them
+ * before nun publishes.
  */
 const NUN_INTERNAL_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 	["receiver/mini/core.ts", "Receiver", "ReceiverParams"],
@@ -20,6 +22,7 @@ const NUN_INTERNAL_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 	["sender/mini/sender.ts", 'Sender["PANICS"]', "PANICS"],
 	["sender/mini/sender.ts", 'Audience["PLACE"]', "PLACE"],
 	["sender/mini/sender.ts", 'Audience["PLACE"]', "Place"],
+	["sender/mini/sender.ts", 'Audience["PLACE"]', "GRAPH_KEY"],
 ];
 
 /**

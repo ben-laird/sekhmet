@@ -290,7 +290,9 @@ Packages (`packages/`):
   `Scheduler` is always passed in (`realScheduler()`, `VirtualScheduler`).
   Its enum unwraps panic through enum's `assertIsolated`, and its own panics
   carry issues: `nun/InvalidDelay`, `nun/InvalidBatchSize`,
-  `nun/InvalidBatchWait` and `nun/InvalidSnapshotDepth`, and `VirtualScheduler`'s `nun/InvalidAdvance`
+  `nun/InvalidBatchWait`, `nun/InvalidSnapshotDepth` and
+  `nun/ForgedGraphKey` (a way to a node's place opened without nun's own
+  key), and `VirtualScheduler`'s `nun/InvalidAdvance`
   and `nun/RunawayTimeline` (a drive past its task limit; drives are
   `run`, `advanceBy` and their `…Async` forms). Its decision record is
   `docs/decisions/nun.md`

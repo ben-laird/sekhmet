@@ -6,7 +6,7 @@
 
 import type { GraphNode } from "@/src/graph/graph.ts";
 import { nodeOf } from "@/src/graph/handle.ts";
-import { PLACE } from "@/src/kernel/nun.ts";
+import { GRAPH_KEY, PLACE } from "@/src/kernel/nun.ts";
 import type { Sender } from "@/src/sender/mini/sender.ts";
 import { audience } from "./audience.ts";
 import type { Receiver } from "./core.ts";
@@ -53,5 +53,5 @@ import type { OperatorSink } from "./operator.ts";
 export function graphNode(
 	view: Receiver<unknown, unknown> | Sender<never> | OperatorSink<never, never>,
 ): GraphNode {
-	return nodeOf(audience(view)[PLACE]());
+	return nodeOf(audience(view)[PLACE](GRAPH_KEY));
 }

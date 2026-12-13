@@ -9,7 +9,13 @@
  */
 
 import type { Ending } from "@/src/ending/mini/core.ts";
-import type { Census, Place, Unwatch, Watcher } from "@/src/kernel/nun.ts";
+import type {
+	Census,
+	GRAPH_KEY,
+	Place,
+	Unwatch,
+	Watcher,
+} from "@/src/kernel/nun.ts";
 import { count } from "@/src/presence/mini/accessors.ts";
 import type { Presence } from "@/src/presence/mini/core.ts";
 import { isJoined } from "@/src/presence/mini/predicates.ts";
@@ -60,7 +66,7 @@ export function reachOf({
 	place,
 }: {
 	readonly audiences: readonly Audience[];
-	readonly place: () => Place;
+	readonly place: (key: typeof GRAPH_KEY) => Place;
 }): Reach {
 	const live = new Map(audiences.entries());
 	const watches = new Set<Watch>();

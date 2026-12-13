@@ -8,6 +8,8 @@
 
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { isOk, type Outcome } from "@sekhmet/panic/outcome/mini";
 import { poll } from "@sekhmet/vow/mini";
@@ -28,10 +30,12 @@ export type Observer<T, R> = (signal: Signal<T, R>) => void;
 export type Detach = () => void;
 
 /**
- * A node's place in the event graph, read-only: what it reads and what
- * reads it, built once per node the first time it is asked for. It holds
- * closures over the node, never the node, so nothing reached through it
- * can deliver, observe or detach.
+ * A node's place in the event graph: what it reads and what reads it,
+ * built once per node the first time it is asked for. It holds closures
+ * over the node, never the node, so nothing reached through it can
+ * deliver, observe or detach. Only nun's own code reaches it, through a
+ * view's audience or census and {@linkcode GRAPH_KEY}: it caches the
+ * node's handle, so no value a user holds may lead to it.
  */
 export interface Place {
 	/** What the node is called, if it was given a name. */
@@ -102,8 +106,66 @@ export interface Census {
 	readonly observers: () => number;
 	/** Hears each change from now on. */
 	readonly watch: (watcher: Watcher) => Unwatch;
-	/** The node's place in the event graph, read-only. */
-	readonly place: () => Place;
+	/**
+	 * The node's place in the event graph, opened only with
+	 * {@linkcode GRAPH_KEY}: any other key panics.
+	 */
+	readonly place: (key: typeof GRAPH_KEY) => Place;
+}
+
+/**
+ * What opens a view's way to its node's place: nun's own code passes it as
+ * an argument, and no value ever holds it, so no route from a value a user
+ * holds (own or symbol keys, `getStructParams`) reaches it. A census or an
+ * audience opens its place only for this key, so a handle a user holds is
+ * a representation, never a way to the cache behind it.
+ */
+export const GRAPH_KEY: unique symbol = Symbol("nun.graphKey");
+
+/** The facts of a `nun/ForgedGraphKey` issue: what kind of key was given. */
+interface ForgedGraphKeyInfo {
+	readonly key: string;
+}
+
+/**
+ * A way to a node's place that opens only for {@linkcode GRAPH_KEY}, so a
+ * census or an audience can carry it where a user can reach it.
+ *
+ * @param place Reads the node's place
+ * @returns Reads it for the key, and panics with `nun/ForgedGraphKey` for
+ *   any other
+ */
+export function keyedPlace(
+	place: () => Place,
+): (key: typeof GRAPH_KEY) => Place {
+	return (key) => {
+		if (key !== GRAPH_KEY) {
+			raiseToPanic(
+				issue<ForgedGraphKeyInfo>({
+					value: { key: typeof key },
+					code: "nun/ForgedGraphKey",
+					message:
+						"Only nun opens a node's place in the event graph; read it through a graph handle.",
+				}),
+			);
+		}
+		return place();
+	};
+}
+
+/**
+ * A node's census: its headcount, a way to hear it change, and its place,
+ * opened only with {@linkcode GRAPH_KEY}. Build it once per node.
+ *
+ * @param node The node
+ * @returns Its census
+ */
+export function censusOf<T, R>(node: Nun<T, R>): Census {
+	return {
+		observers: () => node.observers(),
+		watch: (watcher) => node.watch(watcher),
+		place: keyedPlace(() => node.place()),
+	};
 }
 
 /**
@@ -129,9 +191,9 @@ export const AUDIENCE: unique symbol = Symbol("nun.audience");
 /**
  * The key of an audience's way to its node's place in the event graph: the
  * node a receiver or an operator's sink counts, or the one a sender
- * delivers into. No public module exports it, so mini's `graphNode` and
- * main's `meta.node()` are the ways in, and they hand out a handle, never
- * the place.
+ * delivers into. No public module exports it, and the way opens only with
+ * {@linkcode GRAPH_KEY}, so mini's `graphNode` and main's `meta.node()` are
+ * the ways in, and they hand out a handle, never the place.
  */
 export const PLACE: unique symbol = Symbol("nun.place");
 
@@ -200,7 +262,7 @@ type Mail<T, R> = Signal<T, R> | { readonly greet: Entry<T, R> } | (() => void);
  * @template T The type of the values
  * @template R The type of the end
  */
-export class Nun<T, R> implements Census, Feed {
+export class Nun<T, R> implements Feed {
 	readonly #panics: PanicBoundary;
 	readonly #entries: Set<Entry<T, R>> = new Set();
 	readonly #mailbox: Mail<T, R>[] = [];

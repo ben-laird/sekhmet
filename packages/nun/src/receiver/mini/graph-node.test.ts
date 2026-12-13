@@ -9,8 +9,15 @@
 import { isOk, type Result } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic/mini";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import { assert, assertEquals, assertStrictEquals, fail } from "@std/assert";
+import {
+	assert,
+	assertEquals,
+	assertStrictEquals,
+	assertThrows,
+	fail,
+} from "@std/assert";
 import type { GraphNode } from "@/src/graph/graph.ts";
+import { CENSUS } from "@/src/kernel/nun.ts";
 import { isOperator, isSubscriber } from "@/src/listener/mini/predicates.ts";
 import { unwrapOperator } from "@/src/listener/mini/unwrap.ts";
 import * as main from "@/src/receiver/main/mod.ts";
@@ -18,7 +25,7 @@ import { VirtualScheduler } from "@/src/scheduler/scheduler.ts";
 import { audience, closeWhenUnobserved } from "./audience.ts";
 import { batch } from "./batch.ts";
 import { channel } from "./channel.ts";
-import { close, type Receiver, subscribe } from "./core.ts";
+import { close, Receiver, subscribe } from "./core.ts";
 import { debounce } from "./debounce.ts";
 import { distinct } from "./distinct.ts";
 import { failFast } from "./fail-fast.ts";
@@ -69,6 +76,56 @@ function reachable(start: GraphNode): Set<string> {
 	};
 	visit(start);
 	return met;
+}
+
+/** The name of the panic a forged key to a node's place raises. */
+const FORGED_KEY_PANIC = "Panic (nun/ForgedGraphKey)";
+
+/**
+ * Pokes everything reachable from `start` by its own and symbol keys:
+ * visits each member, and calls each function with no argument and with
+ * `forge`, as a builder of a counterfeit handle would be passed. A
+ * presence stream it meets is a view of its own, so it stops there.
+ * Returns the names of what the calls threw.
+ */
+function poke({
+	start,
+	forge,
+}: {
+	readonly start: object;
+	readonly forge: () => GraphNode;
+}): Set<string> {
+	const thrown = new Set<string>();
+	const seen = new Set<unknown>();
+	const visit = (value: unknown): void => {
+		if (typeof value !== "object" && typeof value !== "function") return;
+		if (value === null || seen.has(value) || value instanceof Receiver) return;
+		seen.add(value);
+		for (const key of Reflect.ownKeys(value)) {
+			const member: unknown = Reflect.get(value, key);
+			visit(member);
+			if (typeof member !== "function") continue;
+			for (const args of [[], [forge]]) {
+				try {
+					visit(Reflect.apply(member, value, args));
+				} catch (error) {
+					thrown.add(error instanceof Error ? error.name : typeof error);
+				}
+			}
+		}
+	};
+	visit(start);
+	return thrown;
+}
+
+/** A counterfeit handle, which nothing reachable should ever cache. */
+function counterfeit(): GraphNode {
+	return Object.freeze({
+		label: "forged",
+		sources: () => [],
+		listeners: () => [],
+		ended: () => true,
+	});
 }
 
 Deno.test("an operator's node lists its source, and the source lists it, until it closes", () => {
@@ -273,6 +330,55 @@ Deno.test("a handle from sources() gives no way to subscribe to, send to or clos
 	assert(
 		isOk(sender.send(1)),
 		"the channel's own sender should still be the one way to send",
+	);
+});
+
+Deno.test("nothing reachable from an audience or a census can replace a node's handle", () => {
+	// Given: a named channel, its handle, and a builder of a counterfeit
+	const { sender, receiver } = channel<number>({
+		panics: definePanicRuntime(),
+		label: NUMBERS,
+	});
+	const node = graphNode(receiver);
+	let forged = 0;
+	const forge = (): GraphNode => {
+		forged += 1;
+		return counterfeit();
+	};
+
+	// When: everything reachable from the audiences and a main view's meta is poked
+	const thrown = new Set([
+		...poke({ start: audience(receiver), forge }),
+		...poke({ start: audience(sender), forge }),
+		...poke({ start: main.Receiver.fromMini(receiver).meta, forge }),
+	]);
+
+	// Then: the way to the node's place refused every key but nun's, and no builder ran
+	assertEquals(
+		[...thrown],
+		[FORGED_KEY_PANIC],
+		"the only refusal should be the place refusing a forged key",
+	);
+
+	assertEquals(forged, 0, "no reachable member should call a builder");
+
+	assertStrictEquals(
+		graphNode(receiver),
+		node,
+		"the node should still hand out its own handle",
+	);
+
+	assertEquals(node.label, NUMBERS, "the handle should keep its own label");
+
+	// When: the census in the receiver's params is asked for its place
+	const { place } = getStructParams(receiver)[CENSUS];
+
+	// Then: it refuses a key that isn't nun's
+	assertThrows(
+		() => Reflect.apply(place, undefined, [forge]),
+		Error,
+		"place in the event graph",
+		"a census should open its place for nun's key alone",
 	);
 });
 

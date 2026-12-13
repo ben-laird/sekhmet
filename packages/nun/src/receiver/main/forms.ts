@@ -43,6 +43,6 @@ export function mainAudience({
 				presenceOf({ census, panics, forms: MAIN_PRESENCE }),
 			);
 		},
-		[PLACE]: () => census.place(),
+		[PLACE]: (key) => census.place(key),
 	};
 }

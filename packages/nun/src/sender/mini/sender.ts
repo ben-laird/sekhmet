@@ -16,7 +16,13 @@ import {
 	type Ending,
 } from "@/src/ending/mini/core.ts";
 import { installDispose } from "@/src/kernel/dispose.ts";
-import { AUDIENCE, PANICS, type PLACE, type Place } from "@/src/kernel/nun.ts";
+import {
+	AUDIENCE,
+	type GRAPH_KEY,
+	PANICS,
+	type PLACE,
+	type Place,
+} from "@/src/kernel/nun.ts";
 import type { Presence } from "@/src/presence/mini/core.ts";
 import type { Receiver } from "@/src/receiver/mini/core.ts";
 import { Ended, Next, type Signal } from "@/src/signal/mini/core.ts";
@@ -75,9 +81,11 @@ export interface Audience {
 	/**
 	 * Internal: the place of the node it counts, or of the node a derived
 	 * sender's origin delivers into, which `graphNode` turns into a handle.
-	 * Its key is not exported, so only nun builds an audience.
+	 * Neither its key nor the key that opens it is exported, so only nun
+	 * builds an audience, and only nun reads its place: any other key
+	 * panics with `nun/ForgedGraphKey`.
 	 */
-	readonly [PLACE]: () => Place;
+	readonly [PLACE]: (key: typeof GRAPH_KEY) => Place;
 }
 
 /**

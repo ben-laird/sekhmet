@@ -24,6 +24,7 @@ import {
 	CENSUS,
 	type Census,
 	CLOSED,
+	censusOf,
 	Nun,
 	OBSERVE,
 	PLACE,
@@ -69,11 +70,7 @@ export function receiverOf<T, R>({
 	lifetime.defer(() => {
 		release();
 	});
-	const census: Census = {
-		observers: () => node.observers(),
-		watch: (watcher) => node.watch(watcher),
-		place: () => node.place(),
-	};
+	const census = censusOf(node);
 	return new Receiver<T, R>({
 		[OBSERVE]: (link) => node.observeLink(link),
 		[CENSUS]: census,
@@ -164,7 +161,7 @@ export function miniAudience({
 	return {
 		observers: () => census.observers(),
 		presence: () => presenceOf({ census, panics, forms: MINI_PRESENCE }),
-		[PLACE]: () => census.place(),
+		[PLACE]: (key) => census.place(key),
 	};
 }
 

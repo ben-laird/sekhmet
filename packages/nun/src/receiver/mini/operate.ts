@@ -23,6 +23,7 @@ import {
 	AUDIENCE,
 	type Census,
 	CLOSED,
+	censusOf,
 	type Feed,
 	Nun,
 	OBSERVE,
@@ -252,6 +253,7 @@ function build<A, Q, T, R, S>({
 	const params = getStructParams(source);
 	const { panics } = params;
 	const node = new Nun<T, R>({ panics, label });
+	const census = censusOf(node);
 	let handlers: OperateHandlers<A, Q> | undefined;
 	let early: Signal<A, Q>[] | undefined = [];
 	let stopped = false;
@@ -305,7 +307,7 @@ function build<A, Q, T, R, S>({
 					forward(Ok(end));
 				},
 				forward,
-				census: node,
+				census,
 				into: node,
 				panics,
 			});

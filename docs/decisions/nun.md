@@ -1209,7 +1209,18 @@ everything (see its O9).
   built once, through which the handle reads it. A view reaches it through
   its audience, under an unexported key (`PLACE`), so no view gains a
   field, and a self-built sender's node is the one its audience counts.
-  An `Audience` can now be built only by nun; none was built by hand.
+  An `Audience` can now be built only by nun; none was built by hand
+  (the owner confirmed, 2026-12-13: only nun builds an `Audience`, and a
+  sender finds its node through it).
+- **The place opens only for nun's key** (fixed 2026-12-13, review of
+  #344). The place cached the node's handle, and an audience's `[PLACE]`
+  and a receiver's census handed it to anyone who called them, so a
+  caller could replace the handle every view hands out. Both now take
+  `GRAPH_KEY`, a symbol nun's own code passes as an argument and no value
+  holds, so no route from a value a user holds reaches it; any other key
+  panics with `nun/ForgedGraphKey`. A test pokes every member reachable
+  from an audience, a main view's `meta` and a census, by own and symbol
+  keys, and shows none caches or calls a builder.
 
 For the owner to confirm (built as recommended in the design):
 

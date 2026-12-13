@@ -186,6 +186,10 @@ and [variant](../../../docs/glossary.md#variant), and
   closures returning plain data or other handles, so nothing reachable from
   it, by any route, can subscribe, send or close. One per node: every view
   of a node hands out the same handle, so handles compare by identity.
+  Nothing reachable from a view's audience or census can replace it: the
+  way to the node's **place** (internal: the closures a handle reads, and
+  the cache it lives in) opens only for a key nun passes and no value
+  holds, and panics with a `nun/ForgedGraphKey` issue for any other.
 - **Label** (`label`): what a node is called in the event graph, for
   devtools and tests: a built-in operator's name (`"map"`, `"merge"`,
   `"switchLatest"`, …), the optional `label` given to `channel` or

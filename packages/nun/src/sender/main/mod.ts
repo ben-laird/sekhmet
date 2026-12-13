@@ -24,7 +24,7 @@ import { Ok } from "@sekhmet/panic/outcome";
 import { Done, Ending } from "@/src/ending/main/mod.ts";
 import type { GraphNode } from "@/src/graph/graph.ts";
 import { nodeOf } from "@/src/graph/handle.ts";
-import { PANICS, PLACE } from "@/src/kernel/nun.ts";
+import { GRAPH_KEY, PANICS, PLACE } from "@/src/kernel/nun.ts";
 import type { Presence } from "@/src/presence/main/mod.ts";
 import { mainAudience } from "@/src/receiver/main/forms.ts";
 import type { Receiver } from "@/src/receiver/main/receiver.ts";
@@ -206,7 +206,7 @@ export class Sender<in T> extends mini.Sender<T> {
 		this.#deliver = deliver;
 		this.meta = {
 			audience: () => audience,
-			node: () => nodeOf(audience[PLACE]()),
+			node: () => nodeOf(audience[PLACE](GRAPH_KEY)),
 		};
 	}
 
