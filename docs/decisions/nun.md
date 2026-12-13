@@ -1577,6 +1577,14 @@ is nun's phase 1 of it.
   derived sender's callback replayed), and a second walk in
   `src/kernel/seal.test.ts` starts from every function a recording
   runtime was handed and reaches none of nun's intrinsics.
+- **Where nun still reads a caller's value.** `snapshot` walks the
+  handles it is given by calling their `sources()`, `listeners()` and
+  `ended()` and reading their `label`: functions read off a caller's
+  value, called with no arguments, so
+  nothing of nun's goes out through them, and what they return is copied
+  into plain data. And a revoked Proxy of a view throws the engine's own
+  `TypeError` when an entry point opens it, before nun can raise
+  `nun/ForeignView`; either way nothing on it runs.
 - **`GRAPH_KEY` and `nun/ForgedGraphKey` are retired** (owner, the
   design's decision 12a). Nothing outside a kernel reaches a place, so a
   second key guards nothing; per R27's rule, nothing a user holds opens a
@@ -1599,28 +1607,44 @@ is nun's phase 1 of it.
   970-989 µs after, within run-to-run noise, on the same machine
   (`deno bench`, three runs each, not checked in).
 
-For the owner to confirm:
+Confirmed by the owner (2026-12-13):
 
 - **One issue for every kind of view, `nun/ForeignView`**, its
   `accepts` naming the kinds, rather than `nun/ForeignReceiver`,
   `nun/ForeignSender` and `nun/ForeignSink`. `graphNode` and `audience`
   take several kinds, so a per-kind code would have to pick one for a
   value that is none of them; "view" is the glossary's word for all three.
-- **One type assertion per generic kernel.** A sealer is one per kind of
-  view, not per type, so opening a receiver's box yields
-  `ReceiverKernel<unknown, unknown>`; `openReceiver` and `openSender`
-  each assert the view's own type parameters in one small function
-  (`receiverKernelOf`, `senderKernelOf`), the box having been sealed by
-  that view's constructor from a kernel of those types. No other `as`
-  in nun.
+- **`getStructParams(receiver)` shows only the sealed box,** one key,
+  `[sealed]`, holding a frozen, empty-looking box.
+- **`Receiver.fromMini` checks nothing.** Its generated `instanceof`
+  shortcut returns a main-looking forgery as it is; the forgery panics
+  with `nun/ForeignView` at its first use, and nothing on it runs.
+- **Main's `fanOut` goes through the senders' internals,** opening every
+  target first: a main target's private `deliver`, a mini one's kernel.
+- **`merge`'s `STARTED` became the internal `started` option** of
+  `operate`'s handlers, which the public `operator` strips from a user's
+  handlers.
+
+Settled by the owner (2026-12-13), not yet done:
+
+- **The two type assertions go once the seal types its box.** A sealer
+  is one per kind of view, not per type, so opening a receiver's box
+  yields `ReceiverKernel<unknown, unknown>`; `openReceiver` and
+  `openSender` each assert the view's own type parameters in one small
+  function (`receiverKernelOf`, `senderKernelOf`). When
+  `@sekhmet/primordials/seal` types its box (`Sealed<out T>`, a generic
+  `seal` and `unseal`), both casts are removed. No other `as` in nun.
+
+For the owner to confirm:
+
 - **A receiver's struct slot is read-only.** Struct params are tier 2,
   readable and writable by any code; a receiver's are a box, and rule 8
   (a slot that holds a box can't be written) extends to the struct key
   that holds them, so a holder can't swap a shared receiver's params for
   another receiver's.
-- **`Receiver.fromMini` hands a main receiver back unread.** Its generated
-  `instanceof` shortcut returns a main-looking forgery as it is; the
-  forgery panics at its first use, and nothing on it runs.
+- **`nun/BoundarySkippedWork`**, the new issue a panic runtime leaves
+  when it settles `Ok` without running nun's work to its end (see "A
+  caller's panic runtime gets nothing it can reuse" above).
 
 ## Prototype choices (yours to confirm)
 
