@@ -21,7 +21,7 @@ export type {
 	FiberResult,
 } from "./src/fiber-error/main/mod.ts";
 export {
-	Cancelled,
+	Canceled,
 	FiberError,
 	Panicked,
 } from "./src/fiber-error/main/mod.ts";

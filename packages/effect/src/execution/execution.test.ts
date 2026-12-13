@@ -452,42 +452,42 @@ Deno.test("cancel calls cleanup function for suspended fiber", async () => {
 
 	miniFiber.cancel(fiber);
 
-	// Then: the fiber should be cancelled and cleanup called
+	// Then: the fiber should be canceled and cleanup called
 	({ fiberState } = getStructParams(fiber));
 
 	miniEnum.match(fiberState)({
 		Complete: (result) => {
 			miniEnum.match(result)({
 				Ok: () => {
-					throw new Error("Expected Err(Cancelled), got Ok");
+					throw new Error("Expected Err(Canceled), got Ok");
 				},
 				Err: (fiberError) => {
 					return miniEnum.match(fiberError)({
-						Cancelled: () => {
+						Canceled: () => {
 							assertEquals(
 								cleanupCalled,
 								true,
-								"cancelling a suspended fiber should call its cleanup",
+								"canceling a suspended fiber should call its cleanup",
 							);
 						},
 						Failed: () => {
-							throw new Error("Expected Cancelled, got Failed");
+							throw new Error("Expected Canceled, got Failed");
 						},
 						Panicked: () => {
-							throw new Error("Expected Cancelled, got Panicked");
+							throw new Error("Expected Canceled, got Panicked");
 						},
 					});
 				},
 			});
 		},
 		Queued: () => {
-			throw new Error("Should be cancelled");
+			throw new Error("Should be canceled");
 		},
 		Running: () => {
-			throw new Error("Should be cancelled");
+			throw new Error("Should be canceled");
 		},
 		Suspended: () => {
-			throw new Error("Should be cancelled");
+			throw new Error("Should be canceled");
 		},
 	});
 
@@ -621,8 +621,8 @@ Deno.test("Failure creates an effect that completes with Err", () => {
 								"a Failure effect should fail with its error",
 							);
 						},
-						Cancelled: () => {
-							throw new Error("Expected Failed, got Cancelled");
+						Canceled: () => {
+							throw new Error("Expected Failed, got Canceled");
 						},
 						Panicked: () => {
 							throw new Error("Expected Failed, got Panicked");
@@ -773,8 +773,8 @@ Deno.test("map preserves errors", () => {
 								"map should pass a typed failure through unchanged",
 							);
 						},
-						Cancelled: () => {
-							throw new Error("Expected Failed, got Cancelled");
+						Canceled: () => {
+							throw new Error("Expected Failed, got Canceled");
 						},
 						Panicked: () => {
 							throw new Error("Expected Failed, got Panicked");
@@ -828,8 +828,8 @@ Deno.test("mapError transforms error value", () => {
 								"mapError should transform the typed error",
 							);
 						},
-						Cancelled: () => {
-							throw new Error("Expected Failed, got Cancelled");
+						Canceled: () => {
+							throw new Error("Expected Failed, got Canceled");
 						},
 						Panicked: () => {
 							throw new Error("Expected Failed, got Panicked");
@@ -1319,7 +1319,7 @@ Deno.test("an async step's resolver is one-shot", () => {
 	});
 });
 
-// --- a fiber cancelled while it is stepping stays cancelled ---
+// --- a fiber canceled while it is stepping stays canceled ---
 
 /**
  * Forks an effect built from its own fiber, on a parked scheduler, and runs
@@ -1359,8 +1359,8 @@ function forkSelfAware<T>(
 	return { fiber: forked, seen };
 }
 
-Deno.test("a fiber cancelled while stepping is not overwritten by the step", async (t) => {
-	await t.step("Queued: cancelled while the effect starts", () => {
+Deno.test("a fiber canceled while stepping is not overwritten by the step", async (t) => {
+	await t.step("Queued: canceled while the effect starts", () => {
 		// Given: an effect that cancels its own fiber, then returns a success
 
 		// When: running it
@@ -1374,18 +1374,18 @@ Deno.test("a fiber cancelled while stepping is not overwritten by the step", asy
 		// Then: joiners saw only the cancellation, and it is the final result
 		assertEquals(
 			seen,
-			[miniResult.Err(miniFiberError.Cancelled<never>())],
+			[miniResult.Err(miniFiberError.Canceled<never>())],
 			"joiners should see only the cancellation",
 		);
 
 		assertEquals(
 			getStructParams(getStructParams(fiber).fiberState).variant,
-			["Complete", miniResult.Err(miniFiberError.Cancelled<never>())],
+			["Complete", miniResult.Err(miniFiberError.Canceled<never>())],
 			"the cancellation should stay the fiber's final result",
 		);
 	});
 
-	await t.step("Deferred: cancelled inside a deferred step", () => {
+	await t.step("Deferred: canceled inside a deferred step", () => {
 		// Given: a deferred step that cancels its own fiber, then returns a success
 
 		// When: running it
@@ -1401,12 +1401,12 @@ Deno.test("a fiber cancelled while stepping is not overwritten by the step", asy
 		// Then: joiners saw only the cancellation
 		assertEquals(
 			seen,
-			[miniResult.Err(miniFiberError.Cancelled<never>())],
+			[miniResult.Err(miniFiberError.Canceled<never>())],
 			"joiners should see only the cancellation, not the deferred step's success",
 		);
 	});
 
-	await t.step("Async: cancelled then resolved during setup", () => {
+	await t.step("Async: canceled then resolved during setup", () => {
 		// Given: an async setup that cancels its own fiber, then resolves
 
 		// When: running it
@@ -1422,12 +1422,12 @@ Deno.test("a fiber cancelled while stepping is not overwritten by the step", asy
 		// Then: joiners saw only the cancellation
 		assertEquals(
 			seen,
-			[miniResult.Err(miniFiberError.Cancelled<never>())],
+			[miniResult.Err(miniFiberError.Canceled<never>())],
 			"joiners should see only the cancellation, not the later resolution",
 		);
 	});
 
-	await t.step("Async: cancelled during setup releases the async work", () => {
+	await t.step("Async: canceled during setup releases the async work", () => {
 		// Given: an async setup that cancels its own fiber and returns a cleanup
 		let cleanups = 0;
 
@@ -1443,16 +1443,16 @@ Deno.test("a fiber cancelled while stepping is not overwritten by the step", asy
 			});
 		});
 
-		// Then: it stays cancelled, and the cleanup ran since cancel could not
+		// Then: it stays canceled, and the cleanup ran since cancel could not
 		assertEquals(
 			seen,
-			[miniResult.Err(miniFiberError.Cancelled<never>())],
+			[miniResult.Err(miniFiberError.Canceled<never>())],
 			"joiners should see only the cancellation",
 		);
 
 		assertEquals(
 			getStructParams(getStructParams(fiber).fiberState).variant,
-			["Complete", miniResult.Err(miniFiberError.Cancelled<never>())],
+			["Complete", miniResult.Err(miniFiberError.Canceled<never>())],
 			"the cancellation should stay the fiber's final result",
 		);
 

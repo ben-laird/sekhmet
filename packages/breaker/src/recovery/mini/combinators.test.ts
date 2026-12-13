@@ -263,10 +263,10 @@ Deno.test("or(): a success never runs the next recovery", () => {
 Deno.test("or(): when both fail, the second error is reported", () => {
 	// Given: two failing recoveries with different error types
 	/** The error the second recovery fails with. */
-	const CANCELLED = 130;
+	const CANCELED = 130;
 
 	const first: Recovery<string, number, string> = fail("no backup");
-	const second: Recovery<string, number, number> = fail(CANCELLED);
+	const second: Recovery<string, number, number> = fail(CANCELED);
 
 	// When: the composition is run
 	const ran = value(run(or(first, second), "app.json"));
@@ -274,7 +274,7 @@ Deno.test("or(): when both fail, the second error is reported", () => {
 	// Then: the first error was dropped
 	assertEquals(
 		ran,
-		Some(Ok(result.Err(CANCELLED))),
+		Some(Ok(result.Err(CANCELED))),
 		"or should report the second error and drop the first",
 	);
 });

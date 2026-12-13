@@ -4,7 +4,7 @@ kind: tutorial
 
 # Getting started
 
-In this tutorial we will build the end signal of a cancellable download. We
+In this tutorial we will build the end signal of a cancelable download. We
 will start with a controller for a typed end cause, listen to it, see that
 the first dispatch wins, race a timeout against the user, and finish by
 handing the signal to `fetch`. Each step is a complete program you can run.
@@ -33,7 +33,7 @@ import { assert, assertEquals } from "@std/assert";
 
 type EndCause =
 	| { readonly kind: "finished" }
-	| { readonly kind: "cancelled"; readonly by: "user" | "timeout" };
+	| { readonly kind: "canceled"; readonly by: "user" | "timeout" };
 // {}
 
 const runtime = definePanicRuntime();
@@ -69,7 +69,7 @@ import { assertEquals } from "@std/assert";
 
 type EndCause =
 	| { readonly kind: "finished" }
-	| { readonly kind: "cancelled"; readonly by: "user" | "timeout" };
+	| { readonly kind: "canceled"; readonly by: "user" | "timeout" };
 // {}
 
 function progressBar(ended: DispatchSignal<EndCause>, log: string[]): void {
@@ -83,11 +83,11 @@ const end = new DispatchController<EndCause>({ panics: runtime });
 const log: string[] = [];
 progressBar(end.signal, log);
 
-end.dispatch({ kind: "cancelled", by: "user" });
+end.dispatch({ kind: "canceled", by: "user" });
 
 assertEquals(
 	log,
-	["progress bar hidden (cancelled)"],
+	["progress bar hidden (canceled)"],
 	"the progress bar should hear the end",
 );
 ```
@@ -97,7 +97,7 @@ to the end, but it can't end the download.
 
 ## The first dispatch wins
 
-A download can be cancelled and finish at almost the same moment. Only the
+A download can be canceled and finish at almost the same moment. Only the
 first dispatch counts, and each call tells us what happened:
 
 ```ts
@@ -108,20 +108,20 @@ import { assert, assertEquals } from "@std/assert";
 
 type EndCause =
 	| { readonly kind: "finished" }
-	| { readonly kind: "cancelled"; readonly by: "user" | "timeout" };
+	| { readonly kind: "canceled"; readonly by: "user" | "timeout" };
 // {}
 
 const runtime = definePanicRuntime();
 const end = new DispatchController<EndCause>({ panics: runtime });
 
-const first = end.dispatch({ kind: "cancelled", by: "user" });
+const first = end.dispatch({ kind: "canceled", by: "user" });
 const second = end.dispatch({ kind: "finished" });
 
 assert(first.isNone(), "the first dispatch should find nothing there");
 
 assertEquals(
 	second,
-	Some({ kind: "cancelled", by: "user" }),
+	Some({ kind: "canceled", by: "user" }),
 	"the second dispatch should get the value that beat it",
 );
 
@@ -132,7 +132,7 @@ end.signal.whenDispatched((cause) => {
 
 assertEquals(
 	log,
-	["late listener heard cancelled"],
+	["late listener heard canceled"],
 	"a listener added after the dispatch should run at once",
 );
 ```
@@ -156,13 +156,13 @@ import { assertEquals } from "@std/assert";
 const runtime = definePanicRuntime();
 const user = new DispatchController<"user">({ panics: runtime });
 const timeout = new DispatchController<"timeout">({ panics: runtime });
-const cancelled = DispatchSignal.any([user.signal, timeout.signal]).map(
-	(by) => ({ kind: "cancelled", by }) as const,
+const canceled = DispatchSignal.any([user.signal, timeout.signal]).map(
+	(by) => ({ kind: "canceled", by }) as const,
 );
 
 const log: string[] = [];
-cancelled.whenDispatched((cause) => {
-	log.push(`cancelled by ${cause.by}`);
+canceled.whenDispatched((cause) => {
+	log.push(`canceled by ${cause.by}`);
 });
 
 timeout.dispatch("timeout");
@@ -170,7 +170,7 @@ user.dispatch("user");
 
 assertEquals(
 	log,
-	["cancelled by timeout"],
+	["canceled by timeout"],
 	"the cause should come from the first signal to dispatch",
 );
 ```
@@ -190,7 +190,7 @@ import { assert, assertEquals } from "@std/assert";
 
 type EndCause =
 	| { readonly kind: "finished" }
-	| { readonly kind: "cancelled"; readonly by: "user" | "timeout" };
+	| { readonly kind: "canceled"; readonly by: "user" | "timeout" };
 // {}
 
 const runtime = definePanicRuntime();
@@ -198,13 +198,13 @@ const end = new DispatchController<EndCause>({ panics: runtime });
 const forFetch: AbortSignal = end.signal.toAbortSignal();
 // fetch(url, { signal: forFetch })
 
-end.dispatch({ kind: "cancelled", by: "user" });
+end.dispatch({ kind: "canceled", by: "user" });
 
 assert(forFetch.aborted, "the platform signal should abort on the dispatch");
 
 assertEquals(
 	forFetch.reason,
-	{ kind: "cancelled", by: "user" },
+	{ kind: "canceled", by: "user" },
 	"the platform signal's reason should be the typed cause",
 );
 ```

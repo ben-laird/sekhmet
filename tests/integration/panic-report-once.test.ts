@@ -20,7 +20,7 @@ import { fromPromise } from "@sekhmet/breaker/recovery";
 import { issue } from "@sekhmet/issue/issue";
 import {
 	always,
-	Cancelled,
+	Canceled,
 	defineJobs,
 	type JobEnd,
 	runJobs,
@@ -336,10 +336,10 @@ Deno.test("an invariant broken in a job body ends it Failed with the panic, unre
 		"today the check should end Failed with the invariant's panic",
 	);
 
-	// Then: failFast cancelled the serving sibling
+	// Then: failFast canceled the serving sibling
 	assertEquals(
 		report.outcomes.serve,
-		Cancelled(),
+		Canceled(),
 		"failFast should cancel the sibling still serving",
 	);
 

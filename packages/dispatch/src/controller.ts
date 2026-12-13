@@ -33,7 +33,7 @@ import { BUILT_HERE, DispatchSignal, type Listener } from "./signal.ts";
  *
  * type Cause =
  * 	| { readonly kind: "done" }
- * 	| { readonly kind: "cancelled"; readonly by: string };
+ * 	| { readonly kind: "canceled"; readonly by: string };
  * // {}
  *
  * const controller = new DispatchController<Cause>({ panics: definePanicRuntime() });
@@ -42,12 +42,12 @@ import { BUILT_HERE, DispatchSignal, type Listener } from "./signal.ts";
  * 	heard.push(cause);
  * });
  *
- * assert(controller.dispatch({ kind: "cancelled", by: "user" }).isNone());
+ * assert(controller.dispatch({ kind: "canceled", by: "user" }).isNone());
  * assertEquals(
  * 	controller.dispatch({ kind: "done" }),
- * 	Some({ kind: "cancelled", by: "user" }),
+ * 	Some({ kind: "canceled", by: "user" }),
  * );
- * assertEquals(heard, [{ kind: "cancelled", by: "user" }]);
+ * assertEquals(heard, [{ kind: "canceled", by: "user" }]);
  * ```
  */
 export class DispatchController<T> {

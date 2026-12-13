@@ -36,10 +36,10 @@
  * });
  * const forFetch = cancel.signal.toAbortSignal();
  *
- * assert(cancel.dispatch("user cancelled").isNone());
- * assertEquals(cancel.dispatch("timed out"), Some("user cancelled"));
- * assertEquals(heard, ["user cancelled"]);
- * assertEquals(forFetch.reason, "user cancelled");
+ * assert(cancel.dispatch("user canceled").isNone());
+ * assertEquals(cancel.dispatch("timed out"), Some("user canceled"));
+ * assertEquals(heard, ["user canceled"]);
+ * assertEquals(forFetch.reason, "user canceled");
  * ```
  *
  * @module

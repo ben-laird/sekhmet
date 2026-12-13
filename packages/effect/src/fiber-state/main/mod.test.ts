@@ -20,7 +20,7 @@ import { Async, Ready } from "@/src/continuation/main/mod.ts";
 import { Effect, Success } from "@/src/effect/main/mod.ts";
 import * as miniFiber from "@/src/fiber/mini/mod.ts";
 import {
-	Cancelled,
+	Canceled,
 	Failed,
 	type FiberError,
 } from "@/src/fiber-error/main/mod.ts";
@@ -152,7 +152,7 @@ function queuedState(): FiberState<void, number, string> {
 	return Queued({ effect: Success(0), finalizers: [] });
 }
 
-/** A fiber waiting until it is cancelled. */
+/** A fiber waiting until it is canceled. */
 function waitingFiber(): miniFiber.Fiber<void, number, string> {
 	return miniFiber.fork(
 		new Runtime<void>({
@@ -312,13 +312,13 @@ Deno.test("a main view of a live state reads main values once the fiber complete
 
 	assertEquals(
 		view.unwrapComplete(),
-		Err(Cancelled<string>()),
+		Err(Canceled<string>()),
 		"the view should read the main result",
 	);
 
 	assertEquals(
 		mini.unwrapComplete(view),
-		miniResult.Err(miniFiberError.Cancelled<string>()),
+		miniResult.Err(miniFiberError.Canceled<string>()),
 		"mini's functions should still read the mini result the state holds",
 	);
 });

@@ -5,13 +5,13 @@
 
 import { Failure, Success } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
-import { Cancelled, Failed } from "@sekhmet/effect/fiber-error";
+import { Canceled, Failed } from "@sekhmet/effect/fiber-error";
 import { sync } from "@sekhmet/effect/scheduler";
 import { Err, Ok } from "@sekhmet/enum/result";
 import { assert, assertEquals } from "@std/assert";
 import { effectRuntime } from "./effect-runtime.ts";
 import { fiberToVow } from "./fiber-to-vow.ts";
-import { untilCancelled } from "./until-cancelled.ts";
+import { untilCanceled } from "./until-canceled.ts";
 
 Deno.test("fiberToVow resolves at once with a completed fiber's success or failure", () => {
 	// Given: a sync runtime, a value and an error
@@ -41,14 +41,14 @@ Deno.test("fiberToVow resolves at once with a completed fiber's success or failu
 	);
 });
 
-Deno.test("fiberToVow stays pending while the fiber runs, and resolves when it is cancelled", () => {
-	// Given: a fiber that runs until cancelled
+Deno.test("fiberToVow stays pending while the fiber runs, and resolves when it is canceled", () => {
+	// Given: a fiber that runs until canceled
 	const fiber = fork(
 		effectRuntime(sync()),
-		untilCancelled({ onCancel: () => undefined }),
+		untilCanceled({ onCancel: () => undefined }),
 	);
 
-	// When: its vow is taken, then the fiber is cancelled
+	// When: its vow is taken, then the fiber is canceled
 	const result = fiberToVow(fiber);
 	const pendingBeforeCancel = result.isPending();
 	fiber.cancel();
@@ -57,8 +57,8 @@ Deno.test("fiberToVow stays pending while the fiber runs, and resolves when it i
 	assert(pendingBeforeCancel, "a running fiber's vow should be pending");
 
 	assertEquals(
-		result.poll().expectReady("a cancelled fiber's vow should be ready"),
-		Err(Cancelled()),
-		"the vow should resolve Cancelled once the fiber is cancelled",
+		result.poll().expectReady("a canceled fiber's vow should be ready"),
+		Err(Canceled()),
+		"the vow should resolve Canceled once the fiber is canceled",
 	);
 });

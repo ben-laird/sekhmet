@@ -21,7 +21,7 @@ export type AsyncContinuation<T> = (
 
 /**
  * Represents an optional cancellation callback.
- * When defined, this function is called to clean up resources when a fiber is cancelled.
+ * When defined, this function is called to clean up resources when a fiber is canceled.
  */
 // biome-ignore lint/suspicious/noConfusingVoidType: necessary for types to work properly
 export type Cancellation = void | CancellationFn;

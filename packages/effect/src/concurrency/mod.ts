@@ -36,7 +36,7 @@ export type JoinedEffect<T, E, WaiterI = unknown> = Effect<
 
 /**
  * Runs two effects concurrently using fibers and combines their results into a
- * tuple. If either effect fails, the other is cancelled and the error is
+ * tuple. If either effect fails, the other is canceled and the error is
  * propagated. The same as main `Effect`'s `zip` method.
  *
  * @template I - Input type
@@ -78,7 +78,7 @@ export function zip<I, T, E, U>(
 /**
  * Runs two effects concurrently using fibers and combines their results with a
  * function: `zip`, then `map` with `combine`, which is given the pair `zip`
- * yields. If either effect fails, the other is cancelled and the error is
+ * yields. If either effect fails, the other is canceled and the error is
  * propagated; `combine` then isn't called. What it throws is captured as
  * `ExceptionOccurred`. The same as main `Effect`'s `zipWith` method, and it
  * takes the same steps as mini's.

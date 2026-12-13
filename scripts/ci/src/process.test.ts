@@ -105,7 +105,7 @@ Deno.test("a runner stopped by a signal takes its running commands' process tree
 	}
 	const pids = printed.trim().split(" ").map(Number);
 
-	// When: the runner is sent SIGTERM, as a cancelled CI job or Ctrl-C would
+	// When: the runner is sent SIGTERM, as a canceled CI job or Ctrl-C would
 	runner.kill("SIGTERM");
 	const status = await runner.status;
 	await reader.cancel();

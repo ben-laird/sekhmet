@@ -76,7 +76,7 @@ fiber.join((result) => {
 		Err: (error) =>
 			mini.match(error)({
 				Failed: (cause) => `failed: ${String(cause)}`,
-				Cancelled: () => "cancelled",
+				Canceled: () => "canceled",
 				Panicked: (exception) => `bug: ${String(exception)}`,
 			}),
 	});
@@ -93,7 +93,7 @@ A fiber ends in one of four ways:
 
 - `Ok(value)`: the effect succeeded.
 - `Err(Failed(error))`: the effect failed with its typed error `E`.
-- `Err(Cancelled())`: someone cancelled the fiber.
+- `Err(Canceled())`: someone canceled the fiber.
 - `Err(Panicked(exception))`: code inside the effect threw.
 
 ## 4. Await it as a promise
@@ -129,7 +129,7 @@ assertEquals(
 
 An effect is a function from its input to a **continuation**. `Async` is the
 continuation for work that finishes later: it receives a `resolve` callback and
-may return a cleanup function, which runs if the fiber is cancelled while it
+may return a cleanup function, which runs if the fiber is canceled while it
 waits.
 
 ```ts

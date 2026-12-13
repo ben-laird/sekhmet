@@ -79,11 +79,11 @@ together. Terms Sekhmet's packages share, such as
 - **Condition** (`Condition`, a job's `runIf`): whether `run` is called
   once the needs settle. It also types `run`: see condition kind.
 - **`success()`**: the default condition: every need succeeded and the run
-  isn't cancelled.
+  isn't canceled.
 - **`failure()`**: some need is unhealthy.
-- **`cancelled()`**: the run was cancelled.
+- **`canceled()`**: the run was canceled.
 - **`always()`**: whatever happened.
-- **Hand-written `runIf`**: a predicate over `{ meta, cancelled, needs }`.
+- **Hand-written `runIf`**: a predicate over `{ meta, canceled, needs }`.
 - **Condition kind** (`ConditionKind`): `"success"`, where `run` gets the
   needs' values, or `"any"`, where it gets their `JobEnd`s.
 
@@ -97,7 +97,7 @@ together. Terms Sekhmet's packages share, such as
     skipped;
   - **`Blocked`**: a need failed or was blocked, so the body never started;
     it names those needs;
-  - **`Cancelled`**: the run was cancelled before or while the job ran.
+  - **`Canceled`**: the run was canceled before or while the job ran.
 - **Unwraps** (`expect`, `unwrap`, `unwrapOr`, `unwrapOrElse` for
   `Succeeded`, the primary variant; `expectFailed`, `unwrapFailed`,
   `unwrapFailedOr`, `unwrapFailedOrElse` and the same for `Blocked`): take a
@@ -107,11 +107,11 @@ together. Terms Sekhmet's packages share, such as
 - **Passing / failing** (`isPassing`, `isFailing`): whether the job did what
   the run needed. `Succeeded` and `Skipped` pass; the rest fail.
 - **Healthy / unhealthy** (`isHealthy`, `isUnhealthy`): whether something
-  broke. `Failed` and `Blocked` are unhealthy. `Cancelled` is the one
+  broke. `Failed` and `Blocked` are unhealthy. `Canceled` is the one
   variant that is healthy yet failing.
 - **`all`**: folds a record of outcomes into one, as `Promise.all` folds
   promises: `Succeeded` with every value, or else the worst: `Blocked`,
-  then `Cancelled`, then `Skipped`. It is the default rule under
+  then `Canceled`, then `Skipped`. It is the default rule under
   `success()`.
 - **`continueOnError`**: lets a job's failure keep the run passing and out
   of `failFast`; a job blocked by it still fails the run.
@@ -145,17 +145,17 @@ together. Terms Sekhmet's packages share, such as
   `/mini` for free functions).
 - **Cancellation**: a run's `signal` aborting, or `failFast`; every body's
   `r.signal` aborts, and a job that hasn't started runs only if its
-  `runIf` holds for a cancelled run.
+  `runIf` holds for a canceled run.
 - **`failFast`**: cancels the run when a job fails without
   `continueOnError`.
 - **Job event** (`JobEvent`, given to `onEvent`): `Started`,
   `StepStarted`, `StepSucceeded`, `StepFailed`, `Finished`, `Skipped`,
-  `Blocked` and `Cancelled`, each naming its job, for a front end to watch
+  `Blocked` and `Canceled`, each naming its job, for a front end to watch
   a run. `event.job()` reads the job's name from any variant. Each variant
   has a constructor of its name, `isX`/`isXAnd` predicates, an accessor
   (`started`, `stepFailed`, …) and `expectX`/`unwrapX` unwraps; the
   constructors are imported from `@sekhmet/job/event`, since `Skipped`,
-  `Blocked` and `Cancelled` would collide with the root's `JobEnd` ones.
+  `Blocked` and `Canceled` would collide with the root's `JobEnd` ones.
 - **Misuse panic**: a bug in calling code, which panics rather than
   returning an error. Its cause is an [issue](../../../docs/glossary.md#issue)
   whose code names the misuse, and the panic is named after it

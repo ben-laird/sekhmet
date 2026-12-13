@@ -134,7 +134,7 @@ the fiber hasn't ended by the end of the test, such as one whose
 
 ## The four endings
 
-A fiber ends in one of four ways. Assert the whole ending. `Cancelled()` and
+A fiber ends in one of four ways. Assert the whole ending. `Canceled()` and
 `Panicked(bug)` can't tell what the effect's typed error is, so annotate them:
 `<never>` fits any.
 
@@ -144,7 +144,7 @@ import { Async } from "@sekhmet/effect/continuation";
 import { Effect, Failure, Success } from "@sekhmet/effect/effect";
 import { type Fiber, fork } from "@sekhmet/effect/fiber";
 import {
-	Cancelled,
+	Canceled,
 	Failed,
 	type FiberError,
 	Panicked,
@@ -214,14 +214,14 @@ Deno.test("a cancel", () => {
 
 	assertEquals(results, [], "the fiber should still wait");
 
-	// When: it is cancelled
+	// When: it is canceled
 	fiber.cancel();
 
-	// Then: it ends cancelled
+	// Then: it ends canceled
 	assertEquals(
 		results,
-		[Err(Cancelled<never>())],
-		"the fiber should be cancelled",
+		[Err(Canceled<never>())],
+		"the fiber should be canceled",
 	);
 });
 
@@ -662,12 +662,12 @@ import { assertEquals } from "@std/assert";
 import { Async } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { type Fiber, fork } from "@sekhmet/effect/fiber";
-import { Cancelled, type FiberError } from "@sekhmet/effect/fiber-error";
+import { Canceled, type FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import { Err, type Result } from "@sekhmet/enum/result";
 
-/** The code under test: listens until it is cancelled. */
+/** The code under test: listens until it is canceled. */
 function listen(log: string[]): Effect<void, never, never> {
 	return new Effect<void, never, never>(() => {
 		return Async(() => {
@@ -695,39 +695,39 @@ function start<I, T, E>({
 	return { fiber, results };
 }
 
-Deno.test("cancelling closes the connection, once", () => {
+Deno.test("canceling closes the connection, once", () => {
 	// Given: a fiber that listens
 	const log: string[] = [];
 	const { fiber, results } = start({ effect: listen(log), input: undefined });
 
 	assertEquals(log, ["opened"], "the connection should be open");
 
-	// When: it is cancelled, twice
+	// When: it is canceled, twice
 	fiber.cancel();
 	fiber.cancel();
 
 	// Then: the connection closed once, and the fiber ended
-	assertEquals(log, ["opened", "closed"], "cancelling should close it once");
+	assertEquals(log, ["opened", "closed"], "canceling should close it once");
 
 	assertEquals(
 		results,
-		[Err(Cancelled<never>())],
-		"the fiber should be cancelled",
+		[Err(Canceled<never>())],
+		"the fiber should be canceled",
 	);
 });
 ```
 
-### The mistake: asserting only Cancelled
+### The mistake: asserting only Canceled
 
-`Cancelled` says that the fiber stopped, and nothing about the cleanup. These two
-fibers end `Cancelled`, and neither closes anything:
+`Canceled` says that the fiber stopped, and nothing about the cleanup. These two
+fibers end `Canceled`, and neither closes anything:
 
 ```ts
 import { assertEquals, AssertionError, assertThrows } from "@std/assert";
 import { Async } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { type Fiber, fork } from "@sekhmet/effect/fiber";
-import { Cancelled, type FiberError } from "@sekhmet/effect/fiber-error";
+import { Canceled, type FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import {
 	microtask,
@@ -757,7 +757,7 @@ function start<I, T, E>({
 	return { fiber, results };
 }
 
-Deno.test("an effect with no cleanup ends Cancelled too", () => {
+Deno.test("an effect with no cleanup ends Canceled too", () => {
 	// Given: an effect whose author forgot the cleanup
 	const log: string[] = [];
 	const leaky = new Effect<void, never, never>(() => {
@@ -767,14 +767,14 @@ Deno.test("an effect with no cleanup ends Cancelled too", () => {
 	});
 	const { fiber, results } = start({ effect: leaky, input: undefined });
 
-	// When: it is cancelled
+	// When: it is canceled
 	fiber.cancel();
 
 	// Then: the weak assertion passes
 	assertEquals(
 		results,
-		[Err(Cancelled<never>())],
-		"the fiber should be cancelled",
+		[Err(Canceled<never>())],
+		"the fiber should be canceled",
 	);
 
 	// Then: the one on the cleanup fails, as it should
@@ -786,7 +786,7 @@ Deno.test("an effect with no cleanup ends Cancelled too", () => {
 	);
 });
 
-Deno.test("a fiber cancelled before its first turn runs nothing", async () => {
+Deno.test("a fiber canceled before its first turn runs nothing", async () => {
 	// Given: an effect with a cleanup, on a schedule that yields
 	const log: string[] = [];
 	const listen = new Effect<void, never, never>(() => {
@@ -801,15 +801,15 @@ Deno.test("a fiber cancelled before its first turn runs nothing", async () => {
 		schedule: microtask(),
 	});
 
-	// When: it is cancelled at once, and its turn comes
+	// When: it is canceled at once, and its turn comes
 	fiber.cancel();
 	await Promise.resolve();
 
-	// Then: it ended Cancelled, and none of its code ran
+	// Then: it ended Canceled, and none of its code ran
 	assertEquals(
 		results,
-		[Err(Cancelled<never>())],
-		"the fiber should be cancelled",
+		[Err(Canceled<never>())],
+		"the fiber should be canceled",
 	);
 
 	assertEquals(log, [], "neither the work nor its cleanup should run");
@@ -866,7 +866,7 @@ function heldCall<T>({
 			return Async((resolve) => {
 				log.push(`${name} started`);
 				open.push(resolve);
-				return () => log.push(`${name} cancelled`);
+				return () => log.push(`${name} canceled`);
 			});
 		}),
 		answer: (result) => {
@@ -977,13 +977,13 @@ Deno.test("a failure cancels the other call", () => {
 	// When: one fails
 	posts.answer(Err(effectError.Failed("offline")));
 
-	// Then: zip fails, and the other call was cancelled
+	// Then: zip fails, and the other call was canceled
 	assertEquals(results, [Err(Failed("offline"))], "zip should fail");
 
 	assertEquals(
 		log,
-		["user started", "posts started", "user cancelled"],
-		"the other call should be cancelled",
+		["user started", "posts started", "user canceled"],
+		"the other call should be canceled",
 	);
 });
 ```
@@ -1090,7 +1090,7 @@ Deno.test("two fibers on one scheduler take turns", () => {
 	assertEquals(log, ["a1", "b1", "a2", "b2"], "the fibers should alternate");
 });
 
-Deno.test("a fiber cancelled between two steps goes no further", () => {
+Deno.test("a fiber canceled between two steps goes no further", () => {
 	// Given: a count that has logged its first number
 	const log: string[] = [];
 	const { runtime, runTurn, runAll } = handCranked();
@@ -1099,12 +1099,12 @@ Deno.test("a fiber cancelled between two steps goes no further", () => {
 		assert(runTurn(), "the count should log before it runs out of turns");
 	}
 
-	// When: it is cancelled, and every turn left runs
+	// When: it is canceled, and every turn left runs
 	fiber.cancel();
 	runAll();
 
 	// Then: the rest of the count never happened
-	assertEquals(log, ["a1"], "a cancelled fiber should take no more steps");
+	assertEquals(log, ["a1"], "a canceled fiber should take no more steps");
 });
 ```
 
@@ -1210,7 +1210,7 @@ Deno.test("a cleanup's throw goes to console.error", () => {
 	});
 	const { fiber } = start({ effect: listen, input: undefined });
 
-	// When: it is cancelled
+	// When: it is canceled
 	fiber.cancel();
 
 	// Then: the throw was logged
@@ -1243,7 +1243,7 @@ import { Async, Chained, Ready } from "@sekhmet/effect/continuation";
 import { Effect, Failure, Success } from "@sekhmet/effect/effect";
 import { type Fiber, fork } from "@sekhmet/effect/fiber";
 import {
-	Cancelled,
+	Canceled,
 	Failed,
 	type FiberError,
 	Panicked,
@@ -1368,14 +1368,14 @@ for (const stepBudget of [1, 1_024]) {
 		const effect = thenAlways({ work, last: logInput(log) });
 		const { fiber, results } = start({ effect, stepBudget });
 
-		// When: it is cancelled
+		// When: it is canceled
 		fiber.cancel();
 
 		// Then: last never ran
 		assertEquals(
 			results,
-			[Err(Cancelled<never>())],
-			"the fiber should be cancelled",
+			[Err(Canceled<never>())],
+			"the fiber should be canceled",
 		);
 
 		assertEquals(log, [], "last should not run");

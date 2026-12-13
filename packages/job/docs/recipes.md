@@ -290,7 +290,7 @@ assertEquals(
 ```
 
 The job's cleanup runs once `run` settles, whether it succeeded, failed or
-was cancelled, and it finishes before the job's terminal event and before
+was canceled, and it finishes before the job's terminal event and before
 any job that needs it starts. A cleanup that throws makes the job `Failed`.
 If the body threw as well, the outcome's error is a `SuppressedError` whose
 `error` is the cleanup's and whose `suppressed` is the body's, and several
@@ -306,11 +306,11 @@ This guide shows you how to combine the default rule with a check of your
 own: here, a coverage report that runs only when the needs succeeded and
 the run's metadata asks for it.
 
-1. Pass `runIf` a function of `{ meta, cancelled, needs }`. `needs` is your
+1. Pass `runIf` a function of `{ meta, canceled, needs }`. `needs` is your
    plan with each need replaced by its `JobEnd`. There is no context
    yet: a job's context is built only once it is known to run.
 2. Rebuild the default rule with `all(needs).isSucceeded()`, and add
-   `!cancelled` unless the job should run after a cancel: a hand-written
+   `!canceled` unless the job should run after a cancel: a hand-written
    `runIf` decides that too.
 3. In `run`, read each need as an outcome, as with any `runIf` but the
    default.
@@ -328,8 +328,8 @@ const test = job({ name: "test", run: () => 0.92 });
 const coverage = job({
 	name: "coverage",
 	plan: (p) => ({ test: p.needs(test) }),
-	runIf: ({ meta, cancelled, needs }) => {
-		return !cancelled && meta.reportsCoverage && all(needs).isSucceeded();
+	runIf: ({ meta, canceled, needs }) => {
+		return !canceled && meta.reportsCoverage && all(needs).isSucceeded();
 	},
 	run: (_r, { test }) => `${test.succeeded().unwrapOr(0) * 100}%`,
 });
@@ -549,10 +549,10 @@ failure, and keep a failure from stopping it.
    subprocess, a timer). Cancellation is cooperative: a body that ignores
    its signal runs to the end.
 3. A body that rejects with the signal's reason, or with an `AbortError`,
-   ends `Cancelled`. Any other error is `Failed`, even after the abort.
+   ends `Canceled`. Any other error is `Failed`, even after the abort.
 
 ```ts
-import { always, Cancelled, defineJobs, runJobs } from "@sekhmet/job";
+import { always, Canceled, defineJobs, runJobs } from "@sekhmet/job";
 import { assertEquals } from "@std/assert";
 
 /** Waits `ms`, or rejects with the signal's reason when it aborts. */
@@ -586,7 +586,7 @@ const cleanup = job({
 	name: "cleanup",
 	plan: (p) => ({ download: p.needs(download) }),
 	runIf: always(),
-	run: (r, { download }) => [download.isCancelled(), r.signal.aborted],
+	run: (r, { download }) => [download.isCanceled(), r.signal.aborted],
 });
 
 const controller = new AbortController();
@@ -601,8 +601,8 @@ const report = (
 
 assertEquals(
 	report.all.get("download"),
-	Cancelled(),
-	"the running download should be cancelled",
+	Canceled(),
+	"the running download should be canceled",
 );
 
 assertEquals(
@@ -611,7 +611,7 @@ assertEquals(
 	"the always() cleanup should run, seeing the cancel and an aborted signal",
 );
 
-assertEquals(report.passed, false, "a cancelled run should fail");
+assertEquals(report.passed, false, "a canceled run should fail");
 ```
 
 To stop at the first failure, pass `failFast: true`. A job that fails then
@@ -620,7 +620,7 @@ cancels the run, as if you had aborted the run's signal. A job with
 doesn't fail the run's verdict.
 
 ```ts
-import { Cancelled, defineJobs, runJobs, Succeeded } from "@sekhmet/job";
+import { Canceled, defineJobs, runJobs, Succeeded } from "@sekhmet/job";
 import { assert, assertEquals } from "@std/assert";
 
 const { job } = defineJobs(() => ({}));
@@ -657,7 +657,7 @@ const strict = (
 
 assertEquals(
 	strict.outcomes.slow,
-	Cancelled(),
+	Canceled(),
 	"with failFast, a failure should cancel the slow sibling",
 );
 
@@ -718,7 +718,7 @@ const line = match(caught)({
 	Succeeded: (result) => (result.isErr() ? "failed, caught" : "built"),
 	Skipped: () => "skipped",
 	Blocked: () => "blocked",
-	Cancelled: () => "cancelled",
+	Canceled: () => "canceled",
 });
 
 assertEquals(
@@ -771,7 +771,7 @@ const render = (event: JobEvent): string => {
 		},
 		Skipped: ({ job }) => `- ${job}`,
 		Blocked: ({ job, blockedBy }) => `✗ ${job} (blocked by ${blockedBy})`,
-		Cancelled: ({ job }) => `✗ ${job} (cancelled)`,
+		Canceled: ({ job }) => `✗ ${job} (canceled)`,
 	});
 };
 
@@ -798,7 +798,7 @@ assertEquals(
 
 A step that throws is reported as `StepFailed`, then its error is rethrown
 into the body, which fails the job unless the body catches it. A job's
-terminal event (`Finished`, `Skipped`, `Blocked` or `Cancelled`) always
+terminal event (`Finished`, `Skipped`, `Blocked` or `Canceled`) always
 comes after the terminal events of every job it needs.
 
 ## How to match on an outcome
@@ -809,13 +809,13 @@ This guide shows you how to handle every way a job can end.
    `match` method of its own: matching is the one place outcome code uses
    enum's function.
 2. Give one arm per variant: `Succeeded`, `Failed`, `Skipped`, `Blocked`
-   and `Cancelled`. The compiler rejects a missing arm.
+   and `Canceled`. The compiler rejects a missing arm.
 
 ```ts
 import { match } from "@sekhmet/enum/core/mini";
 import {
 	Blocked,
-	Cancelled,
+	Canceled,
 	Failed,
 	type JobEnd,
 	Skipped,
@@ -829,7 +829,7 @@ const describe = (outcome: JobEnd<string>): string => {
 		Failed: (error) => `failed: ${String(error)}`,
 		Skipped: () => "skipped",
 		Blocked: (blockedBy) => `blocked by ${blockedBy.join(", ")}`,
-		Cancelled: () => "cancelled",
+		Canceled: () => "canceled",
 	});
 };
 
@@ -853,11 +853,7 @@ assertEquals(
 
 assertEquals(describe(Skipped()), "skipped", "a skip should be described");
 
-assertEquals(
-	describe(Cancelled()),
-	"cancelled",
-	"a cancel should be described",
-);
+assertEquals(describe(Canceled()), "canceled", "a cancel should be described");
 ```
 
 When you care about one case, a predicate reads better: `isSucceeded()`,

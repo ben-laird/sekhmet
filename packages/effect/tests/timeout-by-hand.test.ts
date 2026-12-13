@@ -2,8 +2,8 @@
  * A timeout built by hand from the fiber primitives: an effect forks its
  * work and a sleep with `ctx.fork`, the first to finish cancels the other,
  * and the effect waits on the work with `joinEffect`. The loser's cleanup
- * runs, and a timed-out joiner sees `Failed(Cancelled())`. The file also
- * pins what a cancelled `joinEffect` waiter leaves behind on its target.
+ * runs, and a timed-out joiner sees `Failed(Canceled())`. The file also
+ * pins what a canceled `joinEffect` waiter leaves behind on its target.
  * Exercises `@sekhmet/effect`'s effect, continuation, fiber, runtime and
  * scheduler, on `@std/testing`'s fake time.
  */
@@ -11,11 +11,7 @@
 import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { Fiber, fork } from "@sekhmet/effect/fiber";
-import {
-	Cancelled,
-	Failed,
-	type FiberError,
-} from "@sekhmet/effect/fiber-error";
+import { Canceled, Failed, type FiberError } from "@sekhmet/effect/fiber-error";
 import { FiberState } from "@sekhmet/effect/fiber-state";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
@@ -118,12 +114,12 @@ function registeredFinalizers<I, T, E>(fiber: Fiber<I, T, E>): number {
 	return waiting.finalizers.length;
 }
 
-/** An effect that waits forever, until it is cancelled. */
+/** An effect that waits forever, until it is canceled. */
 function waitingForever(): Effect<void, never, never> {
 	return new Effect(() => Async(() => undefined));
 }
 
-Deno.test("a lookup slower than the timeout is cancelled, and the joiner sees Cancelled", () => {
+Deno.test("a lookup slower than the timeout is canceled, and the joiner sees Canceled", () => {
 	// Given: fake time, and a lookup that takes ten times the timeout
 	using time = new FakeTime();
 	const log: string[] = [];
@@ -143,7 +139,7 @@ Deno.test("a lookup slower than the timeout is cancelled, and the joiner sees Ca
 	// When: the timeout elapses
 	time.tick(TIMEOUT_MS);
 
-	// Then: the lookup is released, and the joiner sees it cancelled
+	// Then: the lookup is released, and the joiner sees it canceled
 	assertEquals(
 		log,
 		["lookup released"],
@@ -152,8 +148,8 @@ Deno.test("a lookup slower than the timeout is cancelled, and the joiner sees Ca
 
 	assertEquals(
 		results,
-		[Err(Failed(Cancelled<never>()))],
-		"a timed-out joiner should fail with the lookup's Cancelled error",
+		[Err(Failed(Canceled<never>()))],
+		"a timed-out joiner should fail with the lookup's Canceled error",
 	);
 });
 
@@ -191,44 +187,44 @@ Deno.test("a lookup faster than the timeout wins, and the timer is cleared", () 
 	);
 });
 
-Deno.test("a cancelled joinEffect waiter leaves its finalizer on the target (today)", () => {
+Deno.test("a canceled joinEffect waiter leaves its finalizer on the target (today)", () => {
 	// Given: a target that waits forever, and a fiber waiting on it
 	const runtime = syncRuntime();
 	const target = fork(runtime, waitingForever());
 	const waiter = fork(runtime, target.joinEffect());
 
-	// When: the waiter is cancelled
+	// When: the waiter is canceled
 	waiter.cancel();
 
 	// Then: joinEffect has no cleanup, so the target still holds the
-	// cancelled waiter's finalizer (#217)
+	// canceled waiter's finalizer (#217)
 	assertEquals(
 		registeredFinalizers(target),
 		1,
-		"today the cancelled waiter's finalizer stays registered on the target",
+		"today the canceled waiter's finalizer stays registered on the target",
 	);
 
 	target.cancel();
 });
 
 Deno.test({
-	// joinEffect leaks a cancelled waiter's finalizer: #217
+	// joinEffect leaks a canceled waiter's finalizer: #217
 	ignore: true,
-	name: "a cancelled joinEffect waiter unregisters its finalizer from the target",
+	name: "a canceled joinEffect waiter unregisters its finalizer from the target",
 	fn: () => {
 		// Given: a target that waits forever, and a fiber waiting on it
 		const runtime = syncRuntime();
 		const target = fork(runtime, waitingForever());
 		const waiter = fork(runtime, target.joinEffect());
 
-		// When: the waiter is cancelled
+		// When: the waiter is canceled
 		waiter.cancel();
 
 		// Then: the target no longer holds the waiter's finalizer
 		assertEquals(
 			registeredFinalizers(target),
 			0,
-			"a cancelled waiter should leave no finalizer on the target",
+			"a canceled waiter should leave no finalizer on the target",
 		);
 
 		target.cancel();

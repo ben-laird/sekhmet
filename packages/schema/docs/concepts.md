@@ -214,7 +214,7 @@ every schema: read a settled vow at once with `value`, or `wait` for a
 `Promise`. `parseSync` answers at once, and reports an async schema as an
 `UnexpectedAsyncParse` error rather than blocking or guessing. A throw in
 your code while it runs unwinds to its caller. It takes a panic runtime all
-the same: an async schema's parse is abandoned, not cancelled, and what is
+the same: an async schema's parse is abandoned, not canceled, and what is
 left of it runs later under that runtime, which reports a panic there once.
 A type guard can't return an error, so `is` panics on an async schema
 (`Panic (schema/AsyncGuard)`) instead.

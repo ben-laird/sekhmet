@@ -38,7 +38,7 @@ import * as mini from "../mini/mod.ts";
 
 export type {
 	BlockedEvent,
-	CancelledEvent,
+	CanceledEvent,
 	SkippedEvent,
 	StartedEvent,
 	StepEvent,
@@ -49,7 +49,7 @@ export type {
  * One thing that happened in a run, passed to `runJobs`'s `onEvent`.
  *
  * Every job ends with exactly one of `Finished`, `Skipped`, `Blocked` or
- * `Cancelled`, after the terminal event of every job it needs. Events start
+ * `Canceled`, after the terminal event of every job it needs. Events start
  * only once the whole graph is planned: a plan that throws is a panic
  * rethrown before any job starts, so it has no event. An `onEvent` that
  * throws gets no more events.
@@ -60,7 +60,7 @@ export type {
  *   event.
  * - `Finished`: the body returned (`Succeeded`) or threw (`Failed`).
  * - `Skipped`, `Blocked`: decided before the body, so no `Started`.
- * - `Cancelled`: stopped before the body started, or while it ran (the body
+ * - `Canceled`: stopped before the body started, or while it ran (the body
  *   threw the abort itself).
  *
  * This is the main, method-chaining `JobEvent`: every `self`-first function of the mini API is a method, and methods whose mini form returns `JobEvent` return this class. It extends the mini {@linkcode mini.JobEvent}, so instances work with the mini functions too.
@@ -80,7 +80,7 @@ export type {
  * 	Finished: ({ job }) => `${job} finished`,
  * 	Skipped: ({ job }) => `${job} skipped`,
  * 	Blocked: ({ job, blockedBy }) => `${job} blocked by ${blockedBy.join(", ")}`,
- * 	Cancelled: ({ job }) => `${job} cancelled`,
+ * 	Canceled: ({ job }) => `${job} canceled`,
  * });
  *
  * assertEquals(line, "deploy blocked by build");
@@ -256,11 +256,11 @@ export class JobEvent extends mini.JobEvent {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Blocked, Cancelled } from "@sekhmet/job/event";
+	 * import { Blocked, Canceled } from "@sekhmet/job/event";
 	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
 	 *
 	 * assertEquals(unwrap(Blocked({ job: "deploy", blockedBy: ["build"] }).blocked()), { job: "deploy", blockedBy: ["build"] });
-	 * assertEquals(isNone(Cancelled({ job: "deploy" }).blocked()), true);
+	 * assertEquals(isNone(Canceled({ job: "deploy" }).blocked()), true);
 	 * ```
 	 * @see {@link mini.blocked}
 	 */
@@ -269,22 +269,22 @@ export class JobEvent extends mini.JobEvent {
 	}
 
 	/**
-	 * What the event names, if it is `Cancelled` (a job was cancelled before or while its body ran).
+	 * What the event names, if it is `Canceled` (a job was canceled before or while its body ran).
 	 *
-	 * @returns `Some(cancelled)` for `Cancelled`, else `None`
+	 * @returns `Some(canceled)` for `Canceled`, else `None`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Cancelled, Started } from "@sekhmet/job/event";
+	 * import { Canceled, Started } from "@sekhmet/job/event";
 	 * import { isNone, unwrap } from "@sekhmet/enum/option/mini";
 	 *
-	 * assertEquals(unwrap(Cancelled({ job: "deploy" }).cancelled()), { job: "deploy" });
-	 * assertEquals(isNone(Started({ job: "build" }).cancelled()), true);
+	 * assertEquals(unwrap(Canceled({ job: "deploy" }).canceled()), { job: "deploy" });
+	 * assertEquals(isNone(Started({ job: "build" }).canceled()), true);
 	 * ```
-	 * @see {@link mini.cancelled}
+	 * @see {@link mini.canceled}
 	 */
-	cancelled(): Option<mini.CancelledEvent> {
-		return Option.fromMini(mini.cancelled(this));
+	canceled(): Option<mini.CanceledEvent> {
+		return Option.fromMini(mini.canceled(this));
 	}
 
 	/**
@@ -668,10 +668,10 @@ export class JobEvent extends mini.JobEvent {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Blocked, Cancelled } from "@sekhmet/job/event";
+	 * import { Blocked, Canceled } from "@sekhmet/job/event";
 	 *
 	 * assertEquals(Blocked({ job: "deploy", blockedBy: ["build"] }).isBlocked(), true);
-	 * assertEquals(Cancelled({ job: "deploy" }).isBlocked(), false);
+	 * assertEquals(Canceled({ job: "deploy" }).isBlocked(), false);
 	 * ```
 	 * @see {@link mini.isBlocked}
 	 */
@@ -721,28 +721,27 @@ export class JobEvent extends mini.JobEvent {
 	}
 
 	/**
-	 * Checks whether an event is `Cancelled`: a job was cancelled before or while its body ran.
+	 * Checks whether an event is `Canceled`: a job was canceled before or while its body ran.
 	 *
 	 * Narrows the variant, so what it names can be read directly.
 	 *
-	 * @returns Whether it is `Cancelled`
+	 * @returns Whether it is `Canceled`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Cancelled, Started } from "@sekhmet/job/event";
+	 * import { Canceled, Started } from "@sekhmet/job/event";
 	 *
-	 * assertEquals(Cancelled({ job: "deploy" }).isCancelled(), true);
-	 * assertEquals(Started({ job: "build" }).isCancelled(), false);
+	 * assertEquals(Canceled({ job: "deploy" }).isCanceled(), true);
+	 * assertEquals(Started({ job: "build" }).isCanceled(), false);
 	 * ```
-	 * @see {@link mini.isCancelled}
+	 * @see {@link mini.isCanceled}
 	 */
-	isCancelled(): this is Enum<Isolate<JobEventVariants, "Cancelled">> &
-		JobEvent {
-		return mini.isCancelled(this);
+	isCanceled(): this is Enum<Isolate<JobEventVariants, "Canceled">> & JobEvent {
+		return mini.isCanceled(this);
 	}
 
 	/**
-	 * Checks whether an event is `Cancelled`, and what it names
+	 * Checks whether an event is `Canceled`, and what it names
 	 * satisfies a predicate.
 	 *
 	 * On an event already narrowed to that variant, it returns a
@@ -751,35 +750,35 @@ export class JobEvent extends mini.JobEvent {
 	 * variant, as the guard below does.
 	 *
 	 * @param predicate - Tests what it names
-	 * @returns Whether it is `Cancelled` and the predicate holds
+	 * @returns Whether it is `Canceled` and the predicate holds
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Cancelled } from "@sekhmet/job/event";
+	 * import { Canceled } from "@sekhmet/job/event";
 	 *
-	 * assertEquals(Cancelled({ job: "deploy" }).isCancelledAnd(() => true), true);
-	 * assertEquals(Cancelled({ job: "deploy" }).isCancelledAnd(() => false), false);
+	 * assertEquals(Canceled({ job: "deploy" }).isCanceledAnd(() => true), true);
+	 * assertEquals(Canceled({ job: "deploy" }).isCanceledAnd(() => false), false);
 	 * ```
-	 * @see {@link mini.isCancelledAnd}
+	 * @see {@link mini.isCanceledAnd}
 	 */
-	isCancelledAnd(
-		this: Enum<Isolate<JobEventVariants, "Cancelled">> & JobEvent,
-		predicate: (cancelled: mini.CancelledEvent) => boolean,
+	isCanceledAnd(
+		this: Enum<Isolate<JobEventVariants, "Canceled">> & JobEvent,
+		predicate: (canceled: mini.CanceledEvent) => boolean,
 	): boolean;
 	/**
-	 * Checks whether an event is `Cancelled`, and what it names
+	 * Checks whether an event is `Canceled`, and what it names
 	 * satisfies a predicate, narrowing the variant when it is: the form for
-	 * an event not yet narrowed to `Cancelled`.
+	 * an event not yet narrowed to `Canceled`.
 	 *
 	 * @param predicate - Tests what it names
-	 * @returns Whether it is `Cancelled` and the predicate holds
-	 * @see {@link mini.isCancelledAnd}
+	 * @returns Whether it is `Canceled` and the predicate holds
+	 * @see {@link mini.isCanceledAnd}
 	 */
-	isCancelledAnd(
-		predicate: (cancelled: mini.CancelledEvent) => boolean,
-	): this is Enum<Isolate<JobEventVariants, "Cancelled">> & JobEvent;
-	isCancelledAnd(...args: unknown[]): unknown {
-		return Reflect.apply(mini.isCancelledAnd, undefined, [this, ...args]);
+	isCanceledAnd(
+		predicate: (canceled: mini.CanceledEvent) => boolean,
+	): this is Enum<Isolate<JobEventVariants, "Canceled">> & JobEvent;
+	isCanceledAnd(...args: unknown[]): unknown {
+		return Reflect.apply(mini.isCanceledAnd, undefined, [this, ...args]);
 	}
 
 	/**
@@ -1321,10 +1320,10 @@ export class JobEvent extends mini.JobEvent {
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
 	 * import { Panic } from "@sekhmet/primordials/panic";
-	 * import { Blocked, Cancelled } from "@sekhmet/job/event";
+	 * import { Blocked, Canceled } from "@sekhmet/job/event";
 	 *
 	 * assertEquals(Blocked({ job: "deploy", blockedBy: ["build"] }).expectBlocked("must be Blocked"), { job: "deploy", blockedBy: ["build"] });
-	 * assertThrows(() => Cancelled({ job: "deploy" }).expectBlocked("must be Blocked"), Panic, "must be Blocked");
+	 * assertThrows(() => Canceled({ job: "deploy" }).expectBlocked("must be Blocked"), Panic, "must be Blocked");
 	 * ```
 	 * @see {@link mini.expectBlocked}
 	 */
@@ -1343,10 +1342,10 @@ export class JobEvent extends mini.JobEvent {
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
 	 * import { Panic } from "@sekhmet/primordials/panic";
-	 * import { Blocked, Cancelled } from "@sekhmet/job/event";
+	 * import { Blocked, Canceled } from "@sekhmet/job/event";
 	 *
 	 * assertEquals(Blocked({ job: "deploy", blockedBy: ["build"] }).unwrapBlocked(), { job: "deploy", blockedBy: ["build"] });
-	 * assertThrows(() => Cancelled({ job: "deploy" }).unwrapBlocked(), Panic, "JobEvent unwrapBlocked failed!");
+	 * assertThrows(() => Canceled({ job: "deploy" }).unwrapBlocked(), Panic, "JobEvent unwrapBlocked failed!");
 	 * ```
 	 * @see {@link mini.unwrapBlocked}
 	 */
@@ -1363,9 +1362,9 @@ export class JobEvent extends mini.JobEvent {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Blocked, Cancelled } from "@sekhmet/job/event";
+	 * import { Blocked, Canceled } from "@sekhmet/job/event";
 	 *
-	 * assertEquals(Cancelled({ job: "deploy" }).unwrapBlockedOr({ job: "none", blockedBy: [] }), { job: "none", blockedBy: [] });
+	 * assertEquals(Canceled({ job: "deploy" }).unwrapBlockedOr({ job: "none", blockedBy: [] }), { job: "none", blockedBy: [] });
 	 * ```
 	 * @see {@link mini.unwrapBlockedOr}
 	 */
@@ -1382,9 +1381,9 @@ export class JobEvent extends mini.JobEvent {
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Blocked, Cancelled } from "@sekhmet/job/event";
+	 * import { Blocked, Canceled } from "@sekhmet/job/event";
 	 *
-	 * assertEquals(Cancelled({ job: "deploy" }).unwrapBlockedOrElse(() => ({ job: "none", blockedBy: [] })), { job: "none", blockedBy: [] });
+	 * assertEquals(Canceled({ job: "deploy" }).unwrapBlockedOrElse(() => ({ job: "none", blockedBy: [] })), { job: "none", blockedBy: [] });
 	 * ```
 	 * @see {@link mini.unwrapBlockedOrElse}
 	 */
@@ -1397,87 +1396,87 @@ export class JobEvent extends mini.JobEvent {
 	}
 
 	/**
-	 * Returns what the event names if it is `Cancelled`, or panics with
+	 * Returns what the event names if it is `Canceled`, or panics with
 	 * `message` otherwise.
 	 *
-	 * @param message - The panic's message if it is not `Cancelled`
+	 * @param message - The panic's message if it is not `Canceled`
 	 * @returns What it names
 	 * @throws {Panic} With `message`, and an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
 	 * import { Panic } from "@sekhmet/primordials/panic";
-	 * import { Cancelled, Started } from "@sekhmet/job/event";
+	 * import { Canceled, Started } from "@sekhmet/job/event";
 	 *
-	 * assertEquals(Cancelled({ job: "deploy" }).expectCancelled("must be Cancelled"), { job: "deploy" });
-	 * assertThrows(() => Started({ job: "build" }).expectCancelled("must be Cancelled"), Panic, "must be Cancelled");
+	 * assertEquals(Canceled({ job: "deploy" }).expectCanceled("must be Canceled"), { job: "deploy" });
+	 * assertThrows(() => Started({ job: "build" }).expectCanceled("must be Canceled"), Panic, "must be Canceled");
 	 * ```
-	 * @see {@link mini.expectCancelled}
+	 * @see {@link mini.expectCanceled}
 	 */
-	expectCancelled(message: string): mini.CancelledEvent {
-		return mini.expectCancelled(this, message);
+	expectCanceled(message: string): mini.CanceledEvent {
+		return mini.expectCanceled(this, message);
 	}
 
 	/**
-	 * Returns what the event names if it is `Cancelled`, or panics otherwise.
-	 * Prefer {@linkcode expectCancelled}, whose message says why it should be
-	 * `Cancelled`.
+	 * Returns what the event names if it is `Canceled`, or panics otherwise.
+	 * Prefer {@linkcode expectCanceled}, whose message says why it should be
+	 * `Canceled`.
 	 *
 	 * @returns What it names
-	 * @throws {Panic} JobEvent unwrapCancelled failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
+	 * @throws {Panic} JobEvent unwrapCanceled failed!, with an `enum/UnexpectedVariant` issue as its cause, otherwise
 	 * @example
 	 * ```ts
 	 * import { assertEquals, assertThrows } from "@std/assert";
 	 * import { Panic } from "@sekhmet/primordials/panic";
-	 * import { Cancelled, Started } from "@sekhmet/job/event";
+	 * import { Canceled, Started } from "@sekhmet/job/event";
 	 *
-	 * assertEquals(Cancelled({ job: "deploy" }).unwrapCancelled(), { job: "deploy" });
-	 * assertThrows(() => Started({ job: "build" }).unwrapCancelled(), Panic, "JobEvent unwrapCancelled failed!");
+	 * assertEquals(Canceled({ job: "deploy" }).unwrapCanceled(), { job: "deploy" });
+	 * assertThrows(() => Started({ job: "build" }).unwrapCanceled(), Panic, "JobEvent unwrapCanceled failed!");
 	 * ```
-	 * @see {@link mini.unwrapCancelled}
+	 * @see {@link mini.unwrapCanceled}
 	 */
-	unwrapCancelled(): mini.CancelledEvent {
-		return mini.unwrapCancelled(this);
+	unwrapCanceled(): mini.CanceledEvent {
+		return mini.unwrapCanceled(this);
 	}
 
 	/**
-	 * Returns what the event names if it is `Cancelled`, or `fallback`
+	 * Returns what the event names if it is `Canceled`, or `fallback`
 	 * otherwise.
 	 *
-	 * @param fallback - What to return if it is not `Cancelled`
+	 * @param fallback - What to return if it is not `Canceled`
 	 * @returns What it names, or `fallback`
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Cancelled, Started } from "@sekhmet/job/event";
+	 * import { Canceled, Started } from "@sekhmet/job/event";
 	 *
-	 * assertEquals(Started({ job: "build" }).unwrapCancelledOr({ job: "none" }), { job: "none" });
+	 * assertEquals(Started({ job: "build" }).unwrapCanceledOr({ job: "none" }), { job: "none" });
 	 * ```
-	 * @see {@link mini.unwrapCancelledOr}
+	 * @see {@link mini.unwrapCanceledOr}
 	 */
-	unwrapCancelledOr(fallback: mini.CancelledEvent): mini.CancelledEvent {
-		return mini.unwrapCancelledOr(this, fallback);
+	unwrapCanceledOr(fallback: mini.CanceledEvent): mini.CanceledEvent {
+		return mini.unwrapCanceledOr(this, fallback);
 	}
 
 	/**
-	 * Returns what the event names if it is `Cancelled`, or computes it from
+	 * Returns what the event names if it is `Canceled`, or computes it from
 	 * the event otherwise.
 	 *
-	 * @param fallback - Computes what to return from the event, if it is not `Cancelled`
+	 * @param fallback - Computes what to return from the event, if it is not `Canceled`
 	 * @returns What it names, or `fallback`'s
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { Cancelled, Started } from "@sekhmet/job/event";
+	 * import { Canceled, Started } from "@sekhmet/job/event";
 	 *
-	 * assertEquals(Started({ job: "build" }).unwrapCancelledOrElse(() => ({ job: "none" })), { job: "none" });
+	 * assertEquals(Started({ job: "build" }).unwrapCanceledOrElse(() => ({ job: "none" })), { job: "none" });
 	 * ```
-	 * @see {@link mini.unwrapCancelledOrElse}
+	 * @see {@link mini.unwrapCanceledOrElse}
 	 */
-	unwrapCancelledOrElse(
-		fallback: (other: JobEvent) => mini.CancelledEvent,
-	): mini.CancelledEvent {
-		return mini.unwrapCancelledOrElse(this, ($arg0) => {
+	unwrapCanceledOrElse(
+		fallback: (other: JobEvent) => mini.CanceledEvent,
+	): mini.CanceledEvent {
+		return mini.unwrapCanceledOrElse(this, ($arg0) => {
 			return fallback(JobEvent.fromMini($arg0));
 		});
 	}
@@ -1633,18 +1632,18 @@ export function Blocked(blocked: mini.BlockedEvent): JobEvent {
 }
 
 /**
- * A job was cancelled before or while its body ran.
+ * A job was canceled before or while its body ran.
  *
- * @param cancelled - The job
- * @returns The `Cancelled` event
+ * @param canceled - The job
+ * @returns The `Canceled` event
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Cancelled } from "@sekhmet/job/event";
+ * import { Canceled } from "@sekhmet/job/event";
  *
- * assertEquals(Cancelled({ job: "deploy" }).isCancelled(), true);
+ * assertEquals(Canceled({ job: "deploy" }).isCanceled(), true);
  * ```
  */
-export function Cancelled(cancelled: mini.CancelledEvent): JobEvent {
-	return JobEvent.fromMini(mini.Cancelled(cancelled));
+export function Canceled(canceled: mini.CanceledEvent): JobEvent {
+	return JobEvent.fromMini(mini.Canceled(canceled));
 }

@@ -3,7 +3,7 @@
  * a failure that blocks its dependent, an `always()` job, and per-job
  * cleanup; a cleanup that throws over a throwing body, which must compose a
  * `SuppressedError` (the runtime's, or job's own where the runtime lacks one,
- * as WebKit does); a run cancelled before it starts; the dry run; and
+ * as WebKit does); a run canceled before it starts; the dry run; and
  * `JobEnd` through `@sekhmet/job/end`, its mini barrel and each
  * single-module path.
  *
@@ -16,7 +16,7 @@ import { unwrap } from "@sekhmet/enum/result/mini/unwrap";
 import {
 	always,
 	Blocked,
-	Cancelled,
+	Canceled,
 	defineJobs,
 	planJobs,
 	runJobs,
@@ -143,11 +143,7 @@ async function exerciseCancel(): Promise<void> {
 	);
 	expectEqual({
 		label: "an aborted run cancels a job before it starts",
-		actual: [
-			ran.outcomes.plain.isCancelled(),
-			Cancelled().isCancelled(),
-			built,
-		],
+		actual: [ran.outcomes.plain.isCanceled(), Canceled().isCanceled(), built],
 		expected: [true, true, []],
 	});
 }

@@ -10,7 +10,7 @@ import { readIssue } from "@sekhmet/issue/issue";
 import {
 	always,
 	Blocked,
-	Cancelled,
+	Canceled,
 	defineJobs,
 	failure,
 	type JobEvent,
@@ -194,7 +194,7 @@ Deno.test("a job that never starts never builds a context", async () => {
 	);
 });
 
-Deno.test("a job cancelled before it starts never builds a context", async (t) => {
+Deno.test("a job canceled before it starts never builds a context", async (t) => {
 	await t.step("by failFast, after a sibling fails", async () => {
 		// Given: a failing job, a long sibling, and a job waiting on the sibling
 		/** The failing job's name. */
@@ -223,17 +223,17 @@ Deno.test("a job cancelled before it starts never builds a context", async (t) =
 			await runJobs({ jobs: { broken, later }, meta, failFast: true })
 		).unwrap();
 
-		// Then: later was cancelled before it started, and built no context
+		// Then: later was canceled before it started, and built no context
 		assertEquals(
 			report.outcomes.later,
-			Cancelled(),
-			"a job waiting on a sibling should be cancelled by failFast before it starts",
+			Canceled(),
+			"a job waiting on a sibling should be canceled by failFast before it starts",
 		);
 
 		assertEquals(
 			[...meta.built].sort(),
 			[BROKEN, LONG],
-			"a job cancelled before it starts should build no context",
+			"a job canceled before it starts should build no context",
 		);
 	});
 
@@ -252,11 +252,11 @@ Deno.test("a job cancelled before it starts never builds a context", async (t) =
 			})
 		).unwrap();
 
-		// Then: the job is Cancelled and the factory was never called
+		// Then: the job is Canceled and the factory was never called
 		assertEquals(
 			report.outcomes.plain,
-			Cancelled(),
-			"a job under an already-aborted signal should be cancelled",
+			Canceled(),
+			"a job under an already-aborted signal should be canceled",
 		);
 
 		assertEquals(
@@ -335,7 +335,7 @@ function line(event: JobEvent): string {
 		Finished: ({ job }) => `Finished ${job}`,
 		Skipped: ({ job }) => `Skipped ${job}`,
 		Blocked: ({ job }) => `Blocked ${job}`,
-		Cancelled: ({ job }) => `Cancelled ${job}`,
+		Canceled: ({ job }) => `Canceled ${job}`,
 	});
 }
 
@@ -447,7 +447,7 @@ Deno.test("cleanup runs however run settles", async (t) => {
 
 	await t.step("on cancellation, and for always() jobs after it", async () => {
 		// Given: a long job, and an always() job that needs it
-		/** How long before the run is cancelled, in milliseconds. */
+		/** How long before the run is canceled, in milliseconds. */
 		const CANCEL_AFTER_MS = 5;
 
 		/** The long job's name. */
@@ -467,13 +467,13 @@ Deno.test("cleanup runs however run settles", async (t) => {
 				r.cleanup.defer(() => {
 					r.meta.log.push(`after saw ${r.signal.aborted ? "abort" : "none"}`);
 				});
-				return long.isCancelled();
+				return long.isCanceled();
 			},
 		});
 		const controller = new AbortController();
 		setTimeout(() => controller.abort(new Error("stop")), CANCEL_AFTER_MS);
 
-		// When: the run is cancelled while long runs
+		// When: the run is canceled while long runs
 		const report = (
 			await runJobs({
 				jobs: { after },
@@ -482,23 +482,23 @@ Deno.test("cleanup runs however run settles", async (t) => {
 			})
 		).unwrap();
 
-		// Then: long ended Cancelled and was disposed; after ran and was disposed
+		// Then: long ended Canceled and was disposed; after ran and was disposed
 		assertEquals(
 			report.all.get(LONG),
-			Cancelled(),
-			"the long job should end Cancelled",
+			Canceled(),
+			"the long job should end Canceled",
 		);
 
 		assertEquals(
 			report.outcomes.after,
 			Succeeded(true),
-			"the always() job should run after the cancel and see its need cancelled",
+			"the always() job should run after the cancel and see its need canceled",
 		);
 
 		assertEquals(
 			log,
 			["dispose long factory", "after saw abort", "dispose after factory"],
-			"the cancelled job and the always() job should each be disposed, in order",
+			"the canceled job and the always() job should each be disposed, in order",
 		);
 	});
 });
@@ -706,16 +706,16 @@ Deno.test("a cleanup that throws fails its job", async (t) => {
 		);
 	});
 
-	await t.step("even when the body was cancelled", async () => {
-		// Given: a body cancelled by the run's signal, and a cleanup that throws
-		/** How long before the run is cancelled, in milliseconds. */
+	await t.step("even when the body was canceled", async () => {
+		// Given: a body canceled by the run's signal, and a cleanup that throws
+		/** How long before the run is canceled, in milliseconds. */
 		const CANCEL_AFTER_MS = 5;
 
 		const close = new Error("close failed");
 		const reason = new Error("stop");
 		const { job } = defineJobs(() => ({}));
-		const cancelled = job({
-			name: "cancelled",
+		const canceled = job({
+			name: "canceled",
 			run: (r) => {
 				r.cleanup.defer(() => {
 					throw close;
@@ -726,22 +726,22 @@ Deno.test("a cleanup that throws fails its job", async (t) => {
 		const controller = new AbortController();
 		setTimeout(() => controller.abort(reason), CANCEL_AFTER_MS);
 
-		// When: the run is cancelled
+		// When: the run is canceled
 		const report = (
 			await runJobs({
-				jobs: { cancelled },
+				jobs: { canceled },
 				meta: null,
 				signal: controller.signal,
 			})
 		).unwrap();
 
 		// Then: Failed, the abort kept as the suppressed error
-		const error = report.outcomes.cancelled.failed().unwrap();
+		const error = report.outcomes.canceled.failed().unwrap();
 
 		assertInstanceOf(
 			error,
 			SuppressedError,
-			"a cleanup's throw over a cancelled body should be a SuppressedError",
+			"a cleanup's throw over a canceled body should be a SuppressedError",
 		);
 
 		assertStrictEquals(

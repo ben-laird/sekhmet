@@ -1,5 +1,5 @@
 /**
- * `untilCancelled` is an effect whose fiber runs until it is cancelled, then
+ * `untilCanceled` is an effect whose fiber runs until it is canceled, then
  * runs its cleanup once.
  */
 
@@ -7,18 +7,18 @@ import { fork } from "@sekhmet/effect/fiber";
 import { sync } from "@sekhmet/effect/scheduler";
 import { assertEquals } from "@std/assert";
 import { effectRuntime } from "./effect-runtime.ts";
-import { untilCancelled } from "./until-cancelled.ts";
+import { untilCanceled } from "./until-canceled.ts";
 
-Deno.test("untilCancelled runs its cleanup once, when its fiber is cancelled", () => {
-	// Given: a fiber running untilCancelled, counting its cleanups
+Deno.test("untilCanceled runs its cleanup once, when its fiber is canceled", () => {
+	// Given: a fiber running untilCanceled, counting its cleanups
 	let cleanups = 0;
 	const fiber = fork(
 		effectRuntime(sync()),
-		untilCancelled({ onCancel: () => void cleanups++ }),
+		untilCanceled({ onCancel: () => void cleanups++ }),
 	);
 	const beforeCancel = cleanups;
 
-	// When: the fiber is cancelled twice
+	// When: the fiber is canceled twice
 	fiber.cancel();
 	fiber.cancel();
 
@@ -28,6 +28,6 @@ Deno.test("untilCancelled runs its cleanup once, when its fiber is cancelled", (
 	assertEquals(
 		cleanups,
 		1,
-		"the cleanup should run once, however often the fiber is cancelled",
+		"the cleanup should run once, however often the fiber is canceled",
 	);
 });

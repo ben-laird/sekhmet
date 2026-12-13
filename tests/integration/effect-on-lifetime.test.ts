@@ -1,17 +1,17 @@
 /**
  * An `@sekhmet/effect` fiber owned by an app's `@sekhmet/lifetime`
  * lifetime. The app defers the fiber's cancel, so ending the app cancels the
- * fiber: its async work's cleanup runs, and its joiners hear `Cancelled`,
+ * fiber: its async work's cleanup runs, and its joiners hear `Canceled`,
  * before the app's end report settles.
  *
- * Two gaps are pinned: `Cancelled` carries no cause (#213), and a throwing
+ * Two gaps are pinned: `Canceled` carries no cause (#213), and a throwing
  * cleanup goes to `console.error`, never the app's panic hook (#212).
  *
  * @module
  */
 
 import { fork } from "@sekhmet/effect/fiber";
-import { Cancelled } from "@sekhmet/effect/fiber-error";
+import { Canceled } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import { Err, Ok } from "@sekhmet/enum/result";
@@ -23,7 +23,7 @@ import {
 	effectRuntime,
 	fiberToVow,
 	recordingPanicRuntime,
-	untilCancelled,
+	untilCanceled,
 } from "../support/mod.ts";
 
 /** What the app's lifetime ends with. */
@@ -42,16 +42,16 @@ function appLifetime(panics: PanicRuntime): Lifetime<undefined, AppCause> {
 	return new Lifetime<undefined, AppCause>({ value: undefined, panics });
 }
 
-Deno.test("ending a lifetime cancels the fiber it owns: the cleanup runs and joiners hear Cancelled before the end report", () => {
+Deno.test("ending a lifetime cancels the fiber it owns: the cleanup runs and joiners hear Canceled before the end report", () => {
 	// Given: an app lifetime, and a log of what happens as it ends
 	const { panics, reported } = recordingPanicRuntime();
 	const app = appLifetime(panics);
 	const log: string[] = [];
 
-	// Given: a server fiber that runs until cancelled, closing its socket then
+	// Given: a server fiber that runs until canceled, closing its socket then
 	const server = fork(
 		effectRuntime(sync()),
-		untilCancelled({ onCancel: () => void log.push("close socket") }),
+		untilCanceled({ onCancel: () => void log.push("close socket") }),
 	);
 	const joined = fiberToVow(server).map((result) => {
 		log.push(result.isErr() ? "joiner: failed" : "joiner: succeeded");
@@ -77,8 +77,8 @@ Deno.test("ending a lifetime cancels the fiber it owns: the cleanup runs and joi
 
 	assertEquals(
 		joined.poll().expectReady("a sync fiber's cancel should settle at once"),
-		Err(Cancelled()),
-		"the joiner should see the server fiber Cancelled",
+		Err(Canceled()),
+		"the joiner should see the server fiber Canceled",
 	);
 
 	assertEquals(
@@ -90,13 +90,13 @@ Deno.test("ending a lifetime cancels the fiber it owns: the cleanup runs and joi
 	assertEquals(reported, [], "nothing should panic on the way");
 });
 
-Deno.test("a fiber cancelled by its lifetime's end hears a bare Cancelled: the cause is only on the lifetime (pins #213)", () => {
+Deno.test("a fiber canceled by its lifetime's end hears a bare Canceled: the cause is only on the lifetime (pins #213)", () => {
 	// Given: an app lifetime that owns a server fiber
 	const { panics } = recordingPanicRuntime();
 	const app = appLifetime(panics);
 	const server = fork(
 		effectRuntime(sync()),
-		untilCancelled({ onCancel: () => undefined }),
+		untilCanceled({ onCancel: () => undefined }),
 	);
 	const joined = fiberToVow(server);
 	app.defer(() => server.cancel());
@@ -104,12 +104,12 @@ Deno.test("a fiber cancelled by its lifetime's end hears a bare Cancelled: the c
 	// When: the app ends with its cause
 	app.end(SHUTDOWN);
 
-	// Then: the joiner sees Cancelled with no cause, which only the app's
+	// Then: the joiner sees Canceled with no cause, which only the app's
 	// ending signal still holds
 	assertEquals(
 		joined.poll().expectReady("a sync fiber's cancel should settle at once"),
-		Err(Cancelled()),
-		"today a cancelled fiber's error should be a bare Cancelled, with no cause",
+		Err(Canceled()),
+		"today a canceled fiber's error should be a bare Canceled, with no cause",
 	);
 
 	assertEquals(
@@ -120,7 +120,7 @@ Deno.test("a fiber cancelled by its lifetime's end hears a bare Cancelled: the c
 });
 
 Deno.test({
-	name: "a fiber cancelled by its lifetime's end hears Cancelled with the lifetime's cause (ignored until #213)",
+	name: "a fiber canceled by its lifetime's end hears Canceled with the lifetime's cause (ignored until #213)",
 	ignore: true,
 	fn: () => {
 		// Given: an app lifetime that owns a server fiber
@@ -128,7 +128,7 @@ Deno.test({
 		const app = appLifetime(panics);
 		const server = fork(
 			effectRuntime(sync()),
-			untilCancelled({ onCancel: () => undefined }),
+			untilCanceled({ onCancel: () => undefined }),
 		);
 		const joined = fiberToVow(server);
 		// The proposed cancel(cause) of #213
@@ -146,15 +146,15 @@ Deno.test({
 
 		assertNotEquals(
 			result,
-			Err(Cancelled()),
-			"a cancelled fiber's error should not be a bare Cancelled",
+			Err(Canceled()),
+			"a canceled fiber's error should not be a bare Canceled",
 		);
 
 		assertEquals(
 			result,
-			// @ts-expect-error: Cancelled carries no cause yet (#213)
-			Err(Cancelled(SHUTDOWN)),
-			"a cancelled fiber's error should carry the cause it was cancelled with",
+			// @ts-expect-error: Canceled carries no cause yet (#213)
+			Err(Canceled(SHUTDOWN)),
+			"a canceled fiber's error should carry the cause it was canceled with",
 		);
 	},
 });
@@ -171,7 +171,7 @@ Deno.test("a throwing cleanup of a fiber its lifetime cancels goes to console.er
 	// Given: a server fiber whose cleanup throws, owned by the app
 	const server = fork(
 		effectRuntime(sync()),
-		untilCancelled({
+		untilCanceled({
 			onCancel: () => {
 				throw CLOSE_FAILED;
 			},
@@ -183,11 +183,11 @@ Deno.test("a throwing cleanup of a fiber its lifetime cancels goes to console.er
 	// When: the app ends
 	const report = app.end(SHUTDOWN).poll();
 
-	// Then: the joiner still heard Cancelled, and the app's teardown succeeded
+	// Then: the joiner still heard Canceled, and the app's teardown succeeded
 	assertEquals(
 		joined.poll().expectReady("a sync fiber's cancel should settle at once"),
-		Err(Cancelled()),
-		"a throwing cleanup should not stop the joiners hearing Cancelled",
+		Err(Canceled()),
+		"a throwing cleanup should not stop the joiners hearing Canceled",
 	);
 
 	assertEquals(
@@ -233,7 +233,7 @@ Deno.test({
 		// Given: a server fiber whose cleanup throws, owned by the app
 		const server = fork(
 			runtime,
-			untilCancelled({
+			untilCanceled({
 				onCancel: () => {
 					throw CLOSE_FAILED;
 				},

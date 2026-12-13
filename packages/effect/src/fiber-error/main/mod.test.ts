@@ -10,7 +10,7 @@ import {
 	assertStrictEquals,
 } from "@std/assert";
 import * as mini from "../mini/mod.ts";
-import { Cancelled, Failed, FiberError } from "./mod.ts";
+import { Canceled, Failed, FiberError } from "./mod.ts";
 
 Deno.test("main FiberError is a mini one, and fromMini views a mini one", () => {
 	/** The effect's typed error. */
@@ -55,7 +55,7 @@ Deno.test("main FiberError methods test and read the fiber error", () => {
 
 	// Given: a main Failed fiber error and another kind
 	const held = Failed(ERROR);
-	const other = Cancelled();
+	const other = Canceled();
 
 	// When: they are tested and read with their methods
 
@@ -66,8 +66,8 @@ Deno.test("main FiberError methods test and read the fiber error", () => {
 	);
 
 	assert(
-		other.isCancelled() && !held.isCancelled(),
-		"isCancelled() should hold for a Cancelled fiber error only",
+		other.isCanceled() && !held.isCanceled(),
+		"isCanceled() should hold for a Canceled fiber error only",
 	);
 
 	assertEquals(

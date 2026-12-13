@@ -10,7 +10,7 @@ import {
 	assertStrictEquals,
 	assertThrows,
 } from "@std/assert";
-import { Blocked, Cancelled, Failed, type JobEnd, Succeeded } from "./core.ts";
+import { Blocked, Canceled, Failed, type JobEnd, Succeeded } from "./core.ts";
 import {
 	expect,
 	expectBlocked,
@@ -36,9 +36,9 @@ const OUT_DIR = "dist";
 const BLOCKERS: readonly string[] = ["lint"];
 
 Deno.test("Succeeded's unwraps", async (t) => {
-	// Given: a succeeded outcome and a cancelled one
+	// Given: a succeeded outcome and a canceled one
 	const held: JobEnd<string> = Succeeded(OUT_DIR);
-	const other: JobEnd<string> = Cancelled();
+	const other: JobEnd<string> = Canceled();
 
 	await t.step("expect and unwrap", () => {
 		// When: each is unwrapped

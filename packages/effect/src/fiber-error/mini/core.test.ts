@@ -5,7 +5,7 @@
 
 import { Enum, union, unionKinds } from "@sekhmet/enum/core/mini";
 import { assertEquals, assertInstanceOf, assertNotEquals } from "@std/assert";
-import { Cancelled, Failed, FiberError, Panicked } from "./core.ts";
+import { Canceled, Failed, FiberError, Panicked } from "./core.ts";
 
 Deno.test("each constructor builds its variant of FiberError", () => {
 	/** The effect's typed error. */
@@ -17,7 +17,7 @@ Deno.test("each constructor builds its variant of FiberError", () => {
 	// Given: one fiber error of each kind
 	const values: FiberError<string>[] = [
 		Failed(ERROR),
-		Cancelled(),
+		Canceled(),
 		Panicked(EXCEPTION),
 	];
 
@@ -41,7 +41,7 @@ Deno.test("each constructor builds its variant of FiberError", () => {
 		read,
 		[
 			["Failed", ERROR],
-			["Cancelled", undefined],
+			["Canceled", undefined],
 			["Panicked", EXCEPTION],
 		],
 		"each constructor should build its own kind, holding its payload",
@@ -62,11 +62,7 @@ Deno.test("FiberErrors are equal by variant and payload", () => {
 		"two Failed errors with equal payloads should be equal",
 	);
 
-	assertEquals(
-		Cancelled(),
-		Cancelled(),
-		"two Cancelled errors should be equal",
-	);
+	assertEquals(Canceled(), Canceled(), "two Canceled errors should be equal");
 
 	assertNotEquals(
 		Failed(PAYLOAD),
@@ -76,7 +72,7 @@ Deno.test("FiberErrors are equal by variant and payload", () => {
 
 	assertNotEquals<FiberError<undefined>>(
 		Failed(undefined),
-		Cancelled(),
-		"a Failed error with no payload should still differ from Cancelled",
+		Canceled(),
+		"a Failed error with no payload should still differ from Canceled",
 	);
 });

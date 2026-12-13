@@ -143,7 +143,7 @@ function step<I, T, E>(self: Fiber<I, T, E>): void {
 					runtime.createContext(),
 				);
 
-				// The effect may have cancelled this fiber; never overwrite Complete.
+				// The effect may have canceled this fiber; never overwrite Complete.
 				if (unionKinds(fiberState) === "Queued") {
 					getStructParams(fiberState).variant = [
 						"Running",
@@ -218,8 +218,8 @@ function step<I, T, E>(self: Fiber<I, T, E>): void {
 						settingUp = false;
 
 						if (unionKinds(fiberState) !== "Running") {
-							// Cancelled during setup, before cancel could see the cleanup.
-							if (early === undefined) releaseCancelled(cancellation);
+							// Canceled during setup, before cancel could see the cleanup.
+							if (early === undefined) releaseCanceled(cancellation);
 						} else if (early === undefined) {
 							getStructParams(fiberState).variant = [
 								"Suspended",
@@ -244,7 +244,7 @@ function step<I, T, E>(self: Fiber<I, T, E>): void {
 			function advance(next: () => EffectOutput<T, E>): void {
 				try {
 					// Unwrap one level and store the next continuation, unless the
-					// step cancelled this fiber.
+					// step canceled this fiber.
 					const currentOutput = next();
 
 					if (unionKinds(fiberState) === "Running") {
@@ -354,10 +354,10 @@ function describeOutput(returned: unknown): string {
 }
 
 /**
- * Runs the cleanup of async work whose fiber was cancelled while the work was
+ * Runs the cleanup of async work whose fiber was canceled while the work was
  * being set up, logging a throwing cleanup as cancel() does.
  */
-function releaseCancelled(cancellation: Cancellation): void {
+function releaseCanceled(cancellation: Cancellation): void {
 	try {
 		cancellation?.();
 	} catch (err: unknown) {

@@ -6,7 +6,7 @@
 import { isNone, unwrap } from "@sekhmet/enum/option/mini";
 import { assert, assertEquals } from "@std/assert";
 import { failed, panicked } from "./accessors.ts";
-import { Cancelled, Failed, type FiberError, Panicked } from "./core.ts";
+import { Canceled, Failed, type FiberError, Panicked } from "./core.ts";
 
 Deno.test("failed is Some for Failed only", () => {
 	/** The effect's typed error. */
@@ -14,7 +14,7 @@ Deno.test("failed is Some for Failed only", () => {
 
 	// Given: a Failed fiber error and another kind
 	const held: FiberError<string> = Failed(ERROR);
-	const other: FiberError<string> = Cancelled();
+	const other: FiberError<string> = Canceled();
 
 	// When: each is read for the typed error
 	const some = failed(held);
@@ -27,7 +27,7 @@ Deno.test("failed is Some for Failed only", () => {
 		"a Failed fiber error should give the typed error",
 	);
 
-	assert(isNone(none), "a Cancelled fiber error should give None");
+	assert(isNone(none), "a Canceled fiber error should give None");
 });
 
 Deno.test("panicked is Some for Panicked only", () => {

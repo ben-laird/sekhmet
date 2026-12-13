@@ -1,7 +1,7 @@
 /**
  * `@sekhmet/effect` fibers driven by `@sekhmet/dispatch` signals. A fiber
  * waits on a `DispatchSignal` through `whenDispatched`, with the listener's
- * `Unsubscribe` as its async work's cleanup, so cancelling the fiber
+ * `Unsubscribe` as its async work's cleanup, so canceling the fiber
  * unsubscribes it. A platform `AbortSignal` from `toAbortSignal` cancels
  * another fiber. Under the `sync` schedule, a finalizer that dispatches
  * again runs re-entrantly, and the fiber it wakes completes before the
@@ -14,7 +14,7 @@ import { DispatchController, type DispatchSignal } from "@sekhmet/dispatch";
 import { Async, Ready } from "@sekhmet/effect/continuation";
 import { Effect } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
-import { Cancelled } from "@sekhmet/effect/fiber-error";
+import { Canceled } from "@sekhmet/effect/fiber-error";
 import { sync } from "@sekhmet/effect/scheduler";
 import { Some } from "@sekhmet/enum/option";
 import { Err, Ok } from "@sekhmet/enum/result";
@@ -23,7 +23,7 @@ import {
 	effectRuntime,
 	fiberToVow,
 	recordingPanicRuntime,
-	untilCancelled,
+	untilCanceled,
 } from "../support/mod.ts";
 
 /** The order a worker receives. */
@@ -96,21 +96,21 @@ Deno.test("a fiber waiting on a dispatch signal resumes with the dispatched valu
 	assertEquals(reported, [], "nothing should panic on the way");
 });
 
-Deno.test("an AbortSignal from toAbortSignal cancels a fiber, and cancelling a waiting fiber unsubscribes its listener", () => {
+Deno.test("an AbortSignal from toAbortSignal cancels a fiber, and canceling a waiting fiber unsubscribes its listener", () => {
 	// Given: an app's shutdown controller, and its signal for the platform
 	const { panics, reported } = recordingPanicRuntime();
 	const shutdown = new DispatchController<string>({ panics });
 	const abort = shutdown.signal.toAbortSignal();
 	const runtime = effectRuntime(sync());
 
-	// Given: a worker waiting on orders, and a server running until cancelled
+	// Given: a worker waiting on orders, and a server running until canceled
 	const orders = new DispatchController<string>({ panics });
 	const unsubscribed: boolean[] = [];
 	const worker = fork(
 		runtime,
 		awaitDispatch({ signal: orders.signal, unsubscribed }),
 	);
-	const server = fork(runtime, untilCancelled({ onCancel: () => undefined }));
+	const server = fork(runtime, untilCanceled({ onCancel: () => undefined }));
 	const workerResult = fiberToVow(worker);
 	const serverResult = fiberToVow(server);
 
@@ -126,20 +126,20 @@ Deno.test("an AbortSignal from toAbortSignal cancels a fiber, and cancelling a w
 	shutdown.dispatch(SHUTDOWN);
 	orders.dispatch(ORDER);
 
-	// Then: both fibers were cancelled
+	// Then: both fibers were canceled
 	assertEquals(
 		serverResult.poll().expectReady("the abort should cancel the server"),
-		Err(Cancelled()),
+		Err(Canceled()),
 		"the AbortSignal should cancel the server fiber",
 	);
 
 	assertEquals(
 		workerResult.poll().expectReady("the shutdown should cancel the worker"),
-		Err(Cancelled()),
+		Err(Canceled()),
 		"the shutdown should cancel the waiting worker",
 	);
 
-	// Then: cancelling the worker unsubscribed its listener, so the late
+	// Then: canceling the worker unsubscribed its listener, so the late
 	// order reached no one
 	assertEquals(
 		unsubscribed,
