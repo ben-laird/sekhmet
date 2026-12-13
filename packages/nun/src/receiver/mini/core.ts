@@ -10,14 +10,16 @@ import { isSome, unwrap } from "@sekhmet/enum/option/mini";
 import type { Lifetime } from "@sekhmet/lifetime";
 import { type Outcome, resume } from "@sekhmet/panic/outcome/mini";
 import type { Sealed, sealed } from "@sekhmet/primordials/seal";
-import { Struct } from "@sekhmet/primordials/struct";
+import { Struct, type struct } from "@sekhmet/primordials/struct";
 import { type Vow, vowWithResolver } from "@sekhmet/vow/mini";
 import type { Ending } from "@/src/ending/mini/core.ts";
 import { installDispose } from "@/src/kernel/dispose.ts";
 import {
+	type Held,
 	installReceiver,
 	openReceiver,
 	RECEIVER_PLACEHOLDER,
+	type ReceiverKernel,
 } from "@/src/kernel/seal.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
 import type { Subscription } from "@/src/subscription/mini/subscription.ts";
@@ -30,11 +32,28 @@ import { errOf } from "./failure.ts";
  * (its node's way to observe, its census, audience, lifetime, panic
  * runtime, closer and tracer), so neither `getStructParams`, symbol keys
  * nor spread params reach them, and a receiver never leads back to its
- * node's write side (nun R32).
+ * node's write side (nun R32). Its type names what the box holds, so nun
+ * opens a receiver's box as its own `T` and `R`; a box made before the
+ * receiver's real one opens to nothing, hence `undefined`.
+ *
+ * @template T The type of the receiver's values
+ * @template R The type of its end
  */
-export interface ReceiverParams {
+export interface ReceiverParams<out T, out R> {
 	/** The receiver's box, which opens for this receiver alone. */
-	readonly [sealed]: Sealed;
+	readonly [sealed]: Sealed<Held<ReceiverKernel<T, R>> | undefined>;
+}
+
+/**
+ * A receiver's struct slot, typed by its own `T` and `R` and read-only,
+ * so the receiver stays covariant in both (nun R32).
+ *
+ * @template T The type of the values
+ * @template R The type of the end
+ */
+export interface Receiver<out T, out R = Ending> {
+	/** The receiver's params: its one sealed box. */
+	readonly [struct]: ReceiverParams<T, R>;
 }
 
 /**
@@ -74,7 +93,10 @@ export interface ReceiverParams {
  * assertEquals(heard, [42]);
  * ```
  */
-export class Receiver<out T, out R = Ending> extends Struct<ReceiverParams> {
+// biome-ignore lint/suspicious/noUnsafeDeclarationMerging: the merged interface types the struct slot by the receiver's own parameters, since isolatedDeclarations forbids a computed class key
+export class Receiver<out T, out R = Ending> extends Struct<
+	ReceiverParams<unknown, unknown>
+> {
 	/**
 	 * Internal: nun builds every receiver, from params only its own code
 	 * makes. Anything else, another receiver's params or a spread of them
@@ -82,7 +104,7 @@ export class Receiver<out T, out R = Ending> extends Struct<ReceiverParams> {
 	 *
 	 * @param params What nun built the receiver from
 	 */
-	constructor(params: ReceiverParams) {
+	constructor(params: ReceiverParams<T, R>) {
 		// Struct assigns what it is given, which a planted setter would hear
 		super(RECEIVER_PLACEHOLDER);
 		installReceiver({ view: this, params });

@@ -186,7 +186,10 @@ capability, and nothing in one can be changed (frozen all the way down).
    `readonly` is TypeScript's alone: with a plain `this[sealed] = box`, anyone
    holding a shared value can swap its box for one of their own and rebind it
    for every other holder. Fill the slot with `sealInto({ target, box })`,
-   once, and declare it with `declare readonly [sealed]: Sealed`.
+   once, and declare it with `declare readonly [sealed]: Sealed<Kernel>`, naming
+   what the box holds: `Sealed<out T>` is covariant, and `unseal` gives back
+   the type the box names, so a `View<out T>` whose slot is a
+   `Sealed<Kernel<T>>` opens to a `Kernel<T>` with no cast.
 
    The kernel a slot's type names stays unexported: readiness's doc lint
    skips a `private-type-ref` from a sealed slot's own line (a member keyed

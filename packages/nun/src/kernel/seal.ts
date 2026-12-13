@@ -102,16 +102,19 @@ export interface SinkKernel {
 }
 
 /** A kernel, and the one view it belongs to, so a Proxy or a copy fails. */
-interface Held<K> {
+export interface Held<K> {
 	readonly kernel: K;
 	readonly view: object | undefined;
 }
 
 /** What a receiver's constructor takes: a kernel no user can make. */
-const receiverSeeds: Sealer<ReceiverKernel<unknown, unknown>> = sealer();
+const receiverSeeds: Sealer<
+	Held<ReceiverKernel<unknown, unknown>> | undefined
+> = sealer();
 
 /** Receivers' boxes, each in the receiver's struct params. */
-const receivers: Sealer<Held<ReceiverKernel<unknown, unknown>>> = sealer();
+const receivers: Sealer<Held<ReceiverKernel<unknown, unknown>> | undefined> =
+	sealer();
 
 /** The placeholder's sealer, which seals nothing and is never opened. */
 const placeholders: Sealer<undefined> = sealer();
@@ -123,7 +126,7 @@ const placeholders: Sealer<undefined> = sealer();
  * for the struct key (Struct assigns its params, so such a setter hears
  * them) only ever hears this, never a receiver's seeds (nun R32).
  */
-export const RECEIVER_PLACEHOLDER: ReceiverParams = freeze({
+export const RECEIVER_PLACEHOLDER: ReceiverParams<never, never> = freeze({
 	[sealed]: placeholders.seal(undefined),
 });
 
@@ -180,9 +183,26 @@ function isKeyed(value: unknown): value is object {
 	);
 }
 
-/** What a value holds under `sealed`, read once; `undefined` for a primitive. */
-function boxOf(holder: unknown): unknown {
+/**
+ * What a value holds under `sealed`, read once, typed by what the value's
+ * own type says it holds; `undefined` for a primitive. A forged value can
+ * hold anything there, so its sealer's `unseal` checks it.
+ */
+function boxOf<K>(
+	holder: { readonly [sealed]?: Sealed<K> } | undefined,
+): Sealed<K> | undefined {
 	return isKeyed(holder) ? get(holder, sealed) : undefined;
+}
+
+/** What a box holds, if `sealer` made it; `undefined` for no box. */
+function opened<F, U extends F>({
+	sealer,
+	box,
+}: {
+	readonly sealer: Sealer<F>;
+	readonly box: Sealed<U> | undefined;
+}): U | undefined {
+	return box === undefined ? undefined : sealer.unseal(box);
 }
 
 /** The kernel, if the box held one for this very view. */
@@ -205,8 +225,13 @@ function kernelFor<K>({
  */
 export function receiverParams<T, R>(
 	kernel: ReceiverKernel<T, R>,
-): ReceiverParams {
-	return freeze({ [sealed]: receiverSeeds.seal(kernel) });
+): ReceiverParams<T, R> {
+	return freeze({
+		[sealed]: receiverSeeds.seal<Held<ReceiverKernel<T, R>>>({
+			kernel,
+			view: undefined,
+		}),
+	});
 }
 
 /**
@@ -217,19 +242,26 @@ export function receiverParams<T, R>(
  *
  * @param options The receiver being built, and the params it was given
  */
-export function installReceiver({
+export function installReceiver<T, R>({
 	view,
 	params,
 }: {
 	readonly view: object;
-	readonly params: unknown;
+	readonly params: ReceiverParams<T, R>;
 }): void {
-	const kernel = receiverSeeds.unseal(boxOf(params));
+	// A seed belongs to no view yet
+	const kernel = kernelFor({
+		held: opened({ sealer: receiverSeeds, box: boxOf(params) }),
+		view: undefined,
+	});
 	if (kernel === undefined) {
 		foreignView({ accepts: ["Receiver"], given: params });
 	}
 	const slot = {};
-	sealInto({ target: slot, box: receivers.seal(freeze({ kernel, view })) });
+	sealInto({
+		target: slot,
+		box: receivers.seal<Held<ReceiverKernel<T, R>>>(freeze({ kernel, view })),
+	});
 	defineProperty(view, struct, {
 		value: freeze(slot),
 		writable: false,
@@ -244,11 +276,14 @@ export function installReceiver({
  * @param view Any value
  * @returns Its kernel, or `undefined`
  */
-export function tryReceiver(
-	view: unknown,
-): ReceiverKernel<unknown, unknown> | undefined {
+export function tryReceiver<T, R>(view: {
+	readonly [struct]?: ReceiverParams<T, R>;
+}): ReceiverKernel<T, R> | undefined {
 	const params = isKeyed(view) ? get(view, struct) : undefined;
-	return kernelFor({ held: receivers.unseal(boxOf(params)), view });
+	return kernelFor({
+		held: opened({ sealer: receivers, box: boxOf(params) }),
+		view,
+	});
 }
 
 /**
@@ -262,22 +297,7 @@ export function openReceiver<T, R>(view: Receiver<T, R>): ReceiverKernel<T, R> {
 	if (kernel === undefined) {
 		return foreignView({ accepts: ["Receiver"], given: view });
 	}
-	return receiverKernelOf({ kernel, view });
-}
-
-/**
- * The kernel of a receiver of `T` and `R`. Its box was sealed by its own
- * constructor from params built for those types, which a sealer, one per
- * kind of view rather than per type, can't carry: this is the one place
- * nun asserts it.
- */
-function receiverKernelOf<T, R>({
-	kernel,
-}: {
-	readonly kernel: ReceiverKernel<unknown, unknown>;
-	readonly view: Receiver<T, R>;
-}): ReceiverKernel<T, R> {
-	return kernel as ReceiverKernel<T, R>;
+	return kernel;
 }
 
 /**
@@ -315,8 +335,13 @@ export function frozen<V extends object>(view: V): V {
  * @param view Any value
  * @returns Its kernel, or `undefined`
  */
-export function trySender(view: unknown): SenderKernel<never> | undefined {
-	return kernelFor({ held: senders.unseal(boxOf(view)), view });
+export function trySender<T>(view: {
+	readonly [sealed]?: Sealed<Held<SenderKernel<T>>>;
+}): SenderKernel<T> | undefined {
+	return kernelFor({
+		held: opened({ sealer: senders, box: boxOf(view) }),
+		view,
+	});
 }
 
 /**
@@ -330,20 +355,7 @@ export function openSender<T>(view: Sender<T>): SenderKernel<T> {
 	if (kernel === undefined) {
 		return foreignView({ accepts: ["Sender"], given: view });
 	}
-	return senderKernelOf({ kernel, view });
-}
-
-/**
- * The kernel of a sender of `T`, sealed by its own constructor; as with
- * {@linkcode receiverKernelOf}, the one place nun asserts its type.
- */
-function senderKernelOf<T>({
-	kernel,
-}: {
-	readonly kernel: SenderKernel<never>;
-	readonly view: Sender<T>;
-}): SenderKernel<T> {
-	return kernel as SenderKernel<T>;
+	return kernel;
 }
 
 /**
@@ -352,7 +364,7 @@ function senderKernelOf<T>({
  */
 export interface PendingSink {
 	/** The box to put under the sink's `sealed` key. */
-	readonly box: Sealed;
+	readonly box: Sealed<Held<SinkKernel>>;
 	/** Ties the box to the sink built around it. */
 	readonly bind: (sink: object) => void;
 }
@@ -383,6 +395,8 @@ export function pendingSink(kernel: SinkKernel): PendingSink {
  * @param view Any value
  * @returns Its kernel, or `undefined`
  */
-export function trySink(view: unknown): SinkKernel | undefined {
-	return kernelFor({ held: sinks.unseal(boxOf(view)), view });
+export function trySink(view: {
+	readonly [sealed]?: Sealed<Held<SinkKernel>>;
+}): SinkKernel | undefined {
+	return kernelFor({ held: opened({ sealer: sinks, box: boxOf(view) }), view });
 }

@@ -149,10 +149,15 @@ import {
 	type Sealed,
 } from "@sekhmet/primordials/seal";
 
-const kernels = sealer<{ readonly deliver: (value: number) => void }>();
+interface Kernel {
+	readonly deliver: (value: number) => void;
+}
+
+const kernels = sealer<Kernel>();
 
 class View {
-	declare readonly [sealed]: Sealed;
+	// The box's type names what it holds
+	declare readonly [sealed]: Sealed<Kernel>;
 
 	constructor(deliver: (value: number) => void) {
 		sealInto({ target: this, box: kernels.seal({ deliver }) });
@@ -161,13 +166,15 @@ class View {
 
 const view = new View(() => {});
 const box = view[sealed];
+// A box built through the constructor a box names, as any code can
+const rebuilt: Sealed<Kernel> = Reflect.construct(box.constructor, []);
 
 assertEquals(
 	[
 		kernels.unseal(box) !== undefined,
 		kernels.unseal({ ...view }[sealed]) !== undefined,
 		kernels.unseal(new Proxy(box, {})),
-		kernels.unseal(Reflect.construct(box.constructor, [])),
+		kernels.unseal(rebuilt),
 	],
 	[true, true, undefined, undefined],
 	"the box, and a copy of the value carrying it, should open; a Proxy or a new box should not",
@@ -180,7 +187,7 @@ assertEquals(
   state.
 - **Nothing made to look like a box opens.** Not a Proxy of a real box, an
   object with its prototype, or a box built through `box.constructor`, which
-  is the empty `Sealed` class.
+  is the `Sealed` base class.
 - **A copied box grants what holding the value already did.** Spreading a
   value copies the box itself, not what's in it.
 - **The slot stays put.** A value is often shared, so whoever holds it must

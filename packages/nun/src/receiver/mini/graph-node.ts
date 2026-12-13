@@ -7,7 +7,7 @@
 import type { GraphNode } from "@/src/graph/mini/graph.ts";
 import { miniNodeOf } from "@/src/graph/mini/handle.ts";
 import { foreignView, tryReceiver, trySink } from "@/src/kernel/seal.ts";
-import type { Receiver } from "./core.ts";
+import { Receiver } from "./core.ts";
 import type { OperatorSink } from "./operator.ts";
 
 /**
@@ -53,9 +53,13 @@ import type { OperatorSink } from "./operator.ts";
 export function graphNode(
 	view: Receiver<unknown, unknown> | OperatorSink<never, never>,
 ): GraphNode {
-	const receiver = tryReceiver(view);
-	if (receiver !== undefined) {
-		return miniNodeOf(receiver.census.place());
+	// A class check only routes the view; opening its box is the proof
+	if (view instanceof Receiver) {
+		const receiver = tryReceiver(view);
+		if (receiver !== undefined) {
+			return miniNodeOf(receiver.census.place());
+		}
+		return foreignView({ accepts: ["Receiver", "OperatorSink"], given: view });
 	}
 	const sink = trySink(view);
 	if (sink !== undefined) {

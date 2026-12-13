@@ -17,7 +17,7 @@ import {
 	type Ending,
 } from "@/src/ending/mini/core.ts";
 import { installDispose } from "@/src/kernel/dispose.ts";
-import { sealSender } from "@/src/kernel/seal.ts";
+import { type Held, type SenderKernel, sealSender } from "@/src/kernel/seal.ts";
 import type { Presence } from "@/src/presence/mini/core.ts";
 import type { Receiver } from "@/src/receiver/mini/core.ts";
 import { Ended, Next, type Signal } from "@/src/signal/mini/core.ts";
@@ -83,10 +83,9 @@ export interface Audience {
  *
  * @template T The type of the values it sends
  */
-// biome-ignore lint/correctness/noUnusedVariables: a merged interface repeats the class's type parameters
 export interface Sender<in T> {
 	/** The sender's box, which opens for this sender alone. */
-	readonly [sealed]: Sealed;
+	readonly [sealed]: Sealed<Held<SenderKernel<T>>>;
 }
 
 /**

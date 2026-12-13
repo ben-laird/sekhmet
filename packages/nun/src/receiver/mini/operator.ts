@@ -7,6 +7,7 @@
 
 import type { Outcome } from "@sekhmet/panic/outcome/mini";
 import type { Sealed, sealed } from "@sekhmet/primordials/seal";
+import type { Held, SinkKernel } from "@/src/kernel/seal.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
 import type { Receiver } from "./core.ts";
 import { miniSink, operate } from "./operate.ts";
@@ -45,7 +46,7 @@ export interface OperatorSink<in T, in R> {
 	 * in the event graph, which mini's `graphNode` and main's `meta.node()`
 	 * turn into a handle (nun R32). A sink is frozen.
 	 */
-	readonly [sealed]: Sealed;
+	readonly [sealed]: Sealed<Held<SinkKernel>>;
 }
 
 /**

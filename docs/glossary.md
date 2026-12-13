@@ -344,7 +344,7 @@ to, and never one of its [intrinsics](#intrinsics).
 
 ### Sealer
 
-`sealer<T>()`, from `@sekhmet/primordials/seal`: a pair of functions over a
+`sealer<F>()`, from `@sekhmet/primordials/seal`: a pair of functions over a
 private brand of its own. `seal` puts a value in a [sealed box](#sealed-box);
 `unseal` opens only the boxes that sealer made, returning `undefined` for
 anything else. Each package keeps its sealers private, so the mechanism is
@@ -353,7 +353,7 @@ public and no instance of it is (see
 
 ### Sealed box
 
-`Sealed`: what a [sealer](#sealer)'s `seal` returns, a frozen object with no
+`Sealed<T>`: what a [sealer](#sealer)'s `seal` returns, holding a `T`, a frozen object with no
 own properties, held by a value in its slot, the registered `sealed` key,
 which `sealInto` makes impossible to write, redefine or delete. Only the
 sealer that made it opens it: not a Proxy of it, a forged look-alike, another
