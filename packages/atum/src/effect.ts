@@ -62,7 +62,9 @@ export interface Effect {
  * - **Once per change.** However many of its sources a write reaches, the
  *   effect is queued once, and runs once the outermost write or `batch`
  *   returns, after every memo it reads is consistent: it never sees half
- *   of a change.
+ *   of a change. The exception is an effect made in another's run: queued
+ *   in the same pass as its parent, it may run once before the parent's
+ *   re-run disposes it.
  * - **Panics are isolated.** A body that panics ends the effect
  *   `Panicked`, reported once by the realm's boundary; its siblings run.
  * - **Owned.** Each run gets a child lifetime that the next run ends

@@ -67,9 +67,9 @@ Each computation has a **colour**:
 - `Dirty`: a signal it read changed; recompute.
 
 A mark from a signal makes its reader `Dirty`; a mark from a memo makes it
-`Check`. A `Clean` memo that is marked forwards one mark to its own readers;
-a memo already marked forwards nothing. A marked effect queues itself on
-the realm, once.
+`Check`. A marked memo forwards one mark to its own readers, then nothing
+more until a read refreshes it. A marked effect queues itself on the realm,
+once until it runs.
 
 Because marking only ever moves a colour up, the order nun delivers in no
 longer matters. In the diamond, `s`'s mark reaches `a` (now `Dirty`, which
@@ -111,6 +111,12 @@ assertEquals(pairs, ["10,100", "20,200"]);
 
 Values never travel through nun. They stay in the cells, and a computation
 reads them only after every mark has landed, so it can't see half a change.
+
+One gap is left until owners order the flush (a later phase): an effect made
+inside another effect's run, queued in the same pass as its parent, can run
+once before the parent's re-run disposes it. Nothing it reads is
+half-updated, but it may run for a change its parent would have stopped it
+seeing.
 
 ## Why the pull asks in order
 

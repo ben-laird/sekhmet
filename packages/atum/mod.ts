@@ -6,7 +6,9 @@
  *   from what it reads, lazily, and caches it. Both read with `get()`
  *   (tracked) or `peek()` (untracked).
  * - **Effects.** An `effect` re-runs when something it read changed, once
- *   per change, never seeing half of one, and ends `Panicked` on its own
+ *   per change, never seeing half of one (an effect nested in another's
+ *   run may run once before its parent's re-run disposes it), and ends
+ *   `Panicked` on its own
  *   if its body panics. Effects are owned: a `root`, or the run of the
  *   effect they were made in.
  * - **Push marks, pull values.** A write sends a `void` mark down nun's

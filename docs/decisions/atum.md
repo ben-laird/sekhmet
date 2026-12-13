@@ -20,8 +20,9 @@ memo) owns a nun `channel<void>`, and a computation (a memo or an effect)
 depends on a cell by subscribing to it, so an edge exists exactly when a nun
 subscription does. A write stores the value in the cell, ticks its version,
 and sends one mark; marks colour readers `Dirty` (from a signal) or `Check`
-(from a memo), a marked memo forwards one mark and an already-marked one
-forwards nothing, and a marked effect queues itself. When the outermost
+(from a memo), a marked memo forwards one mark and then nothing until a
+read refreshes it, and a marked effect queues itself once until it runs.
+When the outermost
 write or batch returns, the realm flushes: each queued effect pulls, asking
 its sources in the order it last read them whether their versions moved on,
 and runs only if one did. Values never travel through nun.
@@ -99,21 +100,30 @@ holds, so a kept source never drops to zero observers.
 
 ### P2. A read of another realm's cell isn't detected
 
-The design makes it a panic. With no module-level state, a cell of realm B
-looks only at B's frame, which has no reader, so a read of it inside a
-computation of realm A is silently untracked. Detecting it needs a shared
-"current reader" across realms, which is module state. Options: accept and
-document it (the current state), or give computations a token the read
-compares, which needs a cell to know every realm's frame.
+Owner-confirmed (2026-12-12). The design makes it a panic. With no
+module-level state, a cell of realm B looks only at B's frame, which has no
+reader, so a read of it inside a computation of realm A is silently
+untracked. Detecting it needs module state (a shared "current reader"), a
+read that passes the reader through (an explicit `get(reader)`, rejected in
+the design's OQ-4), or an opt-in shared realm group, which isn't built. The
+README documents the limitation under "Not yet".
 
 ### P3. A runaway flush drops its queue and resets the dropped effects
 
-At the cap, the flush empties its queue, resets each dropped effect to
-`Clean` (so a later change queues it again), and panics with
+Owner-confirmed (2026-12-12). At the cap, the flush empties its queue, resets
+each dropped effect so a later change queues it again, and panics with
 `atum/RunawayFlush` to whoever triggered the flush: the writer, or the
-caller of `scheduleFlush`'s callback. The alternative is to end every dropped
-effect `Panicked` with the runaway panic, which isolates the cycle but
-reports one panic in several places.
+caller of `scheduleFlush`'s callback. The alternative was to end every
+dropped effect `Panicked` with the runaway panic, which isolates the cycle
+but reports one panic in several places.
+
+How the reset works (fixed after review): an effect queues once until it
+runs (a `queued` flag), and a memo forwards one mark until a read refreshes
+it (a `forwarded` flag), rather than either acting only on its move from
+`Clean`. A dropped effect keeps the colour it was marked with, clears
+`queued`, and clears `forwarded` on every marked memo upstream of it, so no
+memo is left marked with no one to pull it, and the next write reaches the
+effect.
 
 ### P4. A detached memo validates against a write clock
 
@@ -142,12 +152,22 @@ effect has closed its edges first.
 it ended. The root leaves out the constructors, since `Panicked` is also an
 `Outcome`'s.
 
-### P8. A throwing memo propagates, stays `Dirty`, and retries
+### P8. A throwing memo propagates, drops its cache, and retries
 
 Phase 5 caches a `Panicked` in the memo. Until then a compute that throws
 propagates to its reader (an effect's boundary catches it and ends that
-effect), the memo stays `Dirty` with every source it had or read, and the
-next read recomputes.
+effect), and the memo stays `Dirty` with every source it had or read and
+**no cache**, attached or detached, so the next read recomputes (keeping the
+stamps of a throwing run used to let a detached memo serve its stale cache).
+Its next compute gets `None` as the previous value, and whatever value it
+computes ticks the version, even one equal to the value before the throw,
+so its readers rerun.
+
+A read that throws is still tracked, so an effect that catches a memo's
+throw keeps the memo as a source and hears it recover. A source that throws
+while a reader validates it counts as changed: the reader reruns and meets
+the throw in its own read. The cost until phase 5: that throwing compute
+runs twice, once in the validation and once in the reader's read.
 
 ### P9. The validation pull runs inside the effect's boundary
 
@@ -173,13 +193,18 @@ not an `Enum` class; it never leaves the package.
 ### P13. `Realm` is a `Struct` over internal state
 
 Like nun's `Receiver` over `ReceiverParams`, which no public path exports;
-the private-type-ref is allowlisted (#11).
+the private-type-refs (`ATUM_PRIVATE_TYPE_REFS` in
+`scripts/ci/src/readiness/allowlisted.ts`, under #11) are owner-accepted
+(2026-12-12).
 
-### P14. A transaction level that throws closes without flushing
+### P14. A transaction level that throws still flushes, then rethrows
 
-What it queued waits for the next flush. This is internal: the docs promise
-nothing about a `batch` whose body throws, since a transactions framework
-(#345) may make it roll back.
+Owner decision (2026-12-12), interim. A `batch` (or any transaction level)
+whose body throws flushes its queued effects in a `finally`, as Solid does,
+when it is the outermost level, then the throw propagates. Once seshat
+drives atum's batch (#345, phase 6), a throwing body rolls its writes back
+instead, superseding this. The public docs say only that the batch's effects
+still run if its body throws, and that this will become a rollback.
 
 ## Seams for later
 
@@ -195,9 +220,12 @@ nothing about a `batch` whose body throws, since a transactions framework
 
 ## Deferred
 
-- Phase 3: dynamic-dependency tests (a branch switching, counted through
-  `audience(...).observers()`); the rewiring itself is built, since a run
-  that drops a read must close its edge for phases 1 and 2 to be correct.
+- Phase 3: the rest of dynamic dependencies. The rewiring is built, since a
+  run that drops a read must close its edge for phases 1 and 2 to be
+  correct, and `src/edges.test.ts` counts it through nun's observers: a
+  switched branch closes the old edge, a shared lazy upstream stays attached
+  while its readers swap, a memo detaches with its cache, and an effect that
+  ends its own owner mid-run closes the edges that run opened.
 - Phase 4: `eagerMemo`, owner ordering (a nested effect queued in the same
   pass as its parent may run before the parent's re-run disposes it), and
   lazy detach and restart counted through nun's audience.

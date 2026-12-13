@@ -59,8 +59,8 @@ says why each term is shaped the way it is.
 - **Colour** (`Clean`, `Check`, `Dirty`): what a computation knows about
   its sources. A mark from a signal makes it `Dirty` (it must recompute); a
   mark from a memo makes it `Check` (it must ask that memo first). Marking
-  only moves a colour up, and a computation that was already marked
-  forwards nothing.
+  only moves a colour up; a marked memo forwards one mark, then nothing
+  until a read refreshes it, and a marked effect queues once until it runs.
 - **Push and pull**: a write _pushes_ marks down the edges; a read _pulls_,
   asking each source in the order it was last read whether its version
   moved on, and recomputing only if one did.

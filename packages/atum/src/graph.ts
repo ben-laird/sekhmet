@@ -1,7 +1,7 @@
 /**
  * Internal: push marks down, pull to validate. A write marks its readers
  * through nun (a signal's readers `Dirty`, a memo's `Check`); a marked
- * memo forwards one mark and an already-marked one forwards nothing. A
+ * memo forwards one mark, then nothing until a read refreshes it. A
  * read pulls: a `Check` computation refreshes its sources in the order it
  * last read them, and recomputes only if one's version changed.
  *
