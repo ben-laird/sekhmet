@@ -3,7 +3,7 @@
  * call in flight, and how parallel jobs share one half-open breaker's single
  * trial. The scenarios exercise `@sekhmet/breaker` guarding one of its
  * recoveries, called from `@sekhmet/job` jobs whose run is
- * cancelled by an `@sekhmet/lifetime` app ending.
+ * canceled by an `@sekhmet/lifetime` app ending.
  */
 
 import {
@@ -23,7 +23,7 @@ import { fail, fromPromise, type Recovery } from "@sekhmet/breaker/recovery";
 import { FailedOpen } from "@sekhmet/enum/failure-mode";
 import * as result from "@sekhmet/enum/result";
 import {
-	Cancelled,
+	Canceled,
 	defineJobs,
 	type JobEnd,
 	type Roots,
@@ -157,7 +157,7 @@ interface InFlightQuote {
  * A quote call behind `breaker` whose repair waits on the call's signal and
  * rejects with its reason, as a well-behaved dependency client does.
  */
-function quoteCallThatWaitsUntilCancelled({
+function quoteCallThatWaitsUntilCanceled({
 	breaker,
 	panics,
 }: {
@@ -265,8 +265,8 @@ function quoteCallWithCachedFallback({
 
 /**
  * A job that prices one item through the shared guarded call, then gives up
- * with the signal's reason if the run was cancelled meanwhile, so it ends
- * `Cancelled` rather than with a result nobody waits for.
+ * with the signal's reason if the run was canceled meanwhile, so it ends
+ * `Canceled` rather than with a result nobody waits for.
  */
 function quoteJob({
 	sku,
@@ -310,7 +310,7 @@ function oneQuoteJobPerSku({
 	return Object.fromEntries(skus.map((sku) => [sku, quoteOf(sku)]));
 }
 
-Deno.test("an app ending during a guarded call trips the breaker, since the cancelled call counts as a failure", async () => {
+Deno.test("an app ending during a guarded call trips the breaker, since the canceled call counts as a failure", async () => {
 	// Given: a breaker one failure from tripping
 	/** Failures in a row that trip the breaker. */
 	const TRIP_THRESHOLD = 3;
@@ -323,8 +323,8 @@ Deno.test("an app ending during a guarded call trips the breaker, since the canc
 		clock,
 	});
 
-	// Given: a guarded quote call that waits until it is cancelled
-	const { fetchQuote, calling } = quoteCallThatWaitsUntilCancelled({
+	// Given: a guarded quote call that waits until it is canceled
+	const { fetchQuote, calling } = quoteCallThatWaitsUntilCanceled({
 		breaker,
 		panics,
 	});
@@ -346,11 +346,11 @@ Deno.test("an app ending during a guarded call trips the breaker, since the canc
 	const ended = await app.end(SHUTDOWN).wait();
 	const report = (await running).unwrap();
 
-	// Then: the job ends Cancelled
+	// Then: the job ends Canceled
 	assertEquals(
 		report.outcomes.quote,
-		Cancelled(),
-		"the job should end Cancelled when the app ends during its call",
+		Canceled(),
+		"the job should end Canceled when the app ends during its call",
 	);
 
 	// Then: the guarded call failed with the shutdown's reason
@@ -366,7 +366,7 @@ Deno.test("an app ending during a guarded call trips the breaker, since the canc
 	assertEquals(
 		breaker.state(),
 		Open(clock()),
-		"the breaker currently opens on a call cancelled by the app ending",
+		"the breaker currently opens on a call canceled by the app ending",
 	);
 
 	assert(ended.isOk(), "the app's teardown should succeed");
@@ -440,11 +440,11 @@ Deno.test("a trial whose repair ignores the signal holds the half-open slot past
 		"the guarded call should settle with the late reply",
 	);
 
-	// Then: the job, cancelled meanwhile, ends Cancelled with the result unused
+	// Then: the job, canceled meanwhile, ends Canceled with the result unused
 	assertEquals(
 		report.outcomes.quote,
-		Cancelled(),
-		"the job should end Cancelled, since the run was cancelled before its call settled",
+		Canceled(),
+		"the job should end Canceled, since the run was canceled before its call settled",
 	);
 
 	assertEquals(

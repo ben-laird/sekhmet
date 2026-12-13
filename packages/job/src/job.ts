@@ -97,8 +97,8 @@ export interface BoundJob<T> {
  * What a bound job's `runIf` is tested with.
  */
 export interface ShouldRunInput {
-	/** Whether the run has been cancelled */
-	readonly cancelled: boolean;
+	/** Whether the run has been canceled */
+	readonly canceled: boolean;
 	/** The plan, each need replaced by its outcome (or `undefined`) */
 	readonly needs: unknown;
 	/** The settled needs' outcomes, by job name */
@@ -138,10 +138,10 @@ export interface JobRun<M, C> {
 	 */
 	readonly cleanup: Cleanup;
 	/**
-	 * Aborted when the run is cancelled; pass it to `fetch` and friends. A
-	 * job that runs after a cancel (its `runIf` held with `cancelled: true`)
+	 * Aborted when the run is canceled; pass it to `fetch` and friends. A
+	 * job that runs after a cancel (its `runIf` held with `canceled: true`)
 	 * starts with it already aborted. If the body then throws, the job ends
-	 * `Cancelled` only when the throw is the abort itself (this signal's
+	 * `Canceled` only when the throw is the abort itself (this signal's
 	 * `reason`, or an `AbortError`); any other error is `Failed`.
 	 */
 	readonly signal: AbortSignal;
@@ -175,8 +175,8 @@ export interface StepDefinition<U> {
 export interface RunIfInput<M, P> {
 	/** The run's metadata */
 	readonly meta: M;
-	/** Whether the run has been cancelled */
-	readonly cancelled: boolean;
+	/** Whether the run has been canceled */
+	readonly canceled: boolean;
 	/** The plan, each need replaced by its outcome */
 	readonly needs: Resolved<P, "any">;
 }
@@ -235,7 +235,7 @@ export interface JobDefinitionBase<M, P> {
 
 /**
  * A job that runs only when every need succeeded and the run isn't
- * cancelled: the default `runIf`, `success()`. Its `run` gets the needs'
+ * canceled: the default `runIf`, `success()`. Its `run` gets the needs'
  * values.
  *
  * @template M The run's metadata type
@@ -256,7 +256,7 @@ export interface SuccessJobDefinition<M, C, P, T>
 
 /**
  * A job that may run whatever its needs' outcomes were: its `runIf` is
- * `failure()`, `cancelled()`, `always()`, or a hand-written predicate. Its
+ * `failure()`, `canceled()`, `always()`, or a hand-written predicate. Its
  * `run` gets the needs' `JobEnd`s.
  *
  * @template M The run's metadata type
@@ -267,7 +267,7 @@ export interface SuccessJobDefinition<M, C, P, T>
 export interface AnyJobDefinition<M, C, P, T> extends JobDefinitionBase<M, P> {
 	/**
 	 * When to call `run`, tested once the needs settle. A hand-written one
-	 * runs after a cancel whenever it returns `true` for `cancelled: true`.
+	 * runs after a cancel whenever it returns `true` for `canceled: true`.
 	 */
 	readonly runIf: Condition<"any"> | ((input: RunIfInput<M, P>) => boolean);
 	/** Does the work, given the plan with each need's outcome in its place */
@@ -406,14 +406,14 @@ export function defineJobs<M, C>(factory: ContextFactory<M, C>): JobKit<M, C> {
 					continueOnError,
 					runIf: condition,
 					plan: () => plan?.(planner(meta)) ?? {},
-					shouldRun: ({ cancelled, needs, outcomes }) => {
+					shouldRun: ({ canceled, needs, outcomes }) => {
 						if (runIf === undefined) {
-							return success().test({ cancelled, outcomes });
+							return success().test({ canceled, outcomes });
 						}
 						if (typeof runIf === "function") {
-							return runIf({ meta, cancelled, needs: unerased(needs) });
+							return runIf({ meta, canceled, needs: unerased(needs) });
 						}
-						return runIf.test({ cancelled, outcomes });
+						return runIf.test({ canceled, outcomes });
 					},
 					run: async ({ needs, signal, step, cleanup }) => {
 						const ctx = factory(meta, { job: name, cleanup });

@@ -12,7 +12,7 @@ import {
 import { Succeeded } from "@/src/end/mini/core.ts";
 import {
 	Blocked,
-	Cancelled,
+	Canceled,
 	Finished,
 	type FinishedEvent,
 	JobEvent,
@@ -39,7 +39,7 @@ Deno.test("each constructor builds its variant of JobEvent", () => {
 		Finished({ job: JOB, outcome: Succeeded(0) }),
 		Skipped({ job: JOB }),
 		Blocked({ job: JOB, blockedBy: ["lint"] }),
-		Cancelled({ job: JOB }),
+		Canceled({ job: JOB }),
 	];
 
 	// When: each is read as an enum
@@ -66,7 +66,7 @@ Deno.test("each constructor builds its variant of JobEvent", () => {
 			"Finished",
 			"Skipped",
 			"Blocked",
-			"Cancelled",
+			"Canceled",
 		],
 		"each constructor should build its own kind",
 	);

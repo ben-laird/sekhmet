@@ -1,5 +1,5 @@
 /**
- * Testing a fiber error: `isFailed`, `isCancelled` and `isPanicked`,
+ * Testing a fiber error: `isFailed`, `isCanceled` and `isPanicked`,
  * each payload kind with an `…And` form that also tests what it holds.
  *
  * @module
@@ -25,12 +25,12 @@ import type { FiberError, FiberErrorVariants } from "./core.ts";
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Cancelled, Failed, type FiberError, isFailed } from "@sekhmet/effect/fiber-error/mini";
+ * import { Canceled, Failed, type FiberError, isFailed } from "@sekhmet/effect/fiber-error/mini";
  *
  * const error: string = "not found";
  *
  * const held: FiberError<string> = Failed(error);
- * const other: FiberError<string> = Cancelled();
+ * const other: FiberError<string> = Canceled();
  *
  * assertEquals(isFailed(held), true);
  * assertEquals(isFailed(other), false);
@@ -95,32 +95,32 @@ export function isFailedAnd<T>(
 }
 
 /**
- * Checks whether a fiber error is `Cancelled`: the fiber was cancelled before it completed.
+ * Checks whether a fiber error is `Canceled`: the fiber was canceled before it completed.
  *
  * Narrows the variant.
  *
  * @template T The typed error
  * @param self The fiber error to check
- * @returns Whether it is `Cancelled`
+ * @returns Whether it is `Canceled`
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { Cancelled, type FiberError, isCancelled, Panicked } from "@sekhmet/effect/fiber-error/mini";
+ * import { Canceled, type FiberError, isCanceled, Panicked } from "@sekhmet/effect/fiber-error/mini";
  *
  * const exception: unknown = new Error("boom");
  *
- * const held: FiberError<string> = Cancelled();
+ * const held: FiberError<string> = Canceled();
  * const other: FiberError<string> = Panicked(exception);
  *
- * assertEquals(isCancelled(held), true);
- * assertEquals(isCancelled(other), false);
+ * assertEquals(isCanceled(held), true);
+ * assertEquals(isCanceled(other), false);
  * ```
  */
-export function isCancelled<T>(
+export function isCanceled<T>(
 	self: FiberError<T>,
-): self is Enum<Isolate<FiberErrorVariants<T>, "Cancelled">> & FiberError<T> {
-	return isolate(self, "Cancelled");
+): self is Enum<Isolate<FiberErrorVariants<T>, "Canceled">> & FiberError<T> {
+	return isolate(self, "Canceled");
 }
 
 /**

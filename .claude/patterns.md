@@ -376,7 +376,7 @@ _Decided by the owner, 2026-11-30 (#110)._
 
 **When two enums in a package share a variant name,** their constructors
 collide in the package's root barrel (job's `JobEnd` and `JobEvent` both
-have `Skipped`, `Blocked` and `Cancelled`; effect's `FiberError` and
+have `Skipped`, `Blocked` and `Canceled`; effect's `FiberError` and
 `EffectError` both have `Failed`). The root leaves the colliding names out
 and exports each enum's class; import the constructors from the enum's own
 subpath (`@sekhmet/job/event`, `@sekhmet/effect/fiber-error`), and say so in
@@ -385,7 +385,7 @@ a comment beside the root's export:
 ```ts ignore
 // packages/job/mod.ts
 // The event constructors live at `@sekhmet/job/event`: `Skipped`, `Blocked`
-// and `Cancelled` would collide with JobEnd's.
+// and `Canceled` would collide with JobEnd's.
 export { JobEvent, type JobEventVariants } from "./src/event/main/mod.ts";
 ```
 

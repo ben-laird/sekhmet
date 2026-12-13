@@ -463,7 +463,7 @@ answered in decisions 10 and 11. Still open:
 - **A row built elsewhere** may carry an extra handler that the machine
   would run (pinned in `src/types.test.ts`): a row's keys are all it has at
   run time.
-- **Deferred:** queue bounds and cancelling queued events (decision 3).
+- **Deferred:** queue bounds and canceling queued events (decision 3).
 
 ## Findings from the breaker (2026-11-21)
 

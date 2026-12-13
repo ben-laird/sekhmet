@@ -56,7 +56,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 
 	/**
 	 * Runs two effects concurrently using fibers and combines their results into a tuple.
-	 * If either effect fails, the other is cancelled and the error is propagated.
+	 * If either effect fails, the other is canceled and the error is propagated.
 	 *
 	 * @template U - Second effect success type
 	 * @param other - The second effect to run in parallel
@@ -89,7 +89,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	/**
 	 * Runs two effects concurrently using fibers and combines their results with a
 	 * function: `zip`, then `map` with `combine`, which is given the pair `zip`
-	 * yields. If either effect fails, the other is cancelled and the error is
+	 * yields. If either effect fails, the other is canceled and the error is
 	 * propagated; `combine` then isn't called. What it throws is captured as
 	 * `ExceptionOccurred`.
 	 *

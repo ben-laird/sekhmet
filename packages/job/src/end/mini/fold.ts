@@ -7,8 +7,8 @@
  * @module
  */
 
-import { Blocked, Cancelled, type JobEnd, Skipped } from "./core.ts";
-import { isCancelled, isSkipped, isUnhealthy } from "./predicates.ts";
+import { Blocked, Canceled, type JobEnd, Skipped } from "./core.ts";
+import { isCanceled, isSkipped, isUnhealthy } from "./predicates.ts";
 
 /**
  * A named {@linkcode JobEnd}, in an ordered list.
@@ -26,7 +26,7 @@ export interface NamedEnd {
  *
  * 1. any unhealthy (`Failed` or `Blocked`): `Blocked`, naming each such
  *    name once, in list order;
- * 2. any `Cancelled`: `Cancelled`;
+ * 2. any `Canceled`: `Canceled`;
  * 3. any `Skipped`: `Skipped`;
  * 4. otherwise every one succeeded: `undefined`.
  *
@@ -40,7 +40,7 @@ export function unmet(
 	if (unhealthy.length > 0) {
 		return Blocked([...new Set(unhealthy.map(({ name }) => name))]);
 	}
-	if (outcomes.some(({ outcome }) => isCancelled(outcome))) return Cancelled();
+	if (outcomes.some(({ outcome }) => isCanceled(outcome))) return Canceled();
 	if (outcomes.some(({ outcome }) => isSkipped(outcome))) return Skipped();
 	return undefined;
 }

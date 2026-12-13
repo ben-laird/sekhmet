@@ -28,7 +28,7 @@ import { fail, fromPromise, type Recovery } from "@sekhmet/breaker/recovery";
 import { DispatchController } from "@sekhmet/dispatch";
 import { None, type Option, Some } from "@sekhmet/enum/option";
 import { Err, Ok, type Result } from "@sekhmet/enum/result";
-import { Cancelled, defineJobs, type Job, runJobs } from "@sekhmet/job";
+import { Canceled, defineJobs, type Job, runJobs } from "@sekhmet/job";
 import { type Adoption, Lifetime, Resource } from "@sekhmet/lifetime";
 import { Adopted, ParentEnded } from "@sekhmet/lifetime/adoption";
 import type { PanicBoundary } from "@sekhmet/panic";
@@ -71,7 +71,7 @@ interface Connection {
 interface PushRequest {
 	/** The service whose image is pushed */
 	readonly service: string;
-	/** Aborts when the deploy is cancelled */
+	/** Aborts when the deploy is canceled */
 	readonly signal: AbortSignal;
 }
 
@@ -100,7 +100,7 @@ interface DeployMeta {
 
 /** What a deploy's cleanup found when it ran. */
 interface CleanupView {
-	/** Why the deploy's run was cancelled */
+	/** Why the deploy's run was canceled */
 	readonly reason: unknown;
 	/** The pool's value, `Some` while the pool is still open */
 	readonly pool: Option<string>;
@@ -160,7 +160,7 @@ interface InFlightPush {
  * A registry push behind `breaker` that waits on the push's signal and
  * rejects with its reason, as a well-behaved registry client does.
  */
-function registryPushThatWaitsUntilCancelled({
+function registryPushThatWaitsUntilCanceled({
 	breaker,
 	panics,
 }: {
@@ -240,7 +240,7 @@ function connectionPool({
  * A job that deploys `service`: it takes a connection and hands it to the
  * app, then pushes the image through the guarded registry, and its cleanup
  * records what it finds. It gives up with its signal's reason once the run
- * is cancelled, so it ends `Cancelled` rather than with work nobody wants.
+ * is canceled, so it ends `Canceled` rather than with work nobody wants.
  */
 function deployJob({
 	service,
@@ -289,8 +289,8 @@ Deno.test("SIGINT mid-deploy cancels every deploy with its cause, waits for thei
 		advance,
 	});
 
-	// Given: a registry push that waits until it is cancelled
-	const { push, pushing } = registryPushThatWaitsUntilCancelled({
+	// Given: a registry push that waits until it is canceled
+	const { push, pushing } = registryPushThatWaitsUntilCanceled({
 		breaker,
 		panics,
 	});
@@ -341,17 +341,17 @@ Deno.test("SIGINT mid-deploy cancels every deploy with its cause, waits for thei
 		"api's push should hold the half-open breaker's only trial slot",
 	);
 
-	// Then: both deploys ended Cancelled, with SIGINT as their run's reason
+	// Then: both deploys ended Canceled, with SIGINT as their run's reason
 	assertEquals(
 		report.outcomes.api,
-		Cancelled(),
-		"the deploy in its trial push should end Cancelled",
+		Canceled(),
+		"the deploy in its trial push should end Canceled",
 	);
 
 	assertEquals(
 		report.outcomes.web,
-		Cancelled(),
-		"the deploy still connecting should end Cancelled",
+		Canceled(),
+		"the deploy still connecting should end Canceled",
 	);
 
 	// Then: each cleanup ran with SIGINT's cause, while the pool was open
@@ -389,16 +389,16 @@ Deno.test("SIGINT mid-deploy cancels every deploy with its cause, waits for thei
 	assertEquals(
 		observed.pushes,
 		[outcome.Ok(Err(Failed(SIGINT)))],
-		"the cancelled trial push should fail with SIGINT's cause",
+		"the canceled trial push should fail with SIGINT's cause",
 	);
 
-	// Then: the cancelled trial reopened the breaker
+	// Then: the canceled trial reopened the breaker
 	// Pinned: no signal reaches a guard, so a shutdown counts as the
 	// registry failing; #189 (with #164) decides it shouldn't.
 	assertEquals(
 		breaker.state(),
 		Open(clock()),
-		"the breaker currently reopens on a trial cancelled by SIGINT",
+		"the breaker currently reopens on a trial canceled by SIGINT",
 	);
 
 	// Then: the app's teardown succeeded, and nothing panicked
@@ -424,8 +424,8 @@ Deno.test({
 			advance,
 		});
 
-		// Given: a registry push that waits until it is cancelled
-		const { push, pushing } = registryPushThatWaitsUntilCancelled({
+		// Given: a registry push that waits until it is canceled
+		const { push, pushing } = registryPushThatWaitsUntilCanceled({
 			breaker,
 			panics,
 		});
@@ -455,7 +455,7 @@ Deno.test({
 		// Then: the shutdown didn't count against the registry
 		assertFalse(
 			breaker.isOpen(),
-			"a trial cancelled by shutdown should not reopen the breaker",
+			"a trial canceled by shutdown should not reopen the breaker",
 		);
 
 		assertEquals(reported, [], "nothing should be reported to the panic hook");

@@ -21,7 +21,7 @@ import {
 } from "@sekhmet/effect/effect";
 import * as mini from "@sekhmet/effect/effect/mini";
 import { fork } from "@sekhmet/effect/fiber";
-import { Cancelled } from "@sekhmet/effect/fiber-error";
+import { Canceled } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import { Err, Ok } from "@sekhmet/enum/result";
@@ -219,7 +219,7 @@ Deno.test("inputs adapted a hundred thousand deep run on a constant stack", asyn
 	}
 });
 
-Deno.test("cancelling an adapted effect cleans up the work inside it", () => {
+Deno.test("canceling an adapted effect cleans up the work inside it", () => {
 	// Given: a fiber suspended on adapted work
 	let cleanups = 0;
 	const waiting = new Effect<Input, number, never>(() => {
@@ -230,16 +230,16 @@ Deno.test("cancelling an adapted effect cleans up the work inside it", () => {
 	const results: unknown[] = [];
 	fiber.join((result) => results.push(result));
 
-	// When: the fiber is cancelled
+	// When: the fiber is canceled
 	fiber.cancel();
 
 	// Then: the work's cleanup ran
 	assertEquals(cleanups, 1, "the work's cleanup should run once");
 
-	assertEquals(results, [Err(Cancelled())], "the fiber should end cancelled");
+	assertEquals(results, [Err(Canceled())], "the fiber should end canceled");
 });
 
-Deno.test("a fiber cancelled before it starts never adapts its input", () => {
+Deno.test("a fiber canceled before it starts never adapts its input", () => {
 	// Given: a fiber that hasn't started, whose input would be adapted
 	let adapted = 0;
 	const pending: (() => void)[] = [];
@@ -253,12 +253,12 @@ Deno.test("a fiber cancelled before it starts never adapts its input", () => {
 	});
 	const fiber = fork(runtime, counted);
 
-	// When: it is cancelled, and the scheduler goes on
+	// When: it is canceled, and the scheduler goes on
 	fiber.cancel();
 	for (let turn = pending.shift(); turn; turn = pending.shift()) turn();
 
 	// Then: the input was left alone
-	assertEquals(adapted, 0, "a cancelled fiber should adapt nothing");
+	assertEquals(adapted, 0, "a canceled fiber should adapt nothing");
 });
 
 Deno.test("main's mapInput infers the new input from adapt", () => {

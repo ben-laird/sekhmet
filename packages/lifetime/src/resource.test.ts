@@ -23,7 +23,7 @@ import {
 	type SetupEnd,
 } from "@/mod.ts";
 
-type Cause = "done" | "cancelled" | "shutdown";
+type Cause = "done" | "canceled" | "shutdown";
 
 /**
  * A promise that keeps every promise its `then` returns, so a test can catch

@@ -7,7 +7,7 @@ import { assert, assertEquals } from "@std/assert";
 import { Succeeded } from "@/src/end/mini/core.ts";
 import {
 	blocked,
-	cancelled,
+	canceled,
 	finished,
 	job,
 	skipped,
@@ -19,8 +19,8 @@ import {
 import {
 	Blocked,
 	type BlockedEvent,
-	Cancelled,
-	type CancelledEvent,
+	Canceled,
+	type CanceledEvent,
 	Finished,
 	type FinishedEvent,
 	type JobEvent,
@@ -60,8 +60,8 @@ const SKIPPED: SkippedEvent = { job: "deploy" };
 /** What the shared `Blocked` event names. */
 const BLOCKED: BlockedEvent = { job: "deploy", blockedBy: ["build"] };
 
-/** What the shared `Cancelled` event names. */
-const CANCELLED: CancelledEvent = { job: "deploy" };
+/** What the shared `Canceled` event names. */
+const CANCELED: CanceledEvent = { job: "deploy" };
 
 /** One event of each kind, in the order the variants are declared. */
 const ALL: readonly JobEvent[] = [
@@ -72,7 +72,7 @@ const ALL: readonly JobEvent[] = [
 	Finished(FINISHED),
 	Skipped(SKIPPED),
 	Blocked(BLOCKED),
-	Cancelled(CANCELLED),
+	Canceled(CANCELED),
 ];
 
 Deno.test("every event names its job", () => {
@@ -92,7 +92,7 @@ Deno.test("every event names its job", () => {
 			FINISHED.job,
 			SKIPPED.job,
 			BLOCKED.job,
-			CANCELLED.job,
+			CANCELED.job,
 		],
 		"job should read the job every variant names",
 	);
@@ -238,22 +238,22 @@ Deno.test("blocked is Some for Blocked only", () => {
 	}
 });
 
-Deno.test("cancelled is Some for Cancelled only", () => {
+Deno.test("canceled is Some for Canceled only", () => {
 	// Given: one event of each kind
 
-	// When: each is read with cancelled
-	const read = ALL.map((value) => cancelled(value));
+	// When: each is read with canceled
+	const read = ALL.map((value) => canceled(value));
 
-	// Then: only the Cancelled one gives what it names
+	// Then: only the Canceled one gives what it names
 	for (const [index, named] of read.entries()) {
 		if (index === 7) {
 			assertEquals(
 				unwrap(named),
-				CANCELLED,
-				"cancelled should give what a Cancelled event names",
+				CANCELED,
+				"canceled should give what a Canceled event names",
 			);
 		} else {
-			assert(isNone(named), "cancelled should be None for another kind");
+			assert(isNone(named), "canceled should be None for another kind");
 		}
 	}
 });

@@ -31,9 +31,9 @@ isn't your mistake.
 | A file, lock or connection stays open                          | [The cleanup does not run](#the-cleanup-does-not-run)                                                                       |
 | `cancel` has no effect                                         | [The cancel arrives too late](#the-cancel-arrives-too-late)                                                                 |
 | Work goes on after a cancel                                    | [The work goes on after a cancel](#the-work-goes-on-after-a-cancel)                                                         |
-| A cancelled `zip` leaves its sides running                     | [A cancelled zip leaves a side running](#a-cancelled-zip-leaves-a-side-running) (bug)                                       |
-| Cancelling logs `Maximum call stack size exceeded`             | [Cancelling many zips overflows the stack](#cancelling-many-zips-overflows-the-stack) (bug)                                 |
-| A joiner can't tell why a fiber was cancelled                  | [Cancelled gives no reason](#cancelled-gives-no-reason) (missing feature)                                                   |
+| A canceled `zip` leaves its sides running                      | [A canceled zip leaves a side running](#a-canceled-zip-leaves-a-side-running) (bug)                                         |
+| Canceling logs `Maximum call stack size exceeded`              | [Canceling many zips overflows the stack](#canceling-many-zips-overflows-the-stack) (bug)                                   |
+| A joiner can't tell why a fiber was canceled                   | [Canceled gives no reason](#canceled-gives-no-reason) (missing feature)                                                     |
 | Timers and I/O are late, or the page freezes                   | [Timers never get a turn](#timers-never-get-a-turn), [each turn is too long](#the-page-freezes-on-macrotask)                |
 | A short fiber waits for a long one                             | [One fiber holds up the others](#one-fiber-holds-up-the-others)                                                             |
 | `a fiber's stepBudget must be a positive integer`              | [A step budget of 0 panics](#a-step-budget-of-0-panics)                                                                     |
@@ -592,7 +592,7 @@ function forkReporting<I, T, E>({
 			Err: (error) => {
 				miniEnum.match(error)({
 					Failed: () => {},
-					Cancelled: () => {},
+					Canceled: () => {},
 					Panicked: (exception) => reported.push(exception),
 				});
 			},
@@ -659,7 +659,7 @@ fork(runtime, Success(1).map(throws)).join((result) => {
 		Err: (error) => {
 			miniEnum.match(error)({
 				Failed: () => {},
-				Cancelled: () => {},
+				Canceled: () => {},
 				Panicked: (exception) => heard.push(String(exception)),
 			});
 		},
@@ -787,7 +787,7 @@ You see: an `orElse` after `joinEffect` that treats a bug, or a cancel, as an
 ordinary failure.
 
 What went wrong: `joinEffect` fails with the fiber's whole `FiberError`, as a
-typed failure. So `Panicked` and `Cancelled` reach `orElse` too.
+typed failure. So `Panicked` and `Canceled` reach `orElse` too.
 
 Fix: match the error. Recover from `Failed`, and throw the rest again.
 
@@ -818,8 +818,8 @@ const passedOn = buggy
 	.orElse((error): Effect<unknown, number, never> => {
 		return miniEnum.match(error)({
 			Failed: () => Success(0),
-			Cancelled: () => {
-				throw new Error("the fiber was cancelled");
+			Canceled: () => {
+				throw new Error("the fiber was canceled");
 			},
 			Panicked: (exception) => {
 				throw exception;
@@ -1002,14 +1002,14 @@ assertEquals(
 );
 ```
 
-## Cancelling and cleaning up
+## Canceling and cleaning up
 
 ### The cleanup does not run
 
 You see: a file, lock or listener that stays open, or a cleanup that never logs.
 
 What went wrong: a cleanup isn't a `finally`. It runs in one case: the fiber is
-cancelled while it waits on that `Async`. It doesn't run when the work succeeds,
+canceled while it waits on that `Async`. It doesn't run when the work succeeds,
 fails or throws. And a step after the work, such as a `nextStep` that closes the
 file, doesn't run on a cancel.
 
@@ -1092,7 +1092,7 @@ import { assertEquals } from "@std/assert";
 import { Async, Deferred, Ready } from "@sekhmet/effect/continuation";
 import { Effect, type EffectOutput } from "@sekhmet/effect/effect";
 import { fork } from "@sekhmet/effect/fiber";
-import { Cancelled, type FiberError } from "@sekhmet/effect/fiber-error";
+import { Canceled, type FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import {
 	macrotask,
@@ -1126,7 +1126,7 @@ async function cancelFromTimer(schedule: ScheduleFn): Promise<unknown> {
 			resolve();
 		}, 0);
 	});
-	// A cancelled fiber may leave a turn queued: let it run, so no timer is left
+	// A canceled fiber may leave a turn queued: let it run, so no timer is left
 	await new Promise<void>((resolve) => scheduler.run(resolve));
 	return ended;
 }
@@ -1141,14 +1141,14 @@ assertEquals(
 
 assertEquals(
 	await cancelFromTimer(macrotask()),
-	Err(Cancelled()),
+	Err(Canceled()),
 	"macrotask: the timer should fire in time",
 );
 ```
 
 ### The work goes on after a cancel
 
-You see: you cancelled a fiber, and what it started still runs.
+You see: you canceled a fiber, and what it started still runs.
 
 What went wrong: a cancel stops one fiber. It doesn't reach a child that the fiber
 started with `ctx.fork`, nor a fiber it waits for with `joinEffect`, nor outside
@@ -1214,15 +1214,15 @@ fork(runtime, ownsItsChild).cancel();
 assertEquals(running, 0, "the child should end with its parent");
 ```
 
-### A cancelled zip leaves a side running
+### A canceled zip leaves a side running
 
 **Known bug:** [#218](https://github.com/ben-laird/sekhmet/issues/218).
 
-You see: now and then, a cancelled `zip` leaves both its sides running. A small
+You see: now and then, a canceled `zip` leaves both its sides running. A small
 fiber `stepBudget` makes it more likely. `zipWith` is a `zip` with a `map`
 after it, so it leaves the same sides running.
 
-What went wrong: `zip` forks its sides in one step, and can be cancelled properly
+What went wrong: `zip` forks its sides in one step, and can be canceled properly
 only from the next. If the step budget runs out between the two, and the cancel
 comes then, nothing cancels the sides.
 
@@ -1287,14 +1287,14 @@ assertEquals(
 );
 ```
 
-### Cancelling many zips overflows the stack
+### Canceling many zips overflows the stack
 
 **Known bug:** [#248](https://github.com/ben-laird/sekhmet/issues/248).
 
 You see: `Fiber cancellation cleanup threw: RangeError: Maximum call stack size
 exceeded`, and fibers that still run.
 
-What went wrong: cancelling a `zip` cancels its sides by calling into each, so a
+What went wrong: canceling a `zip` cancels its sides by calling into each, so a
 `zip` in a `zip` in a `zip`, thousands deep, overflows the stack, as does a
 `zipWith` nest, since each is a `zip`. Folding a list with `zip` builds one:
 
@@ -1355,11 +1355,11 @@ fiber.cancel();
 assertEquals(running, 0, "every side should be cleaned up");
 ```
 
-### Cancelled gives no reason
+### Canceled gives no reason
 
 **Not supported yet:** [#213](https://github.com/ben-laird/sekhmet/issues/213).
 
-You see: joiners get `Cancelled()`, and can't tell a timeout from a shutdown.
+You see: joiners get `Canceled()`, and can't tell a timeout from a shutdown.
 
 What went wrong: `cancel` takes no reason, so there is none to read.
 
@@ -1390,7 +1390,7 @@ fiber.join((result) => {
 		Err: (error) => {
 			miniEnum.match(error)({
 				Failed: () => {},
-				Cancelled: () => endings.push(`cancelled: ${reason}`),
+				Canceled: () => endings.push(`canceled: ${reason}`),
 				Panicked: () => {},
 			});
 		},
@@ -1402,7 +1402,7 @@ fiber.cancel();
 
 assertEquals(
 	endings,
-	["cancelled: shutdown"],
+	["canceled: shutdown"],
 	"the joiner should read the reason set before the cancel",
 );
 ```
@@ -2036,7 +2036,7 @@ import { Chained, Ready } from "@sekhmet/effect/continuation";
 import { Effect, Failure, Success } from "@sekhmet/effect/effect";
 import { Fiber, fork } from "@sekhmet/effect/fiber";
 import {
-	Cancelled,
+	Canceled,
 	type FiberError,
 	type FiberResult,
 } from "@sekhmet/effect/fiber-error";
@@ -2059,7 +2059,7 @@ const cancelsItsChild = new Effect<void, string, never>((_input, ctx) => {
 	assertThrows(() => child.cancel(), TypeError, "", "there is no method");
 
 	Fiber.fromMini(child).cancel(); // the fix
-	return Ready(miniResult.Ok("cancelled"));
+	return Ready(miniResult.Ok("canceled"));
 });
 
 // The result in a nextStep
@@ -2081,10 +2081,10 @@ fork(runtime, addsOne).join((result) => results.push(result));
 
 assertNotEquals(
 	results,
-	[miniResult.Ok("cancelled"), miniResult.Ok(2)],
+	[miniResult.Ok("canceled"), miniResult.Ok(2)],
 	"main results should not equal mini ones",
 );
-assertEquals(results, [Ok("cancelled"), Ok(2)], "main ones should"); // the fix
+assertEquals(results, [Ok("canceled"), Ok(2)], "main ones should"); // the fix
 
 // What you annotate with FiberResult
 const typedMini: FiberResult<number, never>[] = [];
@@ -2101,10 +2101,8 @@ assertEquals(typedMain[0]?.unwrap(), 1, "the main type should have unwrap");
 
 // A mini error where joinEffect's main one is asked for
 const joined = fiber.joinEffect();
-const widened = joined.andThen(() =>
-	Failure(miniFiberError.Cancelled<never>()),
-);
-const kept = joined.andThen(() => Failure(Cancelled<never>())); // the fix
+const widened = joined.andThen(() => Failure(miniFiberError.Canceled<never>()));
+const kept = joined.andThen(() => Failure(Canceled<never>())); // the fix
 // @ts-expect-error 'FiberError<never>' is missing the following properties
 widened satisfies Effect<void, number, FiberError<never>>;
 kept satisfies Effect<void, number, FiberError<never>>;
@@ -2329,7 +2327,7 @@ assertEquals(
 You see: a fiber that lives long, and is joined by many short ones, uses more and
 more memory.
 
-What went wrong: `joinEffect` leaves a callback on the fiber, and cancelling the
+What went wrong: `joinEffect` leaves a callback on the fiber, and canceling the
 one that waits doesn't take it off. `fiber.join` can't be undone either.
 
 Until it is fixed: join the fiber once, and keep the list of waiters yourself.

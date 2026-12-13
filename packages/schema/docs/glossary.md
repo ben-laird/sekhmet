@@ -35,7 +35,7 @@ together. Terms Sekhmet's packages share, such as [`Panic`](../../../docs/glossa
   `UnexpectedAsyncParse` when the schema needed a promise. Test it with
   `isParseError` or `isUnexpectedAsyncParse`, read the error with `parseError`,
   or take it with `expectParseError` and the `unwrapParseError…` set. An
-  async parse is abandoned, not cancelled.
+  async parse is abandoned, not canceled.
 - **Input, output, error** (`Input<S>`, `Output<S>` or `Infer<S>`,
   `ErrorOf<S>`): the three types a schema is parameterized by, read back
   from a schema type.

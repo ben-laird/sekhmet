@@ -7,7 +7,7 @@
 import { code, readIssue, value } from "@sekhmet/issue/issue/mini";
 import { Panic } from "@sekhmet/panic/mini/core";
 import { assert, assertEquals, assertThrows } from "@std/assert";
-import { Cancelled, Failed, type FiberError, Panicked } from "./core.ts";
+import { Canceled, Failed, type FiberError, Panicked } from "./core.ts";
 import {
 	expectFailed,
 	expectPanicked,
@@ -28,7 +28,7 @@ Deno.test("the Failed unwraps return the typed error, or panic or fall back othe
 
 	// Given: a Failed fiber error and another kind
 	const held: FiberError<string> = Failed(ERROR);
-	const other: FiberError<string> = Cancelled();
+	const other: FiberError<string> = Canceled();
 
 	// When: each is unwrapped
 

@@ -23,7 +23,7 @@ import {
 	Success,
 } from "@sekhmet/effect/effect";
 import { type Fiber, fork } from "@sekhmet/effect/fiber";
-import { Cancelled, type FiberError } from "@sekhmet/effect/fiber-error";
+import { Canceled, type FiberError } from "@sekhmet/effect/fiber-error";
 import { Runtime } from "@sekhmet/effect/runtime";
 import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 import { Err, Ok, type Result } from "@sekhmet/enum/result";
@@ -292,17 +292,17 @@ Deno.test("a first step that cancels its own fiber never reaches the next step",
 			forked.fiber.join((result) => void results.push(result));
 			for (const turn of pending) turn();
 
-			// Then: no map ran, and the fiber stayed cancelled
+			// Then: no map ran, and the fiber stayed canceled
 			assertEquals(
 				ran,
 				[],
-				"a map should not run once the work under it cancelled the fiber",
+				"a map should not run once the work under it canceled the fiber",
 			);
 
 			assertEquals(
 				results,
-				[Err(Cancelled<number>())],
-				"the fiber should end cancelled",
+				[Err(Canceled<number>())],
+				"the fiber should end canceled",
 			);
 		});
 	}

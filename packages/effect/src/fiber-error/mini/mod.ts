@@ -1,6 +1,6 @@
 /**
  * Tree-shakable `FiberError`: how a fiber fails, `Failed(error)`,
- * `Cancelled()` or `Panicked(exception)`, and `FiberResult`, a completed
+ * `Canceled()` or `Panicked(exception)`, and `FiberResult`, a completed
  * fiber's result; for method chaining, import `@sekhmet/effect/fiber-error`
  * instead.
  *

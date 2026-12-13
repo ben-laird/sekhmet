@@ -23,7 +23,7 @@ import { Async, Ready } from "@/src/continuation/main/mod.ts";
 import { Effect, Failure, Success } from "@/src/effect/main/mod.ts";
 import type * as miniEffect from "@/src/effect/mini/mod.ts";
 import {
-	Cancelled,
+	Canceled,
 	Failed,
 	type FiberError,
 	Panicked,
@@ -37,7 +37,7 @@ import * as mini from "../mini/mod.ts";
 import { Fiber, fork } from "./mod.ts";
 
 /** How a joined fiber ends. */
-type Ending = "succeeds" | "fails" | "throws" | "is cancelled";
+type Ending = "succeeds" | "fails" | "throws" | "is canceled";
 
 /** When a fiber is joined. */
 type JoinTime = "while suspended" | "once complete";
@@ -62,9 +62,9 @@ function endings({
 		succeeds: { effect: () => Success(value), result: Ok(value) },
 		fails: { effect: () => Failure(error), result: Err(Failed(error)) },
 		throws: { effect: () => throwing(bug), result: Err(Panicked(bug)) },
-		"is cancelled": {
-			effect: () => untilCancelled(),
-			result: Err(Cancelled()),
+		"is canceled": {
+			effect: () => untilCanceled(),
+			result: Err(Canceled()),
 		},
 	};
 }
@@ -88,8 +88,8 @@ function outcome<T, E>(fiber: Fiber<void, T, E>): Result<T, FiberError<E>> {
 	return result;
 }
 
-/** An effect that waits until its fiber is cancelled. */
-function untilCancelled<T, E>(): Effect<void, T, E> {
+/** An effect that waits until its fiber is canceled. */
+function untilCanceled<T, E>(): Effect<void, T, E> {
 	return new Effect(() => Async(() => () => {}));
 }
 
@@ -263,7 +263,7 @@ Deno.test("Fiber.join hands out a main Result of a main FiberError", async (t) =
 	const BUG = new Error("bug");
 
 	for (const { ending, joinTime } of matrix({
-		ending: ["succeeds", "fails", "throws", "is cancelled"] satisfies Ending[],
+		ending: ["succeeds", "fails", "throws", "is canceled"] satisfies Ending[],
 		joinTime: ["while suspended", "once complete"] satisfies JoinTime[],
 	})) {
 		await t.step(`a fiber that ${ending}, joined ${joinTime}`, () => {
@@ -281,7 +281,7 @@ Deno.test("Fiber.join hands out a main Result of a main FiberError", async (t) =
 				fiber.join((end) => void seen.push(end));
 			}
 			release();
-			if (ending === "is cancelled") fiber.cancel();
+			if (ending === "is canceled") fiber.cancel();
 			if (joinTime === "once complete") {
 				fiber.join((end) => void seen.push(end));
 			}
@@ -351,7 +351,7 @@ Deno.test("Fiber.joinEffect fails with a main FiberError", async (t) => {
 	const BUG = new Error("bug");
 
 	for (const { ending, joinTime } of matrix({
-		ending: ["fails", "throws", "is cancelled"] satisfies Ending[],
+		ending: ["fails", "throws", "is canceled"] satisfies Ending[],
 		joinTime: ["while suspended", "once complete"] satisfies JoinTime[],
 	})) {
 		await t.step(`a fiber that ${ending}, joined ${joinTime}`, () => {
@@ -364,7 +364,7 @@ Deno.test("Fiber.joinEffect fails with a main FiberError", async (t) => {
 			const { fiber, release } = gatedFiber(effect);
 			const end = () => {
 				release();
-				if (ending === "is cancelled") fiber.cancel();
+				if (ending === "is canceled") fiber.cancel();
 			};
 
 			// Given: an effect waiting on it, which reads the error it fails with
@@ -396,7 +396,7 @@ Deno.test("Fiber.joinEffect fails with a main FiberError", async (t) => {
 
 Deno.test("Fiber.joinEffect joins nothing until the effect runs", () => {
 	// Given: a suspended fiber
-	const fiber = fork(syncRuntime(), untilCancelled<number, string>());
+	const fiber = fork(syncRuntime(), untilCanceled<number, string>());
 
 	// When: it is joined as an effect, which then runs
 	const waiting = fiber.joinEffect();
@@ -423,7 +423,7 @@ Deno.test("main joinEffect takes the steps mini's does", async (t) => {
 	const BUG = new Error("bug");
 
 	for (const { ending, joinTime } of matrix({
-		ending: ["succeeds", "fails", "throws", "is cancelled"] satisfies Ending[],
+		ending: ["succeeds", "fails", "throws", "is canceled"] satisfies Ending[],
 		joinTime: ["while suspended", "once complete"] satisfies JoinTime[],
 	})) {
 		await t.step(`a fiber that ${ending}, joined ${joinTime}`, () => {
@@ -437,7 +437,7 @@ Deno.test("main joinEffect takes the steps mini's does", async (t) => {
 				const { fiber, release } = gatedFiber(effect);
 				const end = () => {
 					release();
-					if (ending === "is cancelled") fiber.cancel();
+					if (ending === "is canceled") fiber.cancel();
 				};
 				if (joinTime === "once complete") end();
 
@@ -626,14 +626,14 @@ Deno.test("a throw in a join callback behaves as it does in mini", async (t) => 
 	await t.step("a waiting fiber logs it and runs the other callbacks", () => {
 		// Given: a waiting fiber joined by a callback that throws, then another
 		using errorLog = stub(console, "error");
-		const fiber = fork(syncRuntime(), untilCancelled<number, string>());
+		const fiber = fork(syncRuntime(), untilCanceled<number, string>());
 		const seen: Result<number, FiberError<string>>[] = [];
 		fiber.join(() => {
 			throw BUG;
 		});
 		fiber.join((result) => void seen.push(result));
 
-		// When: the fiber is cancelled
+		// When: the fiber is canceled
 		fiber.cancel();
 
 		// Then: the throw was logged, and the other callback saw the result
@@ -645,13 +645,13 @@ Deno.test("a throw in a join callback behaves as it does in mini", async (t) => 
 
 		assertEquals(
 			seen,
-			[Err(Cancelled<string>())],
+			[Err(Canceled<string>())],
 			"the next callback should still see the main result",
 		);
 	});
 });
 
-Deno.test("Fiber.cancel completes a suspended fiber as cancelled", () => {
+Deno.test("Fiber.cancel completes a suspended fiber as canceled", () => {
 	// Given: a fiber suspended on an effect that never resolves
 	let cleanedUp = false;
 	const fiber = fork(
@@ -663,14 +663,14 @@ Deno.test("Fiber.cancel completes a suspended fiber as cancelled", () => {
 		}),
 	);
 
-	// When: cancelling it
+	// When: canceling it
 	fiber.cancel();
 
-	// Then: the fiber completed as Cancelled
+	// Then: the fiber completed as Canceled
 	assertEquals(
 		outcome(fiber),
-		Err(Cancelled<never>()),
-		"cancel() should complete a suspended fiber as Cancelled",
+		Err(Canceled<never>()),
+		"cancel() should complete a suspended fiber as Canceled",
 	);
 
 	assertEquals(

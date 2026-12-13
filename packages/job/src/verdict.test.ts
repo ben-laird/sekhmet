@@ -1,7 +1,7 @@
 import { assertEquals } from "@std/assert";
 import {
 	Blocked,
-	Cancelled,
+	Canceled,
 	Failed,
 	Skipped,
 	Succeeded,
@@ -15,7 +15,7 @@ Deno.test("passed: every job is passing, or failed with continueOnError", () => 
 	const optional = { outcome: Failed("flaky"), continueOnError: true };
 	const failed = { outcome: Failed("boom"), continueOnError: false };
 	const blocked = { outcome: Blocked(["x"]), continueOnError: true };
-	const cancelled = { outcome: Cancelled(), continueOnError: true };
+	const canceled = { outcome: Canceled(), continueOnError: true };
 
 	// When: each set is judged
 
@@ -41,8 +41,8 @@ Deno.test("passed: every job is passing, or failed with continueOnError", () => 
 	);
 
 	assertEquals(
-		passed([cancelled]),
+		passed([canceled]),
 		false,
-		"a cancelled job should fail the run, even with continueOnError",
+		"a canceled job should fail the run, even with continueOnError",
 	);
 });

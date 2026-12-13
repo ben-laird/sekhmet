@@ -487,7 +487,7 @@ reason, in the package's decision record. When two enums in a package share
 a variant name, the package's root barrel leaves the colliding constructors
 out and exports the classes; import the constructors from each enum's
 subpath (job's event constructors come from `@sekhmet/job/event`, since
-`JobEnd` has a `Skipped`, `Blocked` and `Cancelled` too). See
+`JobEnd` has a `Skipped`, `Blocked` and `Canceled` too). See
 [patterns.md](.claude/patterns.md), "Every enum is structured like `Option`
 and `Result`" (#110).
 
@@ -682,7 +682,7 @@ about in plain sight, and the plumbing out of the way.
    once two files need it (`tests/support/` for the root suite).
 2. **One Given comment per concept, each short:** `// Given: a breaker one
    failure from tripping`, then `// Given: a quote call that waits until
-   cancelled`. A Given that needs a paragraph is several Givens. The same
+   canceled`. A Given that needs a paragraph is several Givens. The same
    goes for When and Then where a test has several steps.
 3. **A blank line before each Given/When/Then group.** Each `// Given:`,
    `// When:` or `// Then:` comment is preceded by a blank line, unless it
@@ -1484,7 +1484,7 @@ commit on `main` with no pending Record (no `*.md` file in its
 `.dv/records/`); `gh workflow run docs.yml -f ref=<commit>` builds another
 commit.
 One deploy runs at a time and only one waits, so a manual run queued behind a
-deploy can replace a release run's waiting one: that run ends cancelled, and
+deploy can replace a release run's waiting one: that run ends canceled, and
 the site shows the manual run's build until the next release run.
 
 ### What a release does
