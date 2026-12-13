@@ -198,6 +198,27 @@ Observers that aren't participants, such as a plain callback a resource
 calls directly, fire whenever the resource calls them; holding them back is
 the participant's job.
 
+## A participant in another package: atum
+
+The adapter for a resource lives with the resource, so seshat never imports
+it. `@sekhmet/atum`'s realm is one such participant, hosted in atum: given a
+context (`realm({ panics, transactions })`), it finds the innermost open
+transaction with `current(context)` beside each write, and uses every part
+of the protocol:
+
+- **One keyed participant for the realm**, enlisted first, whose commit hook
+  runs atum's one flush of effects, and whose rollback drops the effects
+  queued since.
+- **A keyed snapshot per cell** it changes (a signal's value and version, a
+  memo's cache and sources), so a thousand writes to one signal take one
+  snapshot.
+- **An undo-log entry per subscription** a tentative recompute opened,
+  which closes it again: an inverse operation no snapshot could express.
+
+Its undo entries restore directly, as a rollback requires. atum's
+[how-to](https://github.com/ben-laird/sekhmet/blob/main/packages/atum/docs/transactions.md)
+shows it from the user's side.
+
 ## Panics propagate
 
 A panic in the body is a bug, not an outcome, so seshat doesn't turn it into

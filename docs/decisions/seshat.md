@@ -110,7 +110,8 @@ level, SQL-style): every participant would track levels for no gain.
 
 ## 5. Dependencies and adapters
 
-_Decided by the owner on 2026-12-12 (#345, OQ-3). Phases 4 to 8 not built._
+_Decided by the owner on 2026-12-12 (#345, OQ-3). Phase 6, the atum client,
+implemented 2026-12-13 in atum; phases 4, 5, 7 and 8 not built._
 
 seshat depends only on `@sekhmet/primordials`, `@sekhmet/enum`,
 `@sekhmet/issue` and `@sekhmet/panic` (and `@sekhmet/vow` later, for sagas).
@@ -120,6 +121,20 @@ machine's engine hook), so seshat never imports an unpublished prototype.
 An atum realm with no context makes a private one (OQ-10). The order: slot
 adapters, nun `held`, the atum client, machine, then sagas in their own
 issue.
+
+The atum client came first, in atum's `src/transaction.ts` (atum decisions
+P17 to P23). Building it found two gaps in seshat's API, recorded here for
+later, not changed:
+
+- **No way to ask whether a transaction is rolling back** short of
+  registering and catching `seshat/WriteDuringRollback`. atum's own undo
+  entries change its graph (disposing an effect a rolled-back transaction
+  made), so atum keeps its own flag (atum P22).
+- **No hook that runs once the outermost transaction settles, either
+  way.** An effect disposed inside a savepoint that rolls back can't hand
+  its cleanup to the parent (registering during a rollback panics), so atum
+  waits for its next settle instead (atum P20). A `tx.onSettle`, or letting
+  a savepoint's rollback hand entries up, would close it.
 
 ## 6. The failure policy
 

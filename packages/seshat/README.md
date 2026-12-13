@@ -90,6 +90,15 @@ participant that should commit and roll back together. A participant finds
 the innermost open transaction with `current(context)`, and the body is
 handed it as `tx`.
 
+## Participants in other packages
+
+seshat imports no resource it can roll back. Packages above it host their
+own adapters and depend on seshat, never the reverse. The first is
+[`@sekhmet/atum`](https://github.com/ben-laird/sekhmet/blob/main/packages/atum/README.md)
+(a prototype): give a realm your context, `realm({ panics, transactions })`,
+and its signals and memos roll back with everything else on the context,
+its effects running once, at the outermost commit.
+
 ## Learn more
 
 - [Your first transaction](./docs/getting-started.md), a tutorial: a cart

@@ -46,6 +46,9 @@ code names it. Terms Sekhmet's packages share, such as
   `rollback` that restores it (one undo-log entry) and an optional
   `commit` that announces the change (one commit hook). Later enlists of
   the key in the same transaction do nothing.
+- **Adapter**: the code that makes a resource a participant. It lives with
+  the resource, in the package that owns it, so seshat imports none: atum's
+  realm hosts its own (`realm({ transactions })`).
 - **Snapshot**: what a keyed participant saves when it enlists, so its
   `rollback` can put the resource back in one step. A snapshot is one
   undo-log entry, so the undo-log and snapshot styles mix freely.
