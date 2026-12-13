@@ -101,14 +101,22 @@ export interface Watcher {
 export type Unwatch = () => void;
 
 /**
- * A node's headcount, read-only: how many observers are attached, and a
- * way to hear it change. A view holds this, never the node.
+ * A headcount, read-only: how many observers are attached, and a way to
+ * hear it change. A view holds this, never the node. A derived sender's
+ * counts over its targets and is no node's.
  */
 export interface Census {
 	/** The observers attached now. */
 	readonly observers: () => number;
 	/** Hears each change from now on. */
 	readonly watch: (watcher: Watcher) => Unwatch;
+}
+
+/**
+ * A node's census: its headcount, and its place in the event graph, which
+ * a receiver and an operator's sink reach it through.
+ */
+export interface NodeCensus extends Census {
 	/**
 	 * The node's place in the event graph, opened only with
 	 * {@linkcode GRAPH_KEY}: any other key panics.
@@ -119,9 +127,10 @@ export interface Census {
 /**
  * What opens a view's way to its node's place: nun's own code passes it as
  * an argument, and no value ever holds it, so no route from a value a user
- * holds (own or symbol keys, `getStructParams`) reaches it. A census or an
- * audience opens its place only for this key, so a handle a user holds is
- * a representation, never a way to the cache behind it.
+ * holds (own or symbol keys, `getStructParams`) reaches it. A receiver's
+ * census and an operator's sink open their node's place only for this
+ * key, so a handle a user holds is a representation, never a way to the
+ * cache behind it.
  */
 export const GRAPH_KEY: unique symbol = Symbol("nun.graphKey");
 
@@ -132,7 +141,7 @@ interface ForgedGraphKeyInfo {
 
 /**
  * A way to a node's place that opens only for {@linkcode GRAPH_KEY}, so a
- * census or an audience can carry it where a user can reach it.
+ * census or an operator's sink can carry it where a user can reach it.
  *
  * @param place Reads the node's place
  * @returns Reads it for the key, and panics with `nun/ForgedGraphKey` for
@@ -163,7 +172,7 @@ export function keyedPlace(
  * @param node The node
  * @returns Its census
  */
-export function censusOf<T, R>(node: Nun<T, R>): Census {
+export function censusOf<T, R>(node: Nun<T, R>): NodeCensus {
 	return {
 		observers: () => node.observers(),
 		watch: (watcher) => node.watch(watcher),
@@ -192,11 +201,12 @@ export const CENSUS: unique symbol = Symbol("nun.census");
 export const AUDIENCE: unique symbol = Symbol("nun.audience");
 
 /**
- * The key of an audience's way to its node's place in the event graph: the
- * node a receiver or an operator's sink counts, or the one a sender
- * delivers into. No public module exports it, and the way opens only with
- * {@linkcode GRAPH_KEY}, so mini's `graphNode` and main's `meta.node()` are
- * the ways in, and they hand out a handle, never the place.
+ * The key of an operator's sink's way to its output's place in the event
+ * graph (a receiver reaches its node's through its census). No public
+ * module exports it, and the way opens only with {@linkcode GRAPH_KEY}, so
+ * mini's `graphNode` and main's `meta.node()` are the ways in, and they
+ * hand out a handle, never the place. A sender has none: it is no node in
+ * the graph.
  */
 export const PLACE: unique symbol = Symbol("nun.place");
 

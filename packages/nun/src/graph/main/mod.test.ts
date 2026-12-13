@@ -1,7 +1,7 @@
 /**
  * nun's event graph from main: each view's `meta.node()`, the one handle of
- * its node, on a receiver, a sender (a channel's, a self-built one and a
- * derived one) and an operator's sink, listing main `Listener`s, each
+ * its node, on a receiver and an operator's sink (a sender is no node),
+ * listing main `Listener`s, each
  * carrying its label; and `snapshot`, the graph around some nodes as
  * plain data, numbered in walk order.
  */
@@ -55,7 +55,7 @@ Deno.test("a main receiver's node lists main Listeners", () => {
 	);
 });
 
-Deno.test("a sender's node is the one it delivers into", () => {
+Deno.test("no main sender's meta offers a node", () => {
 	// Given: a channel, a sender built over it, and senders derived from it
 	const panics = definePanicRuntime();
 	const inner = channel<number>({ panics });
@@ -68,33 +68,38 @@ Deno.test("a sender's node is the one it delivers into", () => {
 		panics,
 	});
 	const other = channel<number>({ panics });
+	const senders = [
+		inner.sender,
+		lengths,
+		inner.sender.preprocess((word: string) => word.length),
+		inner.sender.filter((n) => n > 0),
+		inner.sender.fanOut([other.sender]),
+	];
 
-	// When: each sender's node is read
-	const node = inner.receiver.meta.node();
+	// When: each sender's meta is read, and a node asked of one, which the types refuse
+	const offered = senders.map((sender) => Object.keys(sender.meta));
+	const asked = (): unknown => {
+		// @ts-expect-error: a sender is no node in the event graph
+		return inner.sender.meta.node();
+	};
 
-	// Then: every one hands out the channel's handle
-	assertStrictEquals(
-		inner.sender.meta.node(),
-		node,
-		"a channel's sender should hand out its receiver's node",
+	// Then: each meta offers its audience alone, and the channel's node is its receiver's
+	assertEquals(
+		offered,
+		senders.map(() => ["audience"]),
+		"a sender's meta should offer its audience and no node",
 	);
 
-	assertStrictEquals(
-		lengths.meta.node(),
-		node,
-		"a self-built sender should hand out the node its audience counts",
+	assertEquals(
+		typeof asked,
+		"function",
+		"asking for a sender's node should not compile, so it is never called",
 	);
 
-	assertStrictEquals(
-		inner.sender.preprocess((word: string) => word.length).meta.node(),
-		node,
-		"a derived sender should hand out its origin's node",
-	);
-
-	assertStrictEquals(
-		inner.sender.fanOut([other.sender]).meta.node(),
-		node,
-		"a fan-out should hand out its origin's node, not its targets'",
+	assertEquals(
+		inner.receiver.meta.node().listeners().length,
+		inner.receiver.meta.audience().observers(),
+		"the channel's node, reached through its receiver, should list what it counts",
 	);
 });
 

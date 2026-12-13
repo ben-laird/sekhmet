@@ -285,8 +285,9 @@ Packages (`packages/`):
   in: a frozen object of closures returning plain data or handles, so
   nothing reachable from it subscribes, sends or closes.
   `snapshot({ from, direction, depth? })` walks handles into plain data
-  (nodes numbered in walk order, `{ from, to }` links). A sender's node is
-  the one it delivers into, a derived sender's its origin's. The async edge is
+  (nodes numbered in walk order, `{ from, to }` links). A sender is no
+  node: `graphNode` and `meta.node()` are on receivers and operator sinks
+  (a main sender's `meta` is a `Meta`, theirs a `NodeMeta`). The async edge is
   `values({ rejectErr, preventCancel })`, which yields values and holds the
   end in `ended`; a panic rejects the loop. A
   `Scheduler` is always passed in (`realScheduler()`, `VirtualScheduler`).

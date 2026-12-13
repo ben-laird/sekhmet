@@ -44,7 +44,7 @@ export {
  *   included, is a node, a receiver, a sender, a subscription, an
  *   operator's sink or an observer.
  * - **One per node.** Every main view of a node (a receiver, its
- *   `Receiver.fromMini` view, a channel's sender, an operator's sink) hands
+ *   `Receiver.fromMini` view, an operator's sink) hands
  *   out the same main handle, so handles compare by identity. Mini's
  *   `graphNode` hands out the node's mini handle, another object.
  * - **Free until asked.** A node builds its main handle the first time one

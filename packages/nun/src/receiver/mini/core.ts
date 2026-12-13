@@ -17,10 +17,10 @@ import { installDispose } from "@/src/kernel/dispose.ts";
 import {
 	type AUDIENCE,
 	type CENSUS,
-	type Census,
 	type CLOSED,
 	type Detach,
 	type Link,
+	type NodeCensus,
 	OBSERVE,
 } from "@/src/kernel/nun.ts";
 import type { Audience } from "@/src/sender/mini/sender.ts";
@@ -46,7 +46,7 @@ interface ReceiverParams<T, R = Ending> {
 	 */
 	readonly [OBSERVE]: (link: Link<T, R>) => Detach;
 	/** Internal: the node's headcount, read-only, which its audiences count. */
-	readonly [CENSUS]: Census;
+	readonly [CENSUS]: NodeCensus;
 	/** Internal: its mini audience, built once, which mini's `audience` hands out. */
 	readonly [AUDIENCE]: Audience;
 	/**

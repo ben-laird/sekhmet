@@ -5,7 +5,7 @@
  */
 
 import type { Ending } from "@/src/ending/mini/core.ts";
-import { AUDIENCE, PANICS, PLACE } from "@/src/kernel/nun.ts";
+import { AUDIENCE, PANICS } from "@/src/kernel/nun.ts";
 import { miniAudience } from "@/src/receiver/mini/node.ts";
 import { derivedDeliver, fanningOut } from "./derive.ts";
 import { reachOf } from "./reach.ts";
@@ -67,7 +67,6 @@ export function fanOut<T>(
 	const all = [self, ...targets];
 	const reach = reachOf({
 		audiences: all.map((target) => target[AUDIENCE]),
-		place: self[AUDIENCE][PLACE],
 	});
 	const view: Sender<T> = new Sender<T>({
 		deliver: derivedDeliver<T, Ending>({

@@ -8,12 +8,12 @@
 
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { mainNodeOf } from "@/src/graph/main/handle.ts";
-import { CENSUS, GRAPH_KEY, PLACE } from "@/src/kernel/nun.ts";
+import { CENSUS, GRAPH_KEY } from "@/src/kernel/nun.ts";
 import type { Receiver } from "@/src/receiver/mini/core.ts";
-import type { Meta } from "@/src/sender/main/mod.ts";
+import type { NodeMeta } from "@/src/sender/main/mod.ts";
 import { mainAudience } from "./forms.ts";
 
-export type { Meta } from "@/src/sender/main/mod.ts";
+export type { NodeMeta } from "@/src/sender/main/mod.ts";
 
 /**
  * Builds a main receiver's `meta`: what you read about it, its main
@@ -22,14 +22,12 @@ export type { Meta } from "@/src/sender/main/mod.ts";
  * @param self The new main receiver
  * @returns Its meta
  */
-export function receiverMeta(self: Receiver<unknown, unknown>): Meta {
+export function receiverMeta(self: Receiver<unknown, unknown>): NodeMeta {
 	const params = getStructParams(self);
-	const audience = mainAudience({
-		census: params[CENSUS],
-		panics: params.panics,
-	});
+	const census = params[CENSUS];
+	const audience = mainAudience({ census, panics: params.panics });
 	return {
 		audience: () => audience,
-		node: () => mainNodeOf(audience[PLACE](GRAPH_KEY)),
+		node: () => mainNodeOf(census.place(GRAPH_KEY)),
 	};
 }

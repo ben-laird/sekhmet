@@ -22,6 +22,8 @@ import { isOperator, isSubscriber } from "@/src/listener/mini/predicates.ts";
 import { unwrapOperator } from "@/src/listener/mini/unwrap.ts";
 import * as main from "@/src/receiver/main/mod.ts";
 import { VirtualScheduler } from "@/src/scheduler/scheduler.ts";
+import { fanOut } from "@/src/sender/mini/fan-out.ts";
+import * as senderTransforms from "@/src/sender/mini/transform.ts";
 import { audience, closeWhenUnobserved } from "./audience.ts";
 import { batch } from "./batch.ts";
 import { channel } from "./channel.ts";
@@ -173,9 +175,7 @@ Deno.test("an operator's node lists its source, and the source lists it, until i
 
 Deno.test("every view of a node hands out the same handle", () => {
 	// Given: a channel, a map of it, and the map's sink as its operator saw it
-	const { sender, receiver } = channel<number>({
-		panics: definePanicRuntime(),
-	});
+	const { receiver } = channel<number>({ panics: definePanicRuntime() });
 	let sink: OperatorSink<number, unknown> | undefined;
 	const passed = operator({
 		source: receiver,
@@ -189,12 +189,6 @@ Deno.test("every view of a node hands out the same handle", () => {
 	const fromReceiver = graphNode(receiver);
 
 	// Then: the channel's views share one handle, and so do the operator's
-	assertStrictEquals(
-		graphNode(sender),
-		fromReceiver,
-		"a channel's sender should hand out its receiver's node",
-	);
-
 	assertStrictEquals(
 		graphNode(main.Receiver.fromMini(receiver)),
 		fromReceiver,
@@ -315,6 +309,120 @@ Deno.test("a node's listeners are as many as its audience's observers", () => {
 	);
 });
 
+Deno.test("every view that offers a node lists as many listeners as its audience counts", () => {
+	// Given: a graph of channels, built-ins and an operator of one's own, keeping its sink
+	const panics = definePanicRuntime();
+	const a = channel<number>({ panics });
+	const b = channel<number>({ panics });
+	const outer = channel<Receiver<number>>({ panics });
+	let sink: OperatorSink<number, unknown> | undefined;
+	const own = operator({
+		source: a.receiver,
+		start: (given: OperatorSink<number, unknown>) => {
+			sink = given;
+			return { observer: () => {} };
+		},
+	});
+	const merged = merge(
+		map(a.receiver, (n) => n * 2),
+		[{ input: b.receiver, mode: "secondary" }],
+	);
+	const latest = switchLatest(outer.receiver);
+	const all = mergeAll(outer.receiver);
+	const shared = closeWhenUnobserved(merged);
+	const receivers = [
+		a.receiver,
+		b.receiver,
+		outer.receiver,
+		own,
+		merged,
+		latest,
+		all,
+		shared,
+	];
+	const mismatches: string[] = [];
+	const check = (step: string): void => {
+		const views = [...receivers, sink ?? fail("start should have run")];
+		views.forEach((view, at) => {
+			const listening = graphNode(view).listeners().length;
+			const counted = audience(view).observers();
+			if (listening !== counted) {
+				mismatches.push(
+					`${step}: view ${at} lists ${listening}, counts ${counted}`,
+				);
+			}
+		});
+	};
+
+	// When: subscribers come and go, inners switch, arms end, and views close
+	check("built");
+	const watching = subscribe(shared, () => {});
+	subscribe(latest, () => {});
+	subscribe(all, () => {});
+	subscribe(own, () => {});
+	check("subscribed");
+	outer.sender.send(a.receiver);
+	outer.sender.send(b.receiver);
+	check("inners sent");
+	a.sender.done();
+	check("primary arm done");
+	watching.close();
+	check("shared unobserved");
+	close(all);
+	outer.sender.done();
+	b.sender.done();
+	check("ended");
+
+	// Then: at every step, each node lists exactly what its audience counts
+	assertEquals(
+		mismatches,
+		[],
+		"listeners().length should equal observers() wherever a node is offered",
+	);
+});
+
+Deno.test("no sender offers a node: a channel's is reached through its receiver", () => {
+	// Given: a channel's sender and senders derived from it
+	const panics = definePanicRuntime();
+	const { sender, receiver } = channel<number>({ panics });
+	const other = channel<number>({ panics });
+	const senders = [
+		sender,
+		senderTransforms.preprocess(sender, (word: string) => word.length),
+		senderTransforms.filter(sender, (n) => n > 0),
+		fanOut(sender, [other.sender]),
+	];
+
+	// When: graphNode is asked for a sender's node, which the types refuse
+	const asked = (): GraphNode => {
+		// @ts-expect-error: a sender is no node in the event graph
+		return graphNode(sender);
+	};
+
+	// Then: no sender, nor its audience, carries a way to a node
+	assertEquals(
+		senders
+			.flatMap((each) => {
+				return [...Reflect.ownKeys(each), ...Reflect.ownKeys(audience(each))];
+			})
+			.filter((key) => String(key).includes("place")),
+		[],
+		"no sender nor sender's audience should hold a way to a node's place",
+	);
+
+	assertEquals(
+		typeof asked,
+		"function",
+		"asking for a sender's node should not compile, so it is never called",
+	);
+
+	assertEquals(
+		graphNode(receiver).listeners().length,
+		audience(receiver).observers(),
+		"the channel's node, reached through its receiver, should list what it counts",
+	);
+});
+
 Deno.test("a subscription is a Subscriber, an operator an Operator", () => {
 	// Given: a channel with a subscription, then a map
 	const { receiver } = channel<number>({ panics: definePanicRuntime() });
@@ -414,13 +522,23 @@ Deno.test("a handle from sources() gives no way to subscribe to, send to or clos
 	);
 });
 
-Deno.test("nothing reachable from an audience or a census can replace a node's handle", () => {
-	// Given: a named channel, its handle, and a builder of a counterfeit
+Deno.test("nothing reachable from an audience, a sink or a census can replace a node's handle", () => {
+	// Given: a named channel, an operator of its own keeping its sink, and a builder of a counterfeit
 	const { sender, receiver } = channel<number>({
 		panics: definePanicRuntime(),
 		label: NUMBERS,
 	});
+	let sink: OperatorSink<number, unknown> | undefined;
+	const passed = operator({
+		source: receiver,
+		label: TWICE,
+		start: (given: OperatorSink<number, unknown>) => {
+			sink = given;
+			return { observer: () => {} };
+		},
+	});
 	const node = graphNode(receiver);
+	const output = graphNode(passed);
 	let forged = 0;
 	const forge = (): GraphNode => {
 		forged += 1;
@@ -428,17 +546,37 @@ Deno.test("nothing reachable from an audience or a census can replace a node's h
 	};
 
 	// When: everything reachable from the audiences and a main view's meta is poked
-	const thrown = new Set([
-		...poke({ start: audience(receiver), forge }),
-		...poke({ start: audience(sender), forge }),
-		...poke({ start: main.Receiver.fromMini(receiver).meta, forge }),
-	]);
+	const fromAudiences = poke({ start: audience(receiver), forge });
+	const fromSender = poke({ start: audience(sender), forge });
+	const fromMeta = poke({
+		start: main.Receiver.fromMini(receiver).meta,
+		forge,
+	});
 
-	// Then: the way to the node's place refused every key but nun's, and no builder ran
+	// Then: an audience holds no way to a place, and a main meta's opens with nun's key alone
 	assertEquals(
-		[...thrown],
+		[...fromAudiences, ...fromSender],
+		[],
+		"an audience should hold nothing that refuses or builds",
+	);
+
+	assertEquals(
+		[...fromMeta],
+		[],
+		"a main meta's members should take no key and build nothing",
+	);
+
+	// When: everything reachable from the operator's sink is poked
+	const fromSink = poke({
+		start: sink ?? fail("start should have run"),
+		forge,
+	});
+
+	// Then: the sink's way to its output's place refused every key but nun's, and no builder ran
+	assertEquals(
+		[...fromSink].filter((name) => name === FORGED_KEY_PANIC),
 		[FORGED_KEY_PANIC],
-		"the only refusal should be the place refusing a forged key",
+		"the sink's way to the place should refuse a forged key",
 	);
 
 	assertEquals(forged, 0, "no reachable member should call a builder");
@@ -449,7 +587,17 @@ Deno.test("nothing reachable from an audience or a census can replace a node's h
 		"the node should still hand out its own handle",
 	);
 
-	assertEquals(node.label, NUMBERS, "the handle should keep its own label");
+	assertStrictEquals(
+		graphNode(passed),
+		output,
+		"the operator's output should still hand out its own handle",
+	);
+
+	assertEquals(
+		[node.label, output.label],
+		[NUMBERS, TWICE],
+		"the handles should keep their own labels",
+	);
 
 	// When: the census in the receiver's params is asked for its place
 	const { place } = getStructParams(receiver)[CENSUS];
@@ -627,11 +775,5 @@ Deno.test("channel and operator take an optional label", () => {
 		labels,
 		[NUMBERS, undefined, TWICE],
 		"a node should carry the label it was given, or none",
-	);
-
-	assertEquals(
-		graphNode(named.sender).label,
-		NUMBERS,
-		"the channel's sender should hand out the same named node",
 	);
 });

@@ -22,9 +22,8 @@ import { Result } from "@sekhmet/enum/result";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { Ok } from "@sekhmet/panic/outcome";
 import { Done, Ending } from "@/src/ending/main/mod.ts";
-import { mainNodeOf } from "@/src/graph/main/handle.ts";
 import type { GraphNode } from "@/src/graph/main/mod.ts";
-import { GRAPH_KEY, PANICS, PLACE } from "@/src/kernel/nun.ts";
+import { PANICS } from "@/src/kernel/nun.ts";
 import type { Presence } from "@/src/presence/main/mod.ts";
 import { mainAudience } from "@/src/receiver/main/forms.ts";
 import type { Receiver } from "@/src/receiver/main/receiver.ts";
@@ -64,9 +63,10 @@ export interface Audience extends mini.Audience {
 
 /**
  * What you read about a main view, never what you do to it: a main
- * `Sender`'s, `Receiver`'s and operator sink's `meta`, set once as the view
- * is built, so reading it allocates nothing. What acts on the stream
- * (`send`, `subscribe`, `close`, `values`, `lifetime()`) stays on the view.
+ * `Sender`'s `meta`, and the base of a `Receiver`'s and an operator sink's
+ * ({@linkcode NodeMeta}), set once as the view is built, so reading it
+ * allocates nothing. What acts on the stream (`send`, `subscribe`,
+ * `close`, `values`, `lifetime()`) stays on the view.
  */
 export interface Meta {
 	/**
@@ -74,15 +74,23 @@ export interface Meta {
 	 * view, so every call hands out the same one.
 	 */
 	readonly audience: () => Audience;
+}
+
+/**
+ * What you read about a main view that is a node in nun's event graph, a
+ * `Receiver` or an operator's sink: its audience, and its node. A sender
+ * is no node in the graph, so its `meta` is a plain {@linkcode Meta}: a
+ * channel's node is reached through its receiver.
+ */
+export interface NodeMeta extends Meta {
 	/**
 	 * The view's node in nun's event graph: a read-only handle, a
-	 * representation of the node, never a way in. A receiver's and an
-	 * operator's sink's is the node they read from; a sender's is the node
-	 * it delivers into, and a derived sender's (`preprocess`, `filter`,
-	 * `fanOut`) is its origin's. The handle is main: its `listeners()` are
-	 * main `Listener`s and its `sources()` main handles, and every main view
-	 * of a node hands out the same one (mini's `graphNode` hands out the
-	 * node's mini handle, another object).
+	 * representation of the node, never a way in. A receiver's is the node
+	 * it reads, an operator's sink's the operator's output. The handle is
+	 * main: its `listeners()` are main `Listener`s and its `sources()` main
+	 * handles, and every main view of a node hands out the same one (mini's
+	 * `graphNode` hands out the node's mini handle, another object). Its
+	 * `listeners()` are always as many as `audience().observers()`.
 	 */
 	readonly node: () => GraphNode;
 }
@@ -206,10 +214,7 @@ export class Sender<in T> extends mini.Sender<T> {
 			panics,
 		});
 		this.#deliver = deliver;
-		this.meta = {
-			audience: () => audience,
-			node: () => mainNodeOf(audience[PLACE](GRAPH_KEY)),
-		};
+		this.meta = { audience: () => audience };
 	}
 
 	/**
@@ -286,7 +291,6 @@ export class Sender<in T> extends mini.Sender<T> {
 	preprocess<U>(f: (value: U) => T): Sender<U> {
 		const reach = reachOf({
 			audiences: [this.meta.audience()],
-			place: this.meta.audience()[PLACE],
 		});
 		return this.#derive<U>({
 			pass: preprocessing({
@@ -341,7 +345,6 @@ export class Sender<in T> extends mini.Sender<T> {
 	): Sender<SelfT> {
 		const reach = reachOf({
 			audiences: [this.meta.audience()],
-			place: this.meta.audience()[PLACE],
 		});
 		return this.#derive<SelfT>({
 			pass: filtering({
@@ -406,7 +409,6 @@ export class Sender<in T> extends mini.Sender<T> {
 		const all = [this, ...targets];
 		const reach = reachOf({
 			audiences: all.map((target) => target.meta.audience()),
-			place: this.meta.audience()[PLACE],
 		});
 		return this.#derive<SelfT>({
 			pass: fanningOut({

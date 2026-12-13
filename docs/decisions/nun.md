@@ -1184,7 +1184,8 @@ everything (see its O9).
   `sources()`, `listeners()` and `ended()`, each read as it is now; labels
   follow in R29. Mini's `graphNode(view)` (`@sekhmet/nun/receiver/mini`,
   beside `audience`) and main's `view.meta.node()` hand it out, on a
-  receiver, a sender and an operator's sink. No live topology stream
+  receiver and an operator's sink (a sender has none since 2026-12-13,
+  below). No live topology stream
   (deferred until a devtools consumer needs one).
 - **`sources()` and `listeners()`** (owner, question 2). A listener is a
   `Listener`, an enum structured like `Option`: `Operator({ node })`,
@@ -1211,27 +1212,32 @@ everything (see its O9).
   everything its members return, and show that a handle from `sources()`
   gives no way to subscribe to, send to or close its node.
 - **The kernel's side is a `Place`**, internal: closures over the node,
-  built once, through which the handle reads it. A view reaches it through
-  its audience, under an unexported key (`PLACE`), so no view gains a
-  field, and a self-built sender's node is the one its audience counts.
-  An `Audience` can now be built only by nun; none was built by hand
-  (the owner confirmed, 2026-12-13: only nun builds an `Audience`, and a
-  sender finds its node through it).
+  built once, through which the handle reads it. _Amended 2026-12-13
+  (no node on a sender, below):_ a receiver reaches it through its
+  census, in its params, and an operator's sink under an unexported key
+  (`PLACE`); an audience no longer carries it. The owner had confirmed
+  that only nun builds an `Audience`, since a sender found its node
+  through it. With no node on any sender, that no longer needs to hold:
+  an audience is a count and a presence stream, and nothing reads a
+  node through one, so a hand-built `Audience` would grant nothing. nun
+  still builds every audience it hands out; the type stays as it is.
 - **The place opens only for nun's key** (fixed 2026-12-13, review of
   #344). The place cached the node's handle, and an audience's `[PLACE]`
   and a receiver's census handed it to anyone who called them, so a
-  caller could replace the handle every view hands out. Both now take
-  `GRAPH_KEY`, a symbol nun's own code passes as an argument and no value
-  holds, so no route from a value a user holds reaches it; any other key
-  panics with `nun/ForgedGraphKey`. A test pokes every member reachable
-  from an audience, a main view's `meta` and a census, by own and symbol
-  keys, and shows none caches or calls a builder.
+  caller could replace the handle every view hands out. Every way to a
+  place (now a receiver's census and an operator's sink's `[PLACE]`)
+  takes `GRAPH_KEY`, a symbol nun's own code passes as an argument and no
+  value holds, so no route from a value a user holds reaches it; any
+  other key panics with `nun/ForgedGraphKey`. A test pokes every member
+  reachable from an audience, a main view's `meta`, an operator's sink
+  and a census, by own and symbol keys, and shows none caches or calls a
+  builder.
 
 For the owner to confirm (built as recommended in the design):
 
 - **Identity is handle identity** (unchanged). One handle per node and
   form, so two views of a node (a receiver and its `Receiver.fromMini`
-  view, a channel's sender and its receiver, an operator's sink and its
+  view, an operator's sink and its
   output) hand out the same object; `snapshot` (R30) numbers nodes in walk
   order. No module-level counter.
 - **A handle per form** (owner, 2026-12-13, replacing "one handle for both
@@ -1243,7 +1249,7 @@ For the owner to confirm (built as recommended in the design):
   `Listener`s carrying mini handles and whose `sources()` are mini
   handles; main's `meta.node()` hands out the main handle, listing main
   `Listener`s carrying main handles. Identity holds within a form: a main
-  sender, a main receiver and `Receiver.fromMini` give one main handle, and
+  receiver, `Receiver.fromMini` and an operator's sink give one main handle, and
   `graphNode` on any view of the node, main views included, gives one mini
   handle. This is main converting at the boundary, as patterns.md's "What
   a package hands out" asks. A main handle is a mini `GraphNode` too
@@ -1251,24 +1257,28 @@ For the owner to confirm (built as recommended in the design):
   form; the walk stays in each start's form, and handles tell nodes
   apart, so give it one form. The kernel's `Place` holds the two caches,
   so `nun.ts` names both handle types, by type only.
-- **The write side is left out.** A sender's node is the node it delivers
-  into; a derived sender (`preprocess`, `filter`, `fanOut`) is no node of
-  its own, so it hands out its origin's, a fan-out included (its other
-  targets aren't drawn). _Open (owner, 2026-12-13):_ the owner chose that a
-  derived sender has no node at all, since reporting its origin's breaks
-  `listeners().length === observers()` (a fan-out counts every target; a
-  derived sender that has ended counts nobody). A derived sender and a
-  channel's sender are both `Sender<T>`, so the types can't yet refuse
-  one; the options are with the owner on #344, and the code still hands
-  out the origin's node until one is chosen.
+- **No sender has a node** (owner, 2026-12-13, replacing "the write side
+  is left out"). A sender used to hand out the node it delivers into, and
+  a derived sender (`preprocess`, `filter`, `fanOut`) its origin's. That
+  broke `listeners().length === observers()`: a fan-out's audience counts
+  every target, and a derived sender that has ended counts nobody. A
+  derived sender and a channel's sender are both `Sender<T>`, so the types
+  couldn't refuse only the derived one; of the options (a node-less
+  supertype for derived senders, an `Option` of a node, or no node on any
+  sender) the owner chose the last. Mini's `graphNode` takes a receiver
+  or an operator's sink, and a main sender's `meta` is a `Meta` with
+  `audience()` alone, while a receiver's and a sink's is a `NodeMeta`,
+  which adds `node()`. A channel's node is reached through its receiver.
+  So wherever a node is offered, its `listeners()` are as many as the
+  view's `observers()`, which a test checks across a graph of channels,
+  built-ins and a sink as it changes.
 - **Presence streams are invisible.** A presence stream is linked to the
   node it counts by a watcher, not an entry, so no walk reaches it.
 - **No per-node change stream.**
 
 _Reviewed 2026-12-13 (review of #344):_ the choices flagged for the owner
 in R27 to R30 stand unchanged, except where marked: the place opens only
-for nun's key, a node has a handle per form, and the write side is open,
-above. The owner confirmed that only nun builds an `Audience`.
+for nun's key, a node has a handle per form, and no sender has a node.
 
 ### R28. nun's own combinators record what they follow (owner, 2026-12-13, #344)
 

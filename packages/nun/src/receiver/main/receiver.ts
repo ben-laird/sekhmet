@@ -43,7 +43,7 @@ import * as core from "./core.ts";
 import * as failure from "./fail-fast.ts";
 import * as waiting from "./first-where.ts";
 import { withMainEnds } from "./main-ends.ts";
-import { type Meta, receiverMeta } from "./meta.ts";
+import { type NodeMeta, receiverMeta } from "./meta.ts";
 
 export type {
 	BatchBounds,
@@ -108,7 +108,7 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	/**
 	 * What you read about the receiver, never what you do to it: `audience()`, who's listening to its node, a main audience built once, whose presence stream is a main receiver of main `Presence`s; and `node()`, its node in the event graph, a read-only handle that is a representation of the node, never a way in. Set once as the receiver is built, so reading it allocates nothing.
 	 */
-	readonly meta: Meta = receiverMeta(this);
+	readonly meta: NodeMeta = receiverMeta(this);
 
 	/**
 	 * Views a mini `Receiver` as a main `Receiver` whose ends are main

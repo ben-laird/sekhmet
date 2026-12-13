@@ -21,12 +21,13 @@ import { getStructParams } from "@sekhmet/primordials/struct";
 import { poll } from "@sekhmet/vow/mini";
 import {
 	AUDIENCE,
-	type Census,
 	CLOSED,
 	censusOf,
 	type Feed,
+	type NodeCensus,
 	Nun,
 	OBSERVE,
+	PLACE,
 } from "@/src/kernel/nun.ts";
 import { Ended, Next, type Signal } from "@/src/signal/mini/core.ts";
 import type { Subscription } from "@/src/subscription/mini/subscription.ts";
@@ -49,8 +50,8 @@ export interface SinkParts<in T, in R> {
 	readonly end: (end: R) => void;
 	/** Ends the output with `Ended(outcome)`, the outcome unchanged. */
 	readonly forward: (outcome: Outcome<R>) => void;
-	/** The output's headcount. */
-	readonly census: Census;
+	/** The output's headcount, and its place in the event graph. */
+	readonly census: NodeCensus;
 	/** The output node, which nun's own combinators `follow` other receivers into. */
 	readonly into: Feed;
 	/** The panic runtime the output's presence streams run under. */
@@ -58,8 +59,9 @@ export interface SinkParts<in T, in R> {
 }
 
 /**
- * Mini's sink over its parts: `send`, `end`, `forward`, and its mini
- * audience, built once, under the key mini's `audience` reads.
+ * Mini's sink over its parts: `send`, `end`, `forward`, its mini audience,
+ * built once, under the key mini's `audience` reads, and its way to the
+ * output's place, under the key mini's `graphNode` reads.
  *
  * @param parts What the sink is built from
  * @returns The mini sink
@@ -76,6 +78,7 @@ export function miniSink<T, R>({
 		end,
 		forward,
 		[AUDIENCE]: miniAudience({ census, panics }),
+		[PLACE]: census.place,
 	};
 }
 

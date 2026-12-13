@@ -7,7 +7,7 @@
  */
 
 import { mainNodeOf } from "@/src/graph/main/handle.ts";
-import { GRAPH_KEY, PLACE } from "@/src/kernel/nun.ts";
+import { GRAPH_KEY } from "@/src/kernel/nun.ts";
 import type { Receiver } from "@/src/receiver/mini/core.ts";
 import {
 	miniSink,
@@ -18,7 +18,7 @@ import type {
 	OperatorHandlers as MiniOperatorHandlers,
 	OperatorSink as MiniOperatorSink,
 } from "@/src/receiver/mini/operator.ts";
-import type { Meta } from "@/src/sender/main/mod.ts";
+import type { NodeMeta } from "@/src/sender/main/mod.ts";
 import type { Signal } from "@/src/signal/main/mod.ts";
 import type { Signal as MiniSignal } from "@/src/signal/mini/core.ts";
 import { toMainSignal } from "./core.ts";
@@ -39,7 +39,7 @@ export interface OperatorSink<in T, in R> extends MiniOperatorSink<T, R> {
 	 * `Left({ count: 0 })` and resume on `Joined`; close the stream in
 	 * `release`.
 	 */
-	readonly meta: Meta;
+	readonly meta: NodeMeta;
 }
 
 /**
@@ -257,7 +257,7 @@ function mainSink<T, R>(parts: SinkParts<T, R>): OperatorSink<T, R> {
 		...miniSink(parts),
 		meta: {
 			audience: () => audience,
-			node: () => mainNodeOf(audience[PLACE](GRAPH_KEY)),
+			node: () => mainNodeOf(parts.census.place(GRAPH_KEY)),
 		},
 	};
 }

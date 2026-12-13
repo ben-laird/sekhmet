@@ -1942,7 +1942,7 @@ export const FEATURES: readonly Feature[] = [
 		fields: [
 			{
 				name: "meta",
-				type: "Meta",
+				type: "NodeMeta",
 				init: "receiverMeta",
 				from: "./meta.ts",
 				doc: "What you read about the receiver, never what you do to it: `audience()`, who's listening to its node, a main audience built once, whose presence stream is a main receiver of main `Presence`s; and `node()`, its node in the event graph, a read-only handle that is a representation of the node, never a way in. Set once as the receiver is built, so reading it allocates nothing.",

@@ -180,7 +180,8 @@ and [variant](../../../docs/glossary.md#variant), and
   knows what it reads and what reads it. A link exists while its observer
   is attached, so a closed or ended operator leaves no link behind.
 - **Graph node**, **handle** (`GraphNode`): a node of the event graph,
-  read-only, from main's `view.meta.node()` or mini's `graphNode(view)`:
+  read-only, from main's `view.meta.node()` or mini's `graphNode(view)`,
+  on a receiver or an operator's sink:
   `label`, `sources()`, `listeners()` and `ended()`, each read as it is now. A
   **representation** of the node, never a way in: a frozen plain object of
   closures returning plain data or other handles, so nothing reachable from
@@ -219,10 +220,13 @@ and [variant](../../../docs/glossary.md#variant), and
   nodes walked. It holds no handle, so it serializes. A `depth` that is not
   a whole number of at least 0 panics with a `nun/InvalidSnapshotDepth`
   issue.
-- **The node a sender delivers into**: a sender's graph node. A channel's
-  sender's is its receiver's node, a self-built sender's the node its
-  audience counts, and a derived sender's (`preprocess`, `filter`,
-  `fanOut`) its origin's: the write side isn't drawn in the graph.
+- **No node on a sender**: a sender, a channel's, a self-built one or a
+  derived one (`preprocess`, `filter`, `fanOut`), is no node in the event
+  graph: mini's `graphNode` doesn't take one, and a main sender's `meta`
+  (`Meta`) has `audience()` alone. A channel's node is reached through
+  its receiver. A receiver's and an operator sink's `meta` is a
+  `NodeMeta`, which adds `node()`, and wherever a node is offered its
+  `listeners()` are as many as the view's `observers()`.
 
 ## Combinators and time
 

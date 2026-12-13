@@ -5,7 +5,7 @@ kind: how-to
 # Inspecting the graph
 
 How-to guides for reading nun's event graph: which node reads which, and
-who is listening now. Each view hands out its node's `GraphNode` handle,
+who is listening now. Each receiver and operator sink hands out its node's `GraphNode` handle,
 from main's `view.meta.node()` or mini's `graphNode(view)`
 (`@sekhmet/nun/receiver/mini`). For every export, see the
 [API reference](https://jsr.io/@sekhmet/nun/doc); for the terms, see the
@@ -159,11 +159,10 @@ import { definePanicRuntime } from "@sekhmet/panic";
 import { channel } from "@sekhmet/nun";
 import { assertEquals } from "@std/assert";
 
-const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+const { receiver } = channel<number>({ panics: definePanicRuntime() });
 const doubled = receiver.map((n) => n * 2);
 
 assertEquals(doubled.meta.node().sources(), [receiver.meta.node()]);
-assertEquals(sender.meta.node(), receiver.meta.node());
 ```
 
 nun's own combinators that follow other receivers record those links too:
@@ -193,6 +192,7 @@ assertEquals(latest.meta.node().sources(), [
 assertEquals(first.receiver.meta.node().listeners(), []);
 ```
 
-A sender's node is the node it delivers into, so a channel's sender and
-receiver hand out the same handle. A derived sender (`preprocess`,
-`filter`, `fanOut`) is no node of its own: it hands out its origin's.
+A sender is no node in the graph: a receiver and an operator's sink offer
+`meta.node()`, and a sender's `meta` has `audience()` alone. A channel's
+node is reached through its receiver, so wherever a node is offered its
+`listeners()` are as many as the view's audience counts.

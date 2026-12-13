@@ -9,20 +9,20 @@ import { RATCHETED } from "./ratcheted.ts";
  * their audience under, which only mini's `audience` reads (nun R18), and
  * `PANICS`, the internal key a `Sender` holds its panic runtime under, which
  * only nun's sender combinators read (nun R22). And `PLACE`, the internal key
- * an `Audience` holds its node's `Place` under, which only mini's
- * `graphNode` and main's `meta.node()` read, so a handle is reached without
- * a field on any view (nun R27), and `GRAPH_KEY`, the unexported key that
- * alone opens it, so nothing a user holds reaches the place. Settle them
- * before nun publishes.
+ * an `OperatorSink` holds its output's way to its `Place` under, which only
+ * mini's `graphNode` and main's `meta.node()` read (a receiver's is in its
+ * params' census; nun R27), and `GRAPH_KEY`, the unexported key that alone
+ * opens it, so nothing a user holds reaches the place. Settle them before
+ * nun publishes.
  */
 const NUN_INTERNAL_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 	["receiver/mini/core.ts", "Receiver", "ReceiverParams"],
 	["receiver/mini/operator.ts", 'OperatorSink["AUDIENCE"]', "AUDIENCE"],
+	["receiver/mini/operator.ts", 'OperatorSink["PLACE"]', "PLACE"],
+	["receiver/mini/operator.ts", 'OperatorSink["PLACE"]', "Place"],
+	["receiver/mini/operator.ts", 'OperatorSink["PLACE"]', "GRAPH_KEY"],
 	["sender/mini/sender.ts", 'Sender["AUDIENCE"]', "AUDIENCE"],
 	["sender/mini/sender.ts", 'Sender["PANICS"]', "PANICS"],
-	["sender/mini/sender.ts", 'Audience["PLACE"]', "PLACE"],
-	["sender/mini/sender.ts", 'Audience["PLACE"]', "Place"],
-	["sender/mini/sender.ts", 'Audience["PLACE"]', "GRAPH_KEY"],
 ];
 
 /**

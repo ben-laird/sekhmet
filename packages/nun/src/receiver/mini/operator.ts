@@ -6,7 +6,7 @@
  */
 
 import type { Outcome } from "@sekhmet/panic/outcome/mini";
-import type { AUDIENCE } from "@/src/kernel/nun.ts";
+import type { AUDIENCE, GRAPH_KEY, PLACE, Place } from "@/src/kernel/nun.ts";
 import type { Audience } from "@/src/sender/mini/sender.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
 import type { Receiver } from "./core.ts";
@@ -45,6 +45,13 @@ export interface OperatorSink<in T, in R> {
 	 * `audience` hands out.
 	 */
 	readonly [AUDIENCE]: Audience;
+	/**
+	 * Internal: the way to the output's place in the event graph, which
+	 * mini's `graphNode` and main's `meta.node()` turn into a handle.
+	 * Neither its key nor the key that opens it is exported: any other key
+	 * panics with `nun/ForgedGraphKey`.
+	 */
+	readonly [PLACE]: (key: typeof GRAPH_KEY) => Place;
 }
 
 /**

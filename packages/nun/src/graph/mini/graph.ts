@@ -29,7 +29,7 @@ import { isSubscriber } from "@/src/listener/mini/predicates.ts";
  *   operator's sink or an observer: seeing a private upstream channel
  *   grants no way to subscribe to it, send to it or close it.
  * - **One per node and form.** `graphNode` on every view of a node (a
- *   receiver, a channel's sender, an operator's sink, main views
+ *   receiver or an operator's sink, main views
  *   included) hands out the same mini handle, so handles compare by
  *   identity; main's `meta.node()` hands out the node's one main handle.
  *   What a handle reaches through `sources()` and `listeners()` is of its

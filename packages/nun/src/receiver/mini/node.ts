@@ -27,7 +27,6 @@ import {
 	censusOf,
 	Nun,
 	OBSERVE,
-	PLACE,
 } from "@/src/kernel/nun.ts";
 import {
 	type Headcount,
@@ -161,7 +160,6 @@ export function miniAudience({
 	return {
 		observers: () => census.observers(),
 		presence: () => presenceOf({ census, panics, forms: MINI_PRESENCE }),
-		[PLACE]: (key) => census.place(key),
 	};
 }
 
