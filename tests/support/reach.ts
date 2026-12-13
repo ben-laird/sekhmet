@@ -34,8 +34,14 @@ export interface Reach {
 
 /** Where a reach walk starts, and how far it goes. */
 export interface ReachParams {
-	/** The values to start from, each named for the routes it begins. */
-	readonly roots: Readonly<Record<string, unknown>>;
+	/**
+	 * Where the walk starts: each root named for the routes it begins, and
+	 * made by a factory. The walk calls the factory again before every call it
+	 * makes on that root's values, so a call that tears an instance down
+	 * (`close`, `dispose`) hides nothing from the calls after it. A factory can
+	 * record each instance's intrinsics for the test to check against.
+	 */
+	readonly roots: Readonly<Record<string, () => unknown>>;
 	/**
 	 * How many calls deep the walk goes: a value a function returned counts
 	 * one call, and so does what that value's functions return. Defaults to 2.
@@ -73,10 +79,13 @@ const INERT_KEYS: ReadonlySet<PropertyKey> = new Set<PropertyKey>([
  *   both are walked;
  * - its prototypes, up to but not including the language's built-in ones
  *   (`Object.prototype`, `Function.prototype`, …);
- * - each function, called on its holder with no arguments, then once with
- *   each kind of probe as its first three arguments: a recording function,
- *   and a recording Proxy whose every property is another probe. What it
- *   returns or throws is walked a call deeper.
+ * - each function, called with no arguments, then once with each kind of
+ *   probe as its first three arguments: a recording function, and a
+ *   recording Proxy whose every property is another probe. A method is
+ *   called on its holder, once per argument list and never again bare, and
+ *   each call runs on a fresh instance: the walk rebuilds the holder from its
+ *   root's factory along the route that reached it. What a call returns or
+ *   throws is walked a call deeper.
  *
  * It never awaits: a promise is walked as an object and given a handler, so
  * no rejection it provokes goes unhandled, but what it settles with is
@@ -88,7 +97,9 @@ const INERT_KEYS: ReadonlySet<PropertyKey> = new Set<PropertyKey>([
  *
  * @example
  * ```ts ignore
- * const walk = reach({ roots: { receiver, sender } });
+ * const walk = reach({
+ * 	roots: { receiver: () => channel().receiver, sender: () => channel().sender },
+ * });
  *
  * assertFalse(walk.exhausted, "the walk should finish within its budget");
  * assertFalse(walk.reached.has(kernel), "no route should reach the kernel");
@@ -206,8 +217,8 @@ function walker({
 		return [probeFunction(`${route}(probe)`), probeProxy(`${route}(proxy)`)];
 	};
 
-	for (const [name, value] of Object.entries(roots)) {
-		enqueue({ value, route: name, depth: 0 });
+	for (const [name, make] of Object.entries(roots)) {
+		enqueue({ value: make(), route: name, depth: 0, rebuild: make });
 	}
 
 	let visited = 0;
@@ -247,6 +258,48 @@ interface Visit {
 	readonly value: unknown;
 	readonly route: string;
 	readonly depth: number;
+	/**
+	 * Makes the value afresh from its root's factory, along its route; absent
+	 * for a value no route rebuilds (one handed to a probe), which is reused.
+	 */
+	readonly rebuild?: () => unknown;
+	/** Whether it is a method, called on its holder rather than bare. */
+	readonly asMethod?: boolean;
+}
+
+/** The value `levels` prototypes up from `value`, or `undefined`. */
+function up(value: unknown, levels: number): object | undefined {
+	let current: unknown = value;
+	for (let level = 0; level < levels; level += 1) {
+		current = isObjectLike(current)
+			? attempt(() => Reflect.getPrototypeOf(current ?? {}))
+			: undefined;
+	}
+	return isObjectLike(current) ? current : undefined;
+}
+
+/** An own property's descriptor, or `undefined` for a missing holder or key. */
+function describe(
+	holder: object | undefined,
+	key: PropertyKey,
+): PropertyDescriptor | undefined {
+	if (holder === undefined) {
+		return undefined;
+	}
+	return attempt(() => Reflect.getOwnPropertyDescriptor(holder, key));
+}
+
+/** Calls a function, if it is one; a rebuilt route may not lead to one. */
+function invoke({
+	fn,
+	self,
+	args,
+}: {
+	readonly fn: unknown;
+	readonly self: unknown;
+	readonly args: readonly unknown[];
+}): unknown {
+	return typeof fn === "function" ? Reflect.apply(fn, self, args) : undefined;
 }
 
 /** Walks one value's keys, prototypes and, while calls remain, its calls. */
@@ -267,10 +320,18 @@ function walkOne({
 	if (!isObjectLike(value)) {
 		return;
 	}
+	const rebuild = visit.rebuild ?? (() => value);
 
 	let holder: object | null = value;
 	let holderRoute = route;
+	let level = 0;
 	while (holder !== null && !builtIns.has(holder)) {
+		const at = level;
+		// The holder `at` prototypes up, rebuilt from a fresh instance
+		const freshHolder = (): { self: unknown; holder: object | undefined } => {
+			const self = rebuild();
+			return { self, holder: up(self, at) };
+		};
 		for (const key of attempt(() => Reflect.ownKeys(holder ?? {})) ?? []) {
 			const keyRoute = `${holderRoute}.${describeKey(key)}`;
 			enqueue({ value: key, route: `${keyRoute}<key>`, depth });
@@ -281,11 +342,21 @@ function walkOne({
 				continue;
 			}
 			if ("value" in descriptor) {
-				enqueue({ value: descriptor.value, route: keyRoute, depth });
-				if (typeof descriptor.value === "function" && depth < calls) {
-					const method = descriptor.value;
+				const isMethod = typeof descriptor.value === "function";
+				enqueue({
+					value: descriptor.value,
+					route: keyRoute,
+					depth,
+					rebuild: () => describe(freshHolder().holder, key)?.value,
+					asMethod: isMethod,
+				});
+				if (isMethod && depth < calls) {
 					callWith({
-						call: (args) => Reflect.apply(method, value, args),
+						call: (args) => {
+							const fresh = freshHolder();
+							const fn = describe(fresh.holder, key)?.value;
+							return invoke({ fn, self: fresh.self, args });
+						},
 						route: keyRoute,
 						depth,
 						enqueue,
@@ -295,11 +366,14 @@ function walkOne({
 				continue;
 			}
 			if (descriptor.get !== undefined) {
-				const getter = descriptor.get;
-				enqueue({ value: getter, route: `${keyRoute}<get>`, depth });
+				enqueue({ value: descriptor.get, route: `${keyRoute}<get>`, depth });
 				if (depth < calls) {
 					settle({
-						run: () => Reflect.apply(getter, value, []),
+						run: () => {
+							const fresh = freshHolder();
+							const fn = describe(fresh.holder, key)?.get;
+							return invoke({ fn, self: fresh.self, args: [] });
+						},
 						route: keyRoute,
 						depth: depth + 1,
 						enqueue,
@@ -307,11 +381,14 @@ function walkOne({
 				}
 			}
 			if (descriptor.set !== undefined && depth < calls) {
-				const setter = descriptor.set;
-				enqueue({ value: setter, route: `${keyRoute}<set>`, depth });
+				enqueue({ value: descriptor.set, route: `${keyRoute}<set>`, depth });
 				for (const probe of probes(`${keyRoute}<set>`, depth)) {
 					settle({
-						run: () => Reflect.apply(setter, value, [probe]),
+						run: () => {
+							const fresh = freshHolder();
+							const fn = describe(fresh.holder, key)?.set;
+							return invoke({ fn, self: fresh.self, args: [probe] });
+						},
 						route: `${keyRoute}<set>`,
 						depth,
 						enqueue,
@@ -321,15 +398,23 @@ function walkOne({
 		}
 		holder = attempt(() => Reflect.getPrototypeOf(holder ?? {})) ?? null;
 		holderRoute = `${holderRoute}.<prototype>`;
+		level += 1;
 		if (holder !== null && !builtIns.has(holder)) {
-			enqueue({ value: holder, route: holderRoute, depth });
+			const next = level;
+			enqueue({
+				value: holder,
+				route: holderRoute,
+				depth,
+				rebuild: () => up(rebuild(), next),
+			});
 		}
 	}
 
-	if (typeof value === "function" && depth < calls) {
-		const fn = value;
+	// A method was called on its holder already; only a bare function is
+	// called here
+	if (typeof value === "function" && visit.asMethod !== true && depth < calls) {
 		callWith({
-			call: (args) => Reflect.apply(fn, undefined, args),
+			call: (args) => invoke({ fn: rebuild(), self: undefined, args }),
 			route,
 			depth,
 			enqueue,
@@ -384,10 +469,22 @@ function settle({
 	readonly enqueue: (visit: Visit) => void;
 }): void {
 	try {
-		enqueue({ value: run(), route, depth });
+		enqueue({ value: run(), route, depth, rebuild: run });
 	} catch (thrown: unknown) {
 		// A throw can carry a capability as surely as a return can.
-		enqueue({ value: thrown, route: `${route}<threw>`, depth });
+		enqueue({
+			value: thrown,
+			route: `${route}<threw>`,
+			depth,
+			rebuild: () => {
+				try {
+					run();
+					return undefined;
+				} catch (again: unknown) {
+					return again;
+				}
+			},
+		});
 	}
 }
 
