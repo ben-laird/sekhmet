@@ -28,21 +28,34 @@
 import { walk } from "@std/fs";
 import { dirname, fromFileUrl, join, relative, SEPARATOR } from "@std/path";
 import {
+	COMPOSITIONS_DIR,
 	type ContentChanges,
 	type ContentTree,
+	DOC_SUFFIX,
 	type DocFile,
 	describePageError,
 	diffContent,
+	err,
+	ok,
+	PACKAGE_DOCS,
+	PACKAGE_MANIFEST,
+	PACKAGE_README,
+	PACKAGE_TESTS,
+	PACKAGES_DIR,
 	type PackageSource,
 	planSite,
+	type Result,
 	ROOT_GLOSSARY,
+	ROOT_README,
+	SCENARIOS_DIR,
 	siteTree,
+	TEST_SUFFIX,
 	type TestFile,
 } from "@/mod.ts";
 
-const ROOT = fromFileUrl(new URL("../../", import.meta.url));
-const PACKAGES = join(ROOT, "packages");
-const ROOT_TESTS = join(ROOT, "tests");
+/** The repository root, which the source paths in `src/sources.ts` are relative to. */
+export const ROOT: string = fromFileUrl(new URL("../../", import.meta.url));
+const PACKAGES = join(ROOT, PACKAGES_DIR);
 
 /** Where the assembled pages go; VitePress's `srcDir`. */
 export const CONTENT_DIR: string = fromFileUrl(
@@ -62,7 +75,7 @@ async function readDocs(dir: string): Promise<DocFile[]> {
 	const docs: DocFile[] = [];
 	try {
 		for await (const entry of Deno.readDir(dir)) {
-			if (entry.isFile && entry.name.endsWith(".md")) {
+			if (entry.isFile && entry.name.endsWith(DOC_SUFFIX)) {
 				docs.push({
 					name: entry.name,
 					text: await Deno.readTextFile(join(dir, entry.name)),
@@ -80,7 +93,7 @@ async function readTests(dir: string): Promise<TestFile[]> {
 	const tests: TestFile[] = [];
 	try {
 		for await (const entry of Deno.readDir(dir)) {
-			if (entry.isFile && entry.name.endsWith(".test.ts")) {
+			if (entry.isFile && entry.name.endsWith(TEST_SUFFIX)) {
 				tests.push({
 					name: entry.name,
 					text: await Deno.readTextFile(join(dir, entry.name)),
@@ -106,11 +119,11 @@ async function readPackages(): Promise<PackageSource[]> {
 		const dir = join(PACKAGES, entry.name);
 		packages.push({
 			dir: entry.name,
-			readme: await readIfExists(join(dir, "README.md")),
-			docs: await readDocs(join(dir, "docs")),
-			tests: await readTests(join(dir, "tests")),
+			readme: await readIfExists(join(dir, PACKAGE_README)),
+			docs: await readDocs(join(dir, PACKAGE_DOCS)),
+			tests: await readTests(join(dir, PACKAGE_TESTS)),
 			published: isPublished(
-				JSON.parse(await Deno.readTextFile(join(dir, "deno.json"))),
+				JSON.parse(await Deno.readTextFile(join(dir, PACKAGE_MANIFEST))),
 			),
 		});
 	}
@@ -178,12 +191,60 @@ type SiteSources = Omit<Parameters<typeof planSite>[0], "includeUnpublished">;
 
 async function readSources(): Promise<SiteSources> {
 	return {
-		rootReadme: await Deno.readTextFile(join(ROOT, "README.md")),
+		rootReadme: await Deno.readTextFile(join(ROOT, ROOT_README)),
 		rootGlossary: await Deno.readTextFile(join(ROOT, ROOT_GLOSSARY)),
 		packages: await readPackages(),
-		scenarios: await readTests(join(ROOT_TESTS, "e2e")),
-		compositions: await readTests(join(ROOT_TESTS, "integration")),
+		scenarios: await readTests(join(ROOT, SCENARIOS_DIR)),
+		compositions: await readTests(join(ROOT, COMPOSITIONS_DIR)),
 	};
+}
+
+/** What one assembly did. */
+export interface Assembly {
+	/** How many pages the site has. */
+	readonly pages: number;
+	/** How many files it wrote, new or changed. */
+	readonly written: number;
+	/** How many stale files it removed. */
+	readonly removed: number;
+}
+
+/**
+ * Says how many files an assembly wrote and removed.
+ *
+ * @param assembly - The assembly
+ * @returns The description, such as `wrote 7 files, removed 0`
+ */
+export function describeWrites(assembly: Assembly): string {
+	return `wrote ${assembly.written} files, removed ${assembly.removed}`;
+}
+
+/**
+ * Reads the sources, plans the site and writes exactly the content files that
+ * changed into {@linkcode CONTENT_DIR}.
+ *
+ * @param params.includeUnpublished - Whether to preview unpublished packages
+ * @returns What it did, or each page error, described
+ */
+export async function assemble({
+	includeUnpublished,
+}: {
+	readonly includeUnpublished: boolean;
+}): Promise<Result<Assembly, readonly string[]>> {
+	const planned = planSite({ ...(await readSources()), includeUnpublished });
+	if (!planned.ok) return err(planned.error.map(describePageError));
+	const site = planned.value;
+
+	const changes = diffContent({
+		current: await readContentTree(CONTENT_DIR),
+		desired: siteTree(site),
+	});
+	await applyChanges({ dir: CONTENT_DIR, changes });
+	return ok({
+		pages: site.pages.length,
+		written: changes.write.length,
+		removed: changes.remove.length,
+	});
 }
 
 /** Prints page errors, one per line. */
@@ -222,27 +283,17 @@ export async function main(args: readonly string[]): Promise<number> {
 		);
 		return 2;
 	}
+	if (args.includes(CHECK)) return check(await readSources());
+
 	const includeUnpublished = args.includes(INCLUDE_UNPUBLISHED);
-
-	const sources = await readSources();
-	if (args.includes(CHECK)) return check(sources);
-
-	const planned = planSite({ ...sources, includeUnpublished });
-	if (!planned.ok) {
-		reportErrors(planned.error.map(describePageError));
+	const assembled = await assemble({ includeUnpublished });
+	if (!assembled.ok) {
+		reportErrors(assembled.error);
 		return 1;
 	}
-	const site = planned.value;
-
-	const changes = diffContent({
-		current: await readContentTree(CONTENT_DIR),
-		desired: siteTree(site),
-	});
-	await applyChanges({ dir: CONTENT_DIR, changes });
-
 	const preview = includeUnpublished ? ", previewing unpublished packages" : "";
 	console.log(
-		`assembled ${site.pages.length} pages into ${CONTENT_DIR}${preview} (wrote ${changes.write.length} files, removed ${changes.remove.length})`,
+		`assembled ${assembled.value.pages} pages into ${CONTENT_DIR}${preview} (${describeWrites(assembled.value)})`,
 	);
 	return 0;
 }
