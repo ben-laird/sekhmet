@@ -22,10 +22,12 @@ import {
 	type Link,
 	type NodeCensus,
 	OBSERVE,
+	type TRACER,
 } from "@/src/kernel/nun.ts";
 import type { Audience } from "@/src/sender/mini/sender.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
 import type { Subscription } from "@/src/subscription/mini/subscription.ts";
+import type { Tracer } from "@/src/trace/trace.ts";
 import { attach } from "./attach.ts";
 import { errOf } from "./failure.ts";
 
@@ -63,6 +65,11 @@ interface ReceiverParams<T, R = Ending> {
 	 * when the receiver ended as it was built, its operator having panicked.
 	 */
 	readonly [CLOSED]: Option<R>;
+	/**
+	 * Internal: the tracer its node reports to, which operators built over
+	 * it inherit; `undefined` for an untraced node.
+	 */
+	readonly [TRACER]: Tracer | undefined;
 }
 
 /**

@@ -5,7 +5,17 @@
 	"publish": false,
 
 	"exports": {
-		".": "./mod.ts"
+		".": "./mod.ts",
+
+		"./record": "./src/record/main/mod.ts",
+		"./record/mini": "./src/record/mini/mod.ts",
+		"./record/mini/accessors": "./src/record/mini/accessors.ts",
+		"./record/mini/core": "./src/record/mini/core.ts",
+		"./record/mini/predicates": "./src/record/mini/predicates.ts",
+		"./record/mini/unwrap": "./src/record/mini/unwrap.ts",
+
+		"./recorder": "./src/recorder/mod.ts",
+		"./recorder/recorder": "./src/recorder/recorder.ts"
 	},
 
 	"imports": {

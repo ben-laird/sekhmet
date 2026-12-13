@@ -426,6 +426,23 @@ To see more than one node at a time, `snapshot({ from, direction, depth? })`
 their labels and counts, and the links between them, ready to draw or to
 compare in a test. See the [inspecting the graph](./docs/inspecting-the-graph.md) guide.
 
+## Tracing
+
+A handle reads the graph as it is now; a **trace** records what it did.
+Pass a `Tracer` (`@sekhmet/nun/trace`) to `channel({ panics, tracer })`,
+and the channel's node, and every operator built over its receiver,
+reports to it: each node opens itself (`Opened`), wraps each send it
+takes in a `Sent` span and each delivery in a `Delivery` span, which names
+the send that queued it even when it runs later. The records are a
+`NunRecord` enum (`@sekhmet/nun/trace-record`) of plain data and ids that
+serializes through `toJSON`; nothing nun hands a tracer is a node, a view
+or an observer. An untraced node pays one `undefined` check per send and
+per delivery.
+
+nun only calls a tracer; it never keeps a log. `@sekhmet/thoth`'s
+`tracing({ panics })` is the recorder: it hands out the `tracer` and a
+`trace` to read.
+
 ## Closing order and the async edge
 
 - **Bind the receiver first and the sender second.** `using` disposes in

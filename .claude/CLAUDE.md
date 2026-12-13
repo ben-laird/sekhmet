@@ -287,7 +287,15 @@ Packages (`packages/`):
   `snapshot({ from, direction, depth? })` walks handles into plain data
   (nodes numbered in walk order, `{ from, to }` links). A sender is no
   node: `graphNode` and `meta.node()` are on receivers and operator sinks
-  (a main sender's `meta` is a `Meta`, theirs a `NodeMeta`). The async edge is
+  (a main sender's `meta` is a `Meta`, theirs a `NodeMeta`). A node can
+  report to a `Tracer` (`@sekhmet/nun/trace`: `open`, `fact`, `span`,
+  contravariant in its records), passed as `channel({ panics, tracer })`
+  and inherited by operators under an internal key (`TRACER`): it opens
+  itself (`Opened`) and wraps each send in a `Sent` span and each delivery
+  in a `Delivery` span naming its send (a FIFO of send ids beside the
+  mailbox), its records a `NunRecord` enum (`@sekhmet/nun/trace-record`,
+  main/mini) of plain data and ids with a `toJSON`; untraced, one
+  `undefined` check per send and delivery (R31). The async edge is
   `values({ rejectErr, preventCancel })`, which yields values and holds the
   end in `ended`; a panic rejects the loop. A
   `Scheduler` is always passed in (`realScheduler()`, `VirtualScheduler`).
@@ -368,9 +376,16 @@ Packages (`packages/`):
   adapters: atum's realm is a participant (atum depends on seshat, never
   the reverse). Its decision record is `docs/decisions/seshat.md`
 - `@sekhmet/thoth` (prototype, `"publish": false`): a debug layer for
-  `@sekhmet/nun` (atum later): a trace of what a graph did, as plain,
-  serializable events. Only the scaffold is built so far (#356). Its
-  decision record is `docs/decisions/thoth.md`
+  `@sekhmet/nun` (atum later, #356): `tracing({ panics, keep? })` returns
+  `{ tracer, trace }`, the tracer going to `channel({ panics, tracer })`.
+  The `trace` reads `events()`, `mark(label)` and `since(mark)`: frozen
+  `TraceEvent`s, plain envelopes (`id`, `phase` `"instant" | "begin" |
+  "end"`, `parent?` from the span stack, `causes`) around a record enum
+  with a `toJSON` (nun's `NunRecord`, or thoth's `ThothRecord`: `Mark`,
+  and `End({ of, aborted })` closing a span; `@sekhmet/thoth/record`,
+  main/mini), so a trace survives JSON. Ids are dense per recorder; it
+  hands out main records and holds no module state. Its panic carries
+  `thoth/InvalidKeep`. Its decision record is `docs/decisions/thoth.md`
 - `@sekhmet/vow`: `Vow`, a synchronous promise-like value built on `Enum`;
   the root is the main, method-chaining `Vow` (generated), `./mini` the
   tree-shakable free functions. When dependents throw, `resolve` rethrows a

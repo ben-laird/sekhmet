@@ -7,6 +7,7 @@
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { Closed, type Ending } from "@/src/ending/mini/core.ts";
 import { Sender } from "@/src/sender/mini/sender.ts";
+import type { Tracer } from "@/src/trace/trace.ts";
 import { audience } from "./audience.ts";
 import type { Receiver } from "./core.ts";
 import { open } from "./node.ts";
@@ -35,8 +36,10 @@ export interface Channel<T> {
  *
  * @template T The type of the values
  * @param options The panic runtime the node's observers and the views'
- *   lifetimes run under, and an optional `label`, what the node is called
- *   in the event graph (`graphNode(view).label`)
+ *   lifetimes run under; an optional `label`, what the node is called in
+ *   the event graph (`graphNode(view).label`); and an optional `tracer`
+ *   (`@sekhmet/nun/trace`) the node, and every operator built over its
+ *   receiver, reports to
  * @returns The sender and the receiver
  *
  * @example
@@ -58,11 +61,13 @@ export interface Channel<T> {
 export function channel<T>(options: {
 	readonly panics: PanicBoundary;
 	readonly label?: string | undefined;
+	readonly tracer?: Tracer | undefined;
 }): Channel<T> {
 	const { deliver, receiver } = open<T, Ending>({
 		panics: options.panics,
 		closed: Closed({ by: "receiver" }),
 		label: options.label,
+		tracer: options.tracer,
 	});
 	return {
 		sender: new Sender<T>({

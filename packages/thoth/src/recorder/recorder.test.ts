@@ -1,0 +1,237 @@
+/**
+ * The recorder: a traced channel and the operators over it report each
+ * send and each delivery, a delivery names the send that queued it even
+ * when it runs later, spans close when their work throws, and the trace
+ * is plain data with dense ids.
+ */
+
+import { channel } from "@sekhmet/nun";
+import { Sent } from "@sekhmet/nun/trace-record";
+import { definePanicRuntime, Panic, panicWithoutCause } from "@sekhmet/panic";
+import { assertEquals, assertThrows } from "@std/assert";
+import { End } from "@/src/record/main/mod.ts";
+import { type TraceEvent, tracing } from "./recorder.ts";
+
+/** The kind of each event's record, in order. */
+function kinds(events: readonly TraceEvent[]): string[] {
+	return events.map((event) => event.record.toJSON().kind);
+}
+
+/** The events that begin a span, in order: what a trace's timeline reads as. */
+function begun(events: readonly TraceEvent[]): TraceEvent[] {
+	return events.filter((event) => event.phase === "begin");
+}
+
+/** The node a `Sent` or `Delivery` record is about. */
+function nodeOf(event: TraceEvent | undefined): number | undefined {
+	const json = event?.record.toJSON();
+	if (json?.kind === "Sent" || json?.kind === "Delivery") {
+		return json.node;
+	}
+	return undefined;
+}
+
+Deno.test("a send through map traces Sent, Delivery, Sent, Delivery, each delivery caused by its send", () => {
+	// Given: a traced channel, a map over it, and a subscriber at the end
+	const panics = definePanicRuntime();
+	const { tracer, trace } = tracing({ panics });
+	const { sender, receiver } = channel<number>({ panics, tracer });
+	receiver.map((n) => n * 2).subscribe(() => {});
+	const act = trace.mark("act");
+
+	// When: one value is sent
+	sender.send(1);
+
+	// Then: the source's send and delivery, then map's, each nested in the last
+	const [sourceSent, sourceDelivery, mapSent, mapDelivery] = begun(
+		trace.since(act),
+	);
+
+	assertEquals(
+		kinds(begun(trace.since(act))),
+		["Sent", "Delivery", "Sent", "Delivery"],
+		"the send should trace the source's send and delivery, then map's",
+	);
+
+	assertEquals(
+		[sourceDelivery?.causes, mapDelivery?.causes],
+		[[sourceSent?.id], [mapSent?.id]],
+		"each delivery should name the send that queued it",
+	);
+
+	assertEquals(
+		[sourceDelivery?.parent, mapSent?.parent, mapDelivery?.parent],
+		[sourceSent?.id, sourceDelivery?.id, mapSent?.id],
+		"a send delivered at once should hold its delivery, and map should send inside the source's delivery",
+	);
+
+	assertEquals(
+		[nodeOf(sourceSent), nodeOf(mapSent)],
+		[nodeOf(sourceDelivery), nodeOf(mapDelivery)],
+		"each delivery should be on the node its send was",
+	);
+});
+
+Deno.test("a send queued during a delivery is caused by its own send, not the span it runs in", () => {
+	// Given: a traced channel whose subscriber sends a second value on hearing the first
+	const panics = definePanicRuntime();
+	const { tracer, trace } = tracing({ panics });
+	const { sender, receiver } = channel<number>({ panics, tracer });
+	receiver.subscribe((signal) => {
+		signal.inspect((n) => {
+			if (n === 1) sender.send(2);
+		});
+	});
+	const act = trace.mark("act");
+
+	// When: the first value is sent
+	sender.send(1);
+
+	// Then: the second send is queued, and its delivery names it, though it runs inside the first send
+	const [firstSent, firstDelivery, secondSent, secondDelivery] = begun(
+		trace.since(act),
+	);
+
+	assertEquals(
+		kinds(begun(trace.since(act))),
+		["Sent", "Delivery", "Sent", "Delivery"],
+		"both values should be sent and delivered, the second after the first",
+	);
+
+	assertEquals(
+		secondSent?.parent,
+		firstDelivery?.id,
+		"the second value should be sent during the first's delivery",
+	);
+
+	assertEquals(
+		[secondDelivery?.causes, secondDelivery?.parent],
+		[[secondSent?.id], firstSent?.id],
+		"the queued delivery should name its own send, while running in the first send's span",
+	);
+});
+
+Deno.test("an untraced channel reports nothing, and a traced one opens its node first", () => {
+	// Given: a recorder, and two channels, one traced
+	const panics = definePanicRuntime();
+	const { tracer, trace } = tracing({ panics });
+	const untraced = channel<number>({ panics });
+	const traced = channel<number>({ panics, tracer, label: "numbers" });
+
+	// When: each sends a value
+	untraced.sender.send(1);
+	traced.sender.send(1);
+
+	// Then: only the traced one is in the trace, opened with its label
+	assertEquals(
+		JSON.parse(JSON.stringify(trace.events())),
+		[
+			{
+				id: 1,
+				phase: "instant",
+				causes: [],
+				record: { kind: "Opened", subject: 1, label: "numbers" },
+			},
+			{
+				id: 2,
+				phase: "begin",
+				causes: [],
+				record: { kind: "Sent", node: 1, signal: "Next" },
+			},
+			{
+				id: 3,
+				phase: "begin",
+				parent: 2,
+				causes: [2],
+				record: { kind: "Delivery", node: 1, signal: "Next", observers: 0 },
+			},
+			{
+				id: 4,
+				phase: "end",
+				parent: 2,
+				causes: [],
+				record: { kind: "End", of: 3, aborted: false },
+			},
+			{
+				id: 5,
+				phase: "end",
+				causes: [],
+				record: { kind: "End", of: 2, aborted: false },
+			},
+		],
+		"the trace should hold the traced channel alone, as plain data with dense ids",
+	);
+});
+
+Deno.test("a span closes when its work throws, marked aborted", () => {
+	// Given: a recorder's tracer
+	const { tracer, trace } = tracing({ panics: definePanicRuntime() });
+
+	// When: a span's work throws
+	assertThrows(
+		() => {
+			tracer.span({
+				record: Sent({ node: 1, signal: "Next" }),
+				run: () => {
+					panicWithoutCause({ message: "the work failed" });
+				},
+			});
+		},
+		Panic,
+		"the work failed",
+		"the span should rethrow what its work threw",
+	);
+
+	const after = trace.mark("after");
+
+	// Then: the span ended aborted, and the next event sits in no span
+	const events = trace.events();
+
+	assertEquals(
+		events.at(1)?.record,
+		End({ of: 1, aborted: true }),
+		"the span should end, marked aborted",
+	);
+
+	assertEquals(
+		events.at(-1)?.id === after && events.at(-1)?.parent === undefined,
+		true,
+		"the span should be closed, so a later event has no parent",
+	);
+});
+
+Deno.test("mark and since slice the trace, and keep drops the oldest events", () => {
+	// Given: a recorder that keeps the last two events
+	const { trace } = tracing({ panics: definePanicRuntime(), keep: 2 });
+
+	// When: three marks are made
+	const first = trace.mark("first");
+	trace.mark("second");
+	trace.mark("third");
+
+	// Then: the trace keeps the last two, and since reads after the first
+	assertEquals(
+		kinds(trace.events()),
+		["Mark", "Mark"],
+		"the trace should keep two events",
+	);
+
+	assertEquals(
+		trace.since(first).map((event) => event.id),
+		[first + 1, first + 2],
+		"since should read the events after the mark",
+	);
+});
+
+Deno.test("a keep that isn't a whole number of at least 1 panics", () => {
+	// Given: a keep of zero
+	const keep = 0;
+
+	// When: a recorder is made with it
+	const make = (): void => {
+		tracing({ panics: definePanicRuntime(), keep });
+	};
+
+	// Then: it panics with thoth/InvalidKeep
+	assertThrows(make, Panic, "keep was 0", "a keep of zero should panic");
+});

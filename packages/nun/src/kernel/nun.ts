@@ -18,6 +18,13 @@ import type { GraphNode } from "@/src/graph/mini/graph.ts";
 import { Next, type Signal } from "@/src/signal/mini/core.ts";
 import { isEnded } from "@/src/signal/mini/predicates.ts";
 import { unwrapEnded, unwrap as unwrapNext } from "@/src/signal/mini/unwrap.ts";
+import type { EventId, SubjectId, Tracer } from "@/src/trace/trace.ts";
+import {
+	Delivery,
+	Opened,
+	Sent,
+	type SignalKind,
+} from "@/src/trace-record/mini/core.ts";
 
 /**
  * A synchronous sink: it hears each signal as it is delivered.
@@ -224,6 +231,26 @@ export const PANICS: unique symbol = Symbol("nun.panics");
  */
 export const CLOSED: unique symbol = Symbol("nun.closed");
 
+/**
+ * A traced node's side of its trace: the tracer it reports to, the id the
+ * tracer gave it, and the ids of the sends still in its mailbox, oldest
+ * first, so each delivery names the send that queued it.
+ */
+interface NodeTrace {
+	readonly tracer: Tracer;
+	readonly id: SubjectId;
+	readonly sent: EventId[];
+}
+
+/**
+ * The key of the tracer a receiver's node reports to, which the operators
+ * built over the receiver inherit, as they do its `panics`. No public
+ * module exports it, so only nun's own code reads it; `getStructParams`
+ * and symbol keys reach it as a documented break-glass, never an ordinary
+ * way in (thoth T3).
+ */
+export const TRACER: unique symbol = Symbol("nun.tracer");
+
 /** One observer's place in a node; two observes of the same function are two entries. */
 interface Entry<T, R> {
 	readonly observer: Observer<T, R>;
@@ -271,6 +298,10 @@ type Mail<T, R> = Signal<T, R> | { readonly greet: Entry<T, R> } | (() => void);
  *   each node knows what it reads and what reads it. A node with one
  *   source keeps it in a field; its place and handles are built only when
  *   asked for.
+ * - **Traced, if asked.** A node built with a `tracer` reports to it: it
+ *   opens itself (`Opened`), wraps each send it takes in a `Sent` span and
+ *   each delivery in a `Delivery` span that names the send that queued it.
+ *   An untraced node pays one `undefined` check per send and per delivery.
  *
  * @template T The type of the values
  * @template R The type of the end
@@ -289,25 +320,39 @@ export class Nun<T, R> implements Feed {
 	#moreSources: Feed[] | undefined;
 	#place: Place | undefined;
 	readonly #label: string | undefined;
+	readonly #trace: NodeTrace | undefined;
 
 	/**
 	 * @param options The boundary each observer runs inside, so one that
 	 *   throws is a reported panic; for a replaying node, the value it
-	 *   greets observers with until it delivers another; and what it is
-	 *   called in the event graph
+	 *   greets observers with until it delivers another; what it is called
+	 *   in the event graph; and the tracer it reports to, if any
 	 */
 	constructor({
 		panics,
 		latest,
 		label,
+		tracer,
 	}: {
 		readonly panics: PanicBoundary;
 		readonly latest?: { readonly value: T };
 		readonly label?: string | undefined;
+		readonly tracer?: Tracer | undefined;
 	}) {
 		this.#panics = panics;
 		this.#latest = latest;
 		this.#label = label;
+		this.#trace = traceOf({ tracer, label });
+	}
+
+	/**
+	 * The tracer the node reports to, which the operators built over it
+	 * inherit.
+	 *
+	 * @returns The tracer, or `undefined` for an untraced node
+	 */
+	tracer(): Tracer | undefined {
+		return this.#trace?.tracer;
 	}
 
 	/**
@@ -363,7 +408,18 @@ export class Nun<T, R> implements Feed {
 		if (isEnded(signal)) {
 			this.#end = signal;
 		}
-		this.#post(signal);
+		const trace = this.#trace;
+		if (trace === undefined) {
+			this.#post(signal);
+		} else {
+			trace.tracer.span({
+				record: Sent({ node: trace.id, signal: kindOf(signal) }),
+				run: (id) => {
+					trace.sent.push(id);
+					this.#post(signal);
+				},
+			});
+		}
 		return Ok(undefined);
 	}
 
@@ -524,8 +580,10 @@ export class Nun<T, R> implements Feed {
 					mail();
 				} else if ("greet" in mail) {
 					this.#greet(mail.greet);
-				} else {
+				} else if (this.#trace === undefined) {
 					this.#broadcast(mail);
+				} else {
+					this.#tracedBroadcast({ trace: this.#trace, signal: mail });
 				}
 			}
 		} finally {
@@ -554,6 +612,28 @@ export class Nun<T, R> implements Feed {
 			}
 			this.#finish();
 		}
+	}
+
+	/** Delivers a signal inside a `Delivery` span caused by its send. */
+	#tracedBroadcast({
+		trace,
+		signal,
+	}: {
+		readonly trace: NodeTrace;
+		readonly signal: Signal<T, R>;
+	}): void {
+		const sent = trace.sent.shift();
+		trace.tracer.span({
+			record: Delivery({
+				node: trace.id,
+				signal: kindOf(signal),
+				observers: this.#entries.size,
+			}),
+			causes: sent === undefined ? [] : [sent],
+			run: () => {
+				this.#broadcast(signal);
+			},
+		});
 	}
 
 	/** Attaches an observer in its turn, and greets it with the latest value. */
@@ -589,6 +669,28 @@ export class Nun<T, R> implements Feed {
 		// An observer returns nothing, so its boundary settles before it returns
 		return isOk(expectReady(poll(heard), "an observer runs synchronously"));
 	}
+}
+
+/** Opens a node with its tracer, if it has one. */
+function traceOf({
+	tracer,
+	label,
+}: {
+	readonly tracer: Tracer | undefined;
+	readonly label: string | undefined;
+}): NodeTrace | undefined {
+	if (tracer === undefined) {
+		return undefined;
+	}
+	const id = tracer.open((subject) => {
+		return Opened(label === undefined ? { subject } : { subject, label });
+	});
+	return { tracer, id, sent: [] };
+}
+
+/** The kind of a signal, as a record names it. */
+function kindOf<T, R>(signal: Signal<T, R>): SignalKind {
+	return isEnded(signal) ? "Ended" : "Next";
 }
 
 /** A value built by the first `build` it is given, and kept: a handle's cache. */

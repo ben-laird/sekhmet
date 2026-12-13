@@ -1,0 +1,265 @@
+/**
+ * The recorder: `tracing()` hands out a trace's two halves, the `tracer`
+ * nun reports to and the `trace` you read.
+ *
+ * @module
+ */
+
+import { issue } from "@sekhmet/issue/issue/mini/core";
+import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
+import type { EventId, Span, SubjectId, Tracer } from "@sekhmet/nun/trace";
+import { NunRecord } from "@sekhmet/nun/trace-record";
+import type * as nunMini from "@sekhmet/nun/trace-record/mini";
+import type { PanicBoundary } from "@sekhmet/panic/mini";
+import { describeThrown } from "@sekhmet/panic/mini/describe";
+import { End, Mark, type ThothRecord } from "@/src/record/main/mod.ts";
+
+/**
+ * Where an event sits in time: an `"instant"`, or the `"begin"` or `"end"`
+ * of a span, whose work happened between the two.
+ */
+export type Phase = "instant" | "begin" | "end";
+
+/** What a trace event records: nun's records, and the recorder's own. */
+export type TraceRecord = NunRecord | ThothRecord;
+
+/** The records a recorder's tracer takes from the packages it traces. */
+export type Recorded = nunMini.NunRecord;
+
+/**
+ * One event in a trace: its envelope (its id, its phase, the span it
+ * happened in and what pushed it) around a record of what happened. It is
+ * frozen plain data around an enum that serializes through `toJSON`, so a
+ * trace survives `JSON.stringify` and a round trip, and nothing reachable
+ * from it is a node, a view or a subscription.
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ * import { tracing } from "@sekhmet/thoth";
+ *
+ * const { trace } = tracing({ panics: definePanicRuntime() });
+ * trace.mark("act");
+ *
+ * assertEquals(JSON.parse(JSON.stringify(trace.events())), [
+ * 	{ id: 1, phase: "instant", causes: [], record: { kind: "Mark", label: "act" } },
+ * ]);
+ * ```
+ */
+export interface TraceEvent {
+	/** Its id: dense from 1, in timeline order. */
+	readonly id: EventId;
+	/** An instant, or a span's begin or end. */
+	readonly phase: Phase;
+	/** The begin of the innermost span it happened in, if any. */
+	readonly parent?: EventId;
+	/**
+	 * What pushed it, where that isn't the span it happened in: a delivery
+	 * names the send that queued it. Empty for a root.
+	 */
+	readonly causes: readonly EventId[];
+	/** What happened. */
+	readonly record: TraceRecord;
+}
+
+/**
+ * The read side of a trace: the events recorded so far, and marks to slice
+ * them on. It can't record what the traced code did; only its tracer can.
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ * import { tracing } from "@sekhmet/thoth";
+ *
+ * const { trace } = tracing({ panics: definePanicRuntime() });
+ * const act = trace.mark("act");
+ *
+ * assertEquals(trace.since(act), []);
+ * ```
+ */
+export interface Trace {
+	/** The events recorded so far, in order, as a new array each call. */
+	readonly events: () => readonly TraceEvent[];
+	/** Records a `Mark` with `label`, and returns its id. */
+	readonly mark: (label: string) => EventId;
+	/** The events recorded after the one with id `mark`, in order. */
+	readonly since: (mark: EventId) => readonly TraceEvent[];
+}
+
+/**
+ * What `tracing` hands out: a trace's two halves.
+ *
+ * @example
+ * ```ts
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ * import { tracing, type Tracing } from "@sekhmet/thoth";
+ *
+ * const { tracer, trace }: Tracing = tracing({ panics: definePanicRuntime() });
+ * ```
+ */
+export interface Tracing {
+	/** The write side, for `channel({ panics, tracer })`. */
+	readonly tracer: Tracer<Recorded>;
+	/** The read side, for tests and tools. */
+	readonly trace: Trace;
+}
+
+/** What `tracing` takes. */
+export interface TracingOptions {
+	/** The panic runtime the trace's consumers run under. */
+	readonly panics: PanicBoundary;
+	/**
+	 * How many events to keep, dropping the oldest past it; every event,
+	 * if left out. A whole number of at least 1.
+	 */
+	readonly keep?: number;
+}
+
+/** The facts of a `thoth/InvalidKeep` issue: the `keep` that was given. */
+interface InvalidKeepInfo {
+	readonly keep: number;
+}
+
+/**
+ * Makes a recorder and hands out its two halves: a `tracer`, which nun
+ * reports to (`channel({ panics, tracer })`), and a `trace`, which reads
+ * what it recorded. Recording is synchronous and in program order; each
+ * event's `parent` is the innermost span open as it was recorded, and its
+ * ids, events' and subjects' alike, are dense from 1.
+ *
+ * The recorder holds everything in the value it returns: no module-level
+ * state, so two recorders never share a log.
+ *
+ * @param options The panic runtime, and how many events to keep
+ * @returns The tracer and the trace
+ * @throws {Panic} `thoth/InvalidKeep` when `keep` is not a whole number of
+ *   at least 1
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { definePanicRuntime } from "@sekhmet/panic";
+ * import { channel } from "@sekhmet/nun";
+ * import { tracing } from "@sekhmet/thoth";
+ *
+ * const panics = definePanicRuntime();
+ * const { tracer, trace } = tracing({ panics });
+ * const { sender, receiver } = channel<number>({ panics, tracer });
+ * receiver.subscribe(() => {});
+ * const act = trace.mark("act");
+ *
+ * sender.send(1);
+ *
+ * const begun = trace.since(act).filter((event) => event.phase === "begin");
+ * assertEquals(begun.map((event) => event.record.toJSON().kind), ["Sent", "Delivery"]);
+ * ```
+ */
+export function tracing(options: TracingOptions): Tracing {
+	const { keep } = options;
+	if (keep !== undefined && !(Number.isInteger(keep) && keep >= 1)) {
+		raiseToPanic(
+			issue<InvalidKeepInfo>({
+				value: { keep },
+				code: "thoth/InvalidKeep",
+				message: "A trace keeps a whole number of events, at least 1.",
+			}),
+			{ message: `keep was ${describeThrown(keep)}` },
+		);
+	}
+	const log: TraceEvent[] = [];
+	const stack: EventId[] = [];
+	let nextEvent = 1;
+	let nextSubject = 1;
+
+	const record = ({
+		phase,
+		record,
+		causes,
+	}: {
+		readonly phase: Phase;
+		readonly record: TraceRecord;
+		readonly causes: readonly EventId[];
+	}): EventId => {
+		const id = nextEvent++;
+		log.push(eventOf({ id, phase, parent: stack.at(-1), causes, record }));
+		if (keep !== undefined && log.length > keep) {
+			log.shift();
+		}
+		return id;
+	};
+
+	const tracer: Tracer<Recorded> = Object.freeze({
+		open: (describe: (subject: SubjectId) => Recorded): SubjectId => {
+			const subject = nextSubject++;
+			record({
+				phase: "instant",
+				record: NunRecord.fromMini(describe(subject)),
+				causes: [],
+			});
+			return subject;
+		},
+		fact: ({
+			record: fact,
+			causes = [],
+		}: {
+			readonly record: Recorded;
+			readonly causes?: readonly EventId[];
+		}): EventId => {
+			return record({
+				phase: "instant",
+				record: NunRecord.fromMini(fact),
+				causes,
+			});
+		},
+		span: <T>({ record: begun, run, causes = [] }: Span<Recorded, T>): T => {
+			const id = record({
+				phase: "begin",
+				record: NunRecord.fromMini(begun),
+				causes,
+			});
+			stack.push(id);
+			let aborted = true;
+			try {
+				const value = run(id);
+				aborted = false;
+				return value;
+			} finally {
+				stack.pop();
+				record({ phase: "end", record: End({ of: id, aborted }), causes: [] });
+			}
+		},
+	});
+
+	const trace: Trace = Object.freeze({
+		events: () => [...log],
+		mark: (label: string) => {
+			return record({ phase: "instant", record: Mark({ label }), causes: [] });
+		},
+		since: (mark: EventId) => log.filter((event) => event.id > mark),
+	});
+
+	return { tracer, trace };
+}
+
+/** A frozen event, its optional `parent` left out when there is none. */
+function eventOf({
+	id,
+	phase,
+	parent,
+	causes,
+	record,
+}: {
+	readonly id: EventId;
+	readonly phase: Phase;
+	readonly parent: EventId | undefined;
+	readonly causes: readonly EventId[];
+	readonly record: TraceRecord;
+}): TraceEvent {
+	const frozen = Object.freeze([...causes]);
+	if (parent === undefined) {
+		return Object.freeze({ id, phase, causes: frozen, record });
+	}
+	return Object.freeze({ id, phase, parent, causes: frozen, record });
+}

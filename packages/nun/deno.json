@@ -79,7 +79,17 @@
 
 		"./subscription": "./src/subscription/main/mod.ts",
 		"./subscription/mini": "./src/subscription/mini/mod.ts",
-		"./subscription/mini/subscription": "./src/subscription/mini/subscription.ts"
+		"./subscription/mini/subscription": "./src/subscription/mini/subscription.ts",
+
+		"./trace": "./src/trace/mod.ts",
+		"./trace/trace": "./src/trace/trace.ts",
+
+		"./trace-record": "./src/trace-record/main/mod.ts",
+		"./trace-record/mini": "./src/trace-record/mini/mod.ts",
+		"./trace-record/mini/accessors": "./src/trace-record/mini/accessors.ts",
+		"./trace-record/mini/core": "./src/trace-record/mini/core.ts",
+		"./trace-record/mini/predicates": "./src/trace-record/mini/predicates.ts",
+		"./trace-record/mini/unwrap": "./src/trace-record/mini/unwrap.ts"
 	},
 
 	"imports": {

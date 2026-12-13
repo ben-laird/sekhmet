@@ -27,6 +27,7 @@ import {
 	censusOf,
 	Nun,
 	OBSERVE,
+	TRACER,
 } from "@/src/kernel/nun.ts";
 import {
 	type Headcount,
@@ -36,6 +37,7 @@ import {
 } from "@/src/presence/mini/core.ts";
 import type { Audience } from "@/src/sender/mini/sender.ts";
 import { Ended, Next, type Signal } from "@/src/signal/mini/core.ts";
+import type { Tracer } from "@/src/trace/trace.ts";
 import { Receiver } from "./core.ts";
 
 /**
@@ -77,6 +79,7 @@ export function receiverOf<T, R>({
 		lifetime,
 		panics,
 		[CLOSED]: closed,
+		[TRACER]: node.tracer(),
 	});
 }
 
@@ -172,22 +175,25 @@ export function miniAudience({
  * `Closed({ by: "receiver" })` for mini's `channel`, main's for main's.
  *
  * @param options The panic runtime, the end the receiver's close
- *   delivers, and what the node is called in the event graph
+ *   delivers, what the node is called in the event graph, and the tracer
+ *   it reports to, if any
  * @returns How to deliver into the node, and its receiver
  */
 export function open<T, R extends Ending>({
 	panics,
 	closed,
 	label,
+	tracer,
 }: {
 	readonly panics: PanicBoundary;
 	readonly closed: R;
 	readonly label?: string | undefined;
+	readonly tracer?: Tracer | undefined;
 }): {
 	readonly deliver: (signal: Signal<T, R>) => Result<void, R>;
 	readonly receiver: Receiver<T, R>;
 } {
-	const node = new Nun<T, R>({ panics, label });
+	const node = new Nun<T, R>({ panics, label, tracer });
 	return {
 		deliver: (signal) => {
 			const delivered = node.deliver(signal);

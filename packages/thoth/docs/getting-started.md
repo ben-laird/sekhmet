@@ -1,0 +1,169 @@
+---
+kind: tutorial
+---
+
+# Your first trace
+
+In this tutorial you trace a small nun pipeline, a channel of numbers
+doubled by a `map`, and read back what it did: which node sent what, which
+delivery each send caused, and how one delivery can cause another. Along
+the way you meet a trace's two halves, its events, and the two links
+every event carries, `parent` and `causes`.
+
+Every block below runs on its own, so each repeats the setup it needs.
+
+## 1. Make a recorder
+
+`tracing()` makes a recorder and hands out its two halves, as `channel()`
+does: the **tracer**, which you give to the code you want to watch, and
+the **trace**, which you read. Code holding the tracer can record but not
+read; code holding the trace can read but not record what the graph did.
+
+```ts
+import { assertEquals } from "@std/assert";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { tracing } from "@sekhmet/thoth";
+
+const { tracer, trace } = tracing({ panics: definePanicRuntime() });
+
+// Nothing has happened yet
+assertEquals(trace.events(), []);
+```
+
+## 2. Trace a channel
+
+Pass the tracer to `channel`. Its node opens itself in the trace with an
+`Opened` record, which gives it a **subject id**: later records name the
+node by it, never by the node itself. Every operator built over the
+receiver is traced too, by the same tracer.
+
+```ts
+import { assertEquals } from "@std/assert";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { channel } from "@sekhmet/nun";
+import { tracing } from "@sekhmet/thoth";
+
+const panics = definePanicRuntime();
+const { tracer, trace } = tracing({ panics });
+const { receiver } = channel<number>({ panics, tracer, label: "numbers" });
+receiver.map((n) => n * 2);
+
+// Two nodes opened: the channel's, and the map's
+assertEquals(
+	trace.events().map((event) => event.record.toJSON()),
+	[
+		{ kind: "Opened", subject: 1, label: "numbers" },
+		{ kind: "Opened", subject: 2, label: "map" },
+	],
+);
+```
+
+## 3. Send, and read the timeline
+
+Put a **mark** in the trace before you act, and read what came after it
+with `since`. A send is a **span**: a `begin` event, everything it caused,
+then an `end` event. The channel's node wraps the send in a `Sent` span,
+delivers it in a `Delivery` span, and the map, hearing it, sends and
+delivers in turn, inside the channel's delivery.
+
+```ts
+import { assertEquals } from "@std/assert";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { channel } from "@sekhmet/nun";
+import { tracing } from "@sekhmet/thoth";
+
+const panics = definePanicRuntime();
+const { tracer, trace } = tracing({ panics });
+const { sender, receiver } = channel<number>({ panics, tracer });
+receiver.map((n) => n * 2).subscribe(() => {});
+const act = trace.mark("act");
+
+sender.send(1);
+
+const begun = trace.since(act).filter((event) => event.phase === "begin");
+assertEquals(
+	begun.map((event) => event.record.toJSON()),
+	[
+		{ kind: "Sent", node: 1, signal: "Next" },
+		{ kind: "Delivery", node: 1, signal: "Next", observers: 1 },
+		{ kind: "Sent", node: 2, signal: "Next" },
+		{ kind: "Delivery", node: 2, signal: "Next", observers: 1 },
+	],
+);
+```
+
+## 4. Follow parent and causes
+
+Every event carries two links back:
+
+- **`parent`**: the span it happened inside. The map's send happened
+  inside the channel's delivery.
+- **`causes`**: what pushed it, where that isn't its parent. A delivery
+  names the send that queued it.
+
+They differ when a delivery is queued. Here a subscriber sends a second
+value while the first is being delivered. A node never delivers in the
+middle of a delivery, so the second value waits; it is delivered once the
+first delivery ends, still inside the first send's span, and its
+`causes` names its own send.
+
+```ts
+import { assertEquals } from "@std/assert";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { channel } from "@sekhmet/nun";
+import { tracing } from "@sekhmet/thoth";
+
+const panics = definePanicRuntime();
+const { tracer, trace } = tracing({ panics });
+const { sender, receiver } = channel<number>({ panics, tracer });
+receiver.subscribe((signal) => {
+	signal.inspect((n) => {
+		if (n === 1) sender.send(2);
+	});
+});
+const act = trace.mark("act");
+
+sender.send(1);
+
+const [firstSent, firstDelivery, secondSent, secondDelivery] = trace
+	.since(act)
+	.filter((event) => event.phase === "begin");
+// The second send happened during the first delivery
+assertEquals(secondSent?.parent, firstDelivery?.id);
+// Its delivery ran later, in the first send's span, and names its own send
+assertEquals(secondDelivery?.parent, firstSent?.id);
+assertEquals(secondDelivery?.causes[0], secondSent?.id);
+```
+
+## 5. Keep it, or send it somewhere
+
+A trace is plain data: each event is a frozen object, and its record
+serializes through `toJSON`, so the whole trace survives
+`JSON.stringify`, to save beside a failing test or to load into a tool.
+
+```ts
+import { assertEquals } from "@std/assert";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { tracing } from "@sekhmet/thoth";
+
+const { trace } = tracing({ panics: definePanicRuntime() });
+trace.mark("start");
+
+assertEquals(JSON.parse(JSON.stringify(trace.events())), [
+	{
+		id: 1,
+		phase: "instant",
+		causes: [],
+		record: { kind: "Mark", label: "start" },
+	},
+]);
+```
+
+A long-running program can bound the log with `tracing({ panics, keep })`,
+which keeps only the newest `keep` events.
+
+## Next
+
+- The [glossary](./glossary.md) names every term used here.
+- nun's [tracing](https://github.com/ben-laird/sekhmet/blob/main/packages/nun/README.md#tracing) section says what each node
+  reports.

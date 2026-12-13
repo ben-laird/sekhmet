@@ -228,6 +228,32 @@ and [variant](../../../docs/glossary.md#variant), and
   `NodeMeta`, which adds `node()`, and wherever a node is offered its
   `listeners()` are as many as the view's `observers()`.
 
+## Tracing
+
+- **Tracer** (`Tracer<E>`, `@sekhmet/nun/trace`): the write side of a
+  trace, which a traced node calls as it works: `open` (register a subject
+  and get its id), `fact` (record an instant event) and `span` (wrap work
+  in a begin and an end, ending it even when the work throws). Its
+  arguments are plain data and ids, never a node, view, subscription,
+  observer or internal key, so a tracer grants nothing. Contravariant in
+  the records it takes. Passed to `channel({ panics, tracer })`; nun never
+  reads a trace.
+- **Traced node**: a node built with a tracer: a channel's, or an
+  operator's over a traced receiver, which inherits its source's tracer as
+  it inherits its `panics`. A presence stream's node is never traced.
+- **Trace record** (`NunRecord`, `@sekhmet/nun/trace-record`): what a node
+  tells its tracer, an enum structured like `Option`: `Opened({ subject,
+  label? })`, `Sent({ node, signal })` (a span) and `Delivery({ node,
+  signal, observers })` (a span). Its `toJSON` writes its kind beside its
+  fields.
+- **Subject id**, **event id** (`SubjectId`, `EventId`): numbers a tracer
+  hands back: a subject's from `open`, named by every record about it, and
+  an event's from `fact` and `span`.
+- **Cause**: the send a delivery names (`causes`), which queued it. A
+  delivery that runs at once nests inside its send's span; one queued
+  behind another delivery runs later, in another span, and still names
+  its own send.
+
 ## Combinators and time
 
 - **Combinator** (`map`, `filter`, `distinct`, `scan`, `merge`,

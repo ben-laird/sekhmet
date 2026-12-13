@@ -28,9 +28,11 @@ import {
 	Nun,
 	OBSERVE,
 	PLACE,
+	TRACER,
 } from "@/src/kernel/nun.ts";
 import { Ended, Next, type Signal } from "@/src/signal/mini/core.ts";
 import type { Subscription } from "@/src/subscription/mini/subscription.ts";
+import type { Tracer } from "@/src/trace/trace.ts";
 import { attach } from "./attach.ts";
 import type { Receiver } from "./core.ts";
 import { miniAudience, receiverOf } from "./node.ts";
@@ -136,6 +138,7 @@ export function operate<A, Q, T, R, S>({
 			panics: params.panics,
 			payload: thrown(carried),
 			label,
+			tracer: params[TRACER],
 		});
 	}
 	return build({
@@ -221,12 +224,14 @@ function ended<T, R>({
 	panics,
 	payload,
 	label,
+	tracer,
 }: {
 	readonly panics: PanicBoundary;
 	readonly payload: unknown;
 	readonly label: string | undefined;
+	readonly tracer: Tracer | undefined;
 }): Receiver<T, R> {
-	const node = new Nun<T, R>({ panics, label });
+	const node = new Nun<T, R>({ panics, label, tracer });
 	node.deliver(Ended(Panicked<R>(payload)));
 	return receiverOf({ node, panics, closed: None(), release: () => {} });
 }
@@ -255,7 +260,8 @@ function build<A, Q, T, R, S>({
 }): Receiver<T, R> {
 	const params = getStructParams(source);
 	const { panics } = params;
-	const node = new Nun<T, R>({ panics, label });
+	// Traced by the source's tracer, as it runs under the source's panics
+	const node = new Nun<T, R>({ panics, label, tracer: params[TRACER] });
 	const census = censusOf(node);
 	let handlers: OperateHandlers<A, Q> | undefined;
 	let early: Signal<A, Q>[] | undefined = [];

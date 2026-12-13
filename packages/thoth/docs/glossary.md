@@ -8,12 +8,46 @@ The terms of `@sekhmet/thoth`'s ubiquitous language, each named the way the
 code names it. Terms Sekhmet's packages share, such as
 [`Option`](../../../docs/glossary.md#option) and
 [`Panic`](../../../docs/glossary.md#panic), live in the
-[root glossary](../../../docs/glossary.md) and aren't redefined here.
+[root glossary](../../../docs/glossary.md) and aren't redefined here. nun's
+side of the protocol (the `Tracer`, `NunRecord`, subject and event ids) is
+in [nun's glossary](https://github.com/ben-laird/sekhmet/blob/main/packages/nun/docs/glossary.md#tracing).
 
 ## Tracing
 
-- **Trace**: the record of what a graph did, in program order, as plain,
-  serializable events. Its read side is handed out apart from its write
-  side, as a channel's receiver is from its sender.
-- **Tracer**: the write side of a trace, handed to the code being watched.
-  It records events; it can't read them.
+- **Trace** (`Trace`): the read side of a recorder: the events recorded so
+  far (`events()`), in program order, and marks to slice them on
+  (`mark(label)`, `since(mark)`). It can't record what traced code did.
+- **Tracer** (`Tracer`, from `@sekhmet/nun/trace`): the write side,
+  handed to the code being watched (`channel({ panics, tracer })`). It
+  records; it can't read.
+- **Recorder** (`tracing({ panics, keep? })`, `Tracing`): what keeps a
+  trace: a log, a stack of open spans and two id counters, held in the
+  value `tracing()` returns, which hands out the two halves,
+  `{ tracer, trace }`. A `keep` that isn't a whole number of at least 1
+  panics with a `thoth/InvalidKeep` issue.
+
+## Events
+
+- **Trace event** (`TraceEvent`): one entry in a trace, a frozen plain
+  object: its envelope (`id`, `phase`, `parent?`, `causes`) around a
+  `record`. It survives `JSON.stringify`.
+- **Envelope**: an event's place in the timeline and in the causal
+  graph: its `id`, `phase`, `parent` and `causes`, the same for every
+  record.
+- **Record** (`TraceRecord`): what happened, an enum structured like
+  `Option` with a `toJSON`: nun's `NunRecord`, or thoth's own
+  `ThothRecord`.
+- **Phase** (`Phase`): `"instant"` for an event with no duration, or the
+  `"begin"` or `"end"` of a span.
+- **Span**: work between a begin event and an end event; everything
+  recorded during it has it as its parent. Its end's record is
+  `End({ of, aborted })`, `aborted` when the work threw.
+- **Parent** (`parent`): the begin of the innermost span open when the
+  event was recorded: what it happened inside.
+- **Causes** (`causes`): what pushed the event, where that isn't its
+  parent: a delivery names the send that queued it, though a queued
+  delivery runs later, inside another span. Empty for a root.
+- **Mark** (`trace.mark(label)`, `Mark({ label })`): a label you put in
+  the trace, to slice it on with `since`.
+- **Event id**, **subject id**: dense from 1 per recorder, in timeline
+  order: events in one sequence, subjects (nodes) in another.

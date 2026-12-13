@@ -102,3 +102,15 @@ export {
 	type SubscriptionStatusVariants,
 } from "./src/status/main/mod.ts";
 export * from "./src/subscription/main/mod.ts";
+export * from "./src/trace/mod.ts";
+// The record constructors live at `@sekhmet/nun/trace-record`: `Opened`,
+// `Sent` and `Delivery` name trace events, not values a stream carries.
+export {
+	type DeliveryRecord,
+	NunRecord,
+	type NunRecordJson,
+	type NunRecordVariants,
+	type OpenedRecord,
+	type SentRecord,
+	type SignalKind,
+} from "./src/trace-record/main/mod.ts";

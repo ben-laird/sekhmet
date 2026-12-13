@@ -1343,6 +1343,60 @@ of many at once, one they can serialize, diff and compare.
   least 0. `0` takes only the starting nodes.
 - It costs time in what it walks, paid by the caller; nothing is kept.
 
+### R31. A node reports to a tracer it is given (owner, 2026-12-13, #356)
+
+A handle (R27) reads the graph as it is now; a debug layer wants what it
+did, in order, and why. The owner fixed the frame in #356: a trace as
+data, an opt-in tracer passed in that costs nothing when absent, a new
+package that keeps the log (`@sekhmet/thoth`), and R27's rule,
+representations, never access. Amended per phase of #356.
+
+- **nun defines the protocol and only calls it.** `@sekhmet/nun/trace`
+  holds `Tracer<in E = NunRecord>`: `open(describe)` registers a subject
+  and returns its id (the tracer picks the id, and records what
+  `describe(id)` builds), `fact({ record, causes? })` records an instant,
+  `span({ record, run, causes? })` records a begin, runs the work and
+  records the end even when the work throws. Contravariant in its record
+  type, so a tracer of atum's records and nun's is a tracer of nun's. nun
+  never reads a trace or holds a log.
+- **Records are a repo enum** (owner, 2026-12-13): `NunRecord`
+  (`@sekhmet/nun/trace-record`, main/mini, main generated), structured
+  like `Option`, with a `toJSON` method on the mini class that writes its
+  kind beside its fields, so a record survives `JSON.stringify`. It lives
+  in nun because nun builds and emits it. Phase 1's variants are
+  `Opened({ subject, label? })`, `Sent({ node, signal })` and
+  `Delivery({ node, signal, observers })`, `signal` being `"Next"` or
+  `"Ended"`: a trace carries no values unless asked (thoth T5).
+- **Nothing a tracer is handed grants access** (owner, #357): records are
+  plain data and subject ids, never a node, view, subscription, observer
+  or internal key.
+- **How a tracer reaches a node.** `channel({ panics, tracer?, label? })`,
+  mini and main, passes it to the kernel, which opens the node (`Opened`)
+  as it is built. A receiver's params hold its node's tracer under an
+  internal key (`TRACER`), so an operator built over it (`operate`) is
+  traced by the same tracer, as it inherits its `panics`; `merge` and the
+  flattens inherit their first (primary) source's (thoth T5). Reaching the
+  tracer through `getStructParams` is the documented break-glass (thoth
+  T3). A presence stream's node is never traced (R27: it is invisible).
+- **A send is a span, and its delivery names it.** A traced node wraps
+  each send it takes in a `Sent` span, and each delivery in a `Delivery`
+  span whose `causes` is that send. A delivery that runs at once nests in
+  its send; one queued behind another delivery (a send from inside a
+  delivery) runs later, inside whatever span the drain is in, and still
+  names its own send: while traced, the node keeps a FIFO of the ids of
+  the sends in its mailbox (`NodeTrace.sent`), shifted as each signal is
+  delivered. _Departs from the design_, which made `Sent` an instant: an
+  instant send recorded outside any span leaves the trace quiet for a
+  moment before its delivery begins, and thoth delivers to consumers when
+  the trace is quiet (thoth T5, built in phase 2), so a consumer would run inside `deliver`,
+  before the signal is posted, and a send from it would overtake the one
+  being made. As a span, the send and its delivery are one unit.
+- **The cost when untraced:** one field per node, and one `undefined`
+  check per send and per delivery, on a field already loaded. A bench of
+  1,000 sends through a `map` to a subscriber, and of 1,000 sends to a
+  channel nobody hears, measured the same before and after (within 1-3%,
+  run to run). No `deno bench` is checked in: the gate runs none.
+
 ## Prototype choices (yours to confirm)
 
 ### P1. Layout: three main/mini features, four flat ones, an internal kernel

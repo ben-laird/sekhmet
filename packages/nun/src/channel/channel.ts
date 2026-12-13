@@ -19,6 +19,7 @@ import {
 	type Signal as MiniSignal,
 	Next,
 } from "@/src/signal/mini/core.ts";
+import type { Tracer } from "@/src/trace/trace.ts";
 
 /**
  * What `channel` hands out: the node's two views, never the node.
@@ -47,8 +48,10 @@ export interface Channel<T> {
  *
  * @template T The type of the values
  * @param options The panic runtime the node's observers and the views'
- *   lifetimes run under, and an optional `label`, what the node is called
- *   in the event graph (`meta.node().label`)
+ *   lifetimes run under; an optional `label`, what the node is called in
+ *   the event graph (`meta.node().label`); and an optional `tracer`
+ *   (`@sekhmet/nun/trace`) the node, and every operator built over its
+ *   receiver, reports to
  * @returns The sender and the receiver
  *
  * @example
@@ -70,11 +73,13 @@ export interface Channel<T> {
 export function channel<T>(options: {
 	readonly panics: PanicBoundary;
 	readonly label?: string | undefined;
+	readonly tracer?: Tracer | undefined;
 }): Channel<T> {
 	const { deliver, receiver } = open<T, Ending>({
 		panics: options.panics,
 		closed: Closed({ by: "receiver" }),
 		label: options.label,
+		tracer: options.tracer,
 	});
 	const main = Receiver.fromMini(receiver);
 	return {
