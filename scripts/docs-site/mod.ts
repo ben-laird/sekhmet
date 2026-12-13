@@ -34,7 +34,12 @@ export {
 	titleOf,
 } from "./src/assemble.ts";
 export type { ContentChanges, ContentTree } from "./src/content-sync.ts";
-export { diffContent, SITE_JSON, siteTree } from "./src/content-sync.ts";
+export {
+	changesNavigation,
+	diffContent,
+	SITE_JSON,
+	siteTree,
+} from "./src/content-sync.ts";
 export type { DeadLink } from "./src/dead-links.ts";
 export { findDeadLinks, SITE_URL } from "./src/dead-links.ts";
 export type { DocKind, UnknownDocKind } from "./src/doc-kind.ts";
@@ -70,5 +75,35 @@ export {
 	describeFrontmatterError,
 	splitFrontmatter,
 } from "./src/frontmatter.ts";
+export type {
+	RerunEffect,
+	RerunEvent,
+	Rerunner,
+	RerunState,
+	Scheduler,
+} from "./src/rerun.ts";
+export { IDLE, rerunner, stepRerun } from "./src/rerun.ts";
 export type { Result } from "./src/result.ts";
 export { err, ok } from "./src/result.ts";
+export {
+	COMPOSITIONS_DIR,
+	DOC_SUFFIX,
+	describeTriggers,
+	isSource,
+	PACKAGE_DOCS,
+	PACKAGE_MANIFEST,
+	PACKAGE_README,
+	PACKAGE_TESTS,
+	PACKAGES_DIR,
+	ROOT_README,
+	SCENARIOS_DIR,
+	TEST_SUFFIX,
+} from "./src/sources.ts";
+export type {
+	Server,
+	ServerEffect,
+	ServerEvent,
+	ServerState,
+	Supervisor,
+} from "./src/supervise.ts";
+export { SERVING, stepServer, supervise } from "./src/supervise.ts";

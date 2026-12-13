@@ -1,5 +1,10 @@
 import { assertEquals } from "@std/assert";
-import { diffContent, SITE_JSON, siteTree } from "./content-sync.ts";
+import {
+	changesNavigation,
+	diffContent,
+	SITE_JSON,
+	siteTree,
+} from "./content-sync.ts";
 
 Deno.test("diffContent writes every desired file into an empty tree", () => {
 	// Given: nothing on disk and two desired files
@@ -119,5 +124,36 @@ Deno.test("siteTree holds every page plus the navigation file", () => {
 				),
 			],
 		]),
+	);
+});
+
+Deno.test("changesNavigation holds when the navigation file is written or removed", () => {
+	// Given: changes that write a page only, write the navigation too, and remove it
+	const page = { path: "vow/index.md", text: "# Vow" };
+	const navigation = { path: SITE_JSON, text: "{}" };
+
+	// When: asking whether each changes the navigation
+	const pageOnly = changesNavigation({ write: [page], remove: [] });
+	const written = changesNavigation({ write: [page, navigation], remove: [] });
+	const removed = changesNavigation({ write: [], remove: [SITE_JSON] });
+
+	// Then: only the changes that touch the navigation file do
+
+	assertEquals(
+		pageOnly,
+		false,
+		"a change to a page alone should leave the navigation as it is",
+	);
+
+	assertEquals(
+		written,
+		true,
+		"writing the navigation file should change the navigation",
+	);
+
+	assertEquals(
+		removed,
+		true,
+		"removing the navigation file should change the navigation",
 	);
 });
