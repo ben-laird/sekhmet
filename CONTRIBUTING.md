@@ -1349,6 +1349,12 @@ No approval is required. Repository admins can bypass the ruleset.
   | Has docs for most symbols            | one `deno doc --lint` over every export set       |
   | No slow types                        | the JSR publish dry run                           |
 
+  The doc lint skips one diagnostic: a `private-type-ref` from a value's
+  sealed slot, `readonly [sealed]: Sealed<Kernel>`, whose kernel is tier 3
+  by design (`.claude/patterns.md`, "Access tiers"). It matches only that
+  member's own line, declared with the `sealed` key and a `Sealed<…>` type;
+  a private type named anywhere else is still flagged.
+
   The rest live outside the repo: provenance comes from publishing in the
   `release` workflow over GitHub OIDC, and the description and runtime
   compatibility are package settings on jsr.io (JSR does not read them from

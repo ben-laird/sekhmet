@@ -7,6 +7,10 @@ const DIAGNOSTIC = /^error\[([\w-]+)\]: (.+)$/;
 const LOCATION = /^\s*-->\s+(.+):(\d+):\d+$/;
 const SUMMARY = /^error: Found \d+ documentation lint errors?\.$/;
 const FILE_URL = /file:\/\/\/[^\s"'`]+/;
+const SNIPPET = /^\s*\d+ \|(.*)$/;
+const SEALED_MEMBER =
+	/^public type '.+(?:\["sealed"\]|\.prototype\.sealed)' references private type '[^']+'$/;
+const SEALED_SLOT = /\[sealed\]\??:\s*Sealed</;
 
 /**
  * The `deno doc --lint` arguments that lint every given member over its
@@ -36,6 +40,14 @@ export function docLintArgs(members: readonly Member[]): string[] {
  * Any other error (a missing module, a crash) becomes a finding on the
  * manifest of the member whose file it names, or on the root `deno.json`
  * when it names none, so a failed run never passes silently.
+ *
+ * One diagnostic is skipped: a `private-type-ref` whose public type is a
+ * value's sealed slot, declared `readonly [sealed]: Sealed<Kernel>`. The
+ * slot names what its box holds so the package opens it with no cast
+ * (`.claude/patterns.md`, "Access tiers"), and that kernel is tier 3 by
+ * design: no entrypoint exports it, and no value reaches it. Only that
+ * member's own line counts; a private type named anywhere else is still
+ * flagged.
  */
 export function parseDocLint({
 	members,
@@ -56,6 +68,12 @@ export function parseDocLint({
 		const diagnostic = DIAGNOSTIC.exec(line);
 		if (diagnostic) {
 			const [, code, message] = diagnostic;
+			if (
+				code === "private-type-ref" &&
+				namesSealedSlot({ message: message ?? "", block: lines.slice(i + 1) })
+			) {
+				continue;
+			}
 			findings.push(
 				diagnosticFinding({
 					message: `${code}: ${message}`,
@@ -79,6 +97,29 @@ export function parseDocLint({
 		});
 	}
 	return findings;
+}
+
+/**
+ * Whether a `private-type-ref` diagnostic is about a sealed slot: its
+ * public type is a member named `sealed` (`View["sealed"]`, or
+ * `View.prototype.sealed` on a class), and the source line it quotes
+ * declares that member with the `sealed` key and a `Sealed<…>` type. A
+ * string-keyed `sealed` property, or a box named outside its slot, is not.
+ */
+function namesSealedSlot({
+	message,
+	block,
+}: {
+	message: string;
+	block: readonly string[];
+}): boolean {
+	if (!SEALED_MEMBER.test(message)) return false;
+	for (const line of block) {
+		if (DIAGNOSTIC.test(line) || line.startsWith("error:")) return false;
+		const quoted = SNIPPET.exec(line)?.[1];
+		if (quoted !== undefined) return SEALED_SLOT.test(quoted);
+	}
+	return false;
 }
 
 /**

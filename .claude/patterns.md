@@ -188,6 +188,11 @@ capability, and nothing in one can be changed (frozen all the way down).
    for every other holder. Fill the slot with `sealInto({ target, box })`,
    once, and declare it with `declare readonly [sealed]: Sealed`.
 
+   The kernel a slot's type names stays unexported: readiness's doc lint
+   skips a `private-type-ref` from a sealed slot's own line (a member keyed
+   `[sealed]` whose type is a `Sealed<…>`), since that kernel is tier 3 by
+   design, and flags a private type named anywhere else.
+
 ### Sealing a package's intrinsics
 
 ```ts ignore
