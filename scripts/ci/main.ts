@@ -195,8 +195,9 @@ export function denoTestArgs({
 
 /**
  * A publish-readiness run (see `readiness.ts`):
- * - `doc-lint`: `deno doc --lint` per workspace member over its export set,
- *   which is what JSR documents
+ * - `doc-lint`: one `deno doc --lint` over every package's export set,
+ *   which is what JSR documents, so a type borrowed from a sibling package
+ *   counts as exported
  * - `static`: README/LICENSE, exports, entrypoint module docs, README
  *   examples, imports, `publish.exclude`, Given/When/Then, assertion
  *   message, test form, glossary, README/JSDoc specifier, module state and
