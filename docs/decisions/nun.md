@@ -1500,8 +1500,11 @@ is nun's phase 1 of it.
   `lifetime`, `values`, `operate` (so every combinator and `operator`),
   `follow` (`merge`'s arms and the flattens' inners), `graphNode`,
   `audience`, `meta`, `Receiver.fromMini`, `preprocess`, `filter` and
-  `fanOut` (its targets too) unseal before anything else, and call only
-  functions from the kernel, never one read off the caller's value. A
+  `fanOut` (its targets too) unseal before anything else, and never call
+  a function read off the view they were given. They do call functions
+  the caller passed in for nun to call (observers, mappings, an
+  operator's `start`, a tracer, and the panic runtime), and what nun
+  hands those is bounded by the next bullets. A
   value nun didn't build panics with **`nun/ForeignView`**, whose
   `ForeignViewInfo` holds the kinds of view the entry point takes
   (`accepts`) and the `typeof` of what it got; the message reads nothing
@@ -1527,6 +1530,34 @@ is nun's phase 1 of it.
   built once, not `this`, and operators link with that feed, so nothing
   that reaches a feed can deliver, observe or read the tracer. Audiences,
   censuses and `meta` objects are frozen too.
+- **A caller's panic runtime gets nothing it can reuse** (owner,
+  2026-12-13). The runtime is the caller's own, and nun runs its own work
+  under it: each delivery to an observer, an operator's handlers and
+  `start`, a sender's callbacks and each tracer call. The first cut handed
+  `catchUnwind` those closures as they were, so a wrapper runtime that
+  kept them replayed a delivery (a filter's subscriber heard one send six
+  times), read a built-in `map`'s handlers from what `start`'s closure
+  returned and injected a signal through them, and ran `start` again. Now
+  every site goes through one internal helper, `isolated` (with
+  `isolatedValue` for work whose result nun needs, in
+  `src/kernel/isolated.ts`): the closure it hands the boundary is spent
+  after its first call and returns `undefined`, and a result is written
+  to a local on nun's side, so a kept closure runs nothing and reveals
+  nothing. A boundary that settles `Ok` without the work returning (one
+  that swallows a throw, say) leaves a **`nun/BoundarySkippedWork`**
+  panic in place of a result, since nun can't go on as if the work ran
+  (for the owner to confirm, as a new issue code). The runtime's own
+  `Vow` and `Outcome` are still trusted as it hands them back; making
+  `PanicBoundary` itself tier 3 in `@sekhmet/panic` is a follow-up
+  (#357). The cost is two flags in the closure each site already
+  allocated: 1,000 sends through a `map`, channel and subscription
+  included, measured 494-500 iterations a second before and 500-507
+  after, interleaved runs on the same machine (`deno bench`, not checked
+  in). `packages/nun/tests/hostile-runtime.test.ts` pins it (each test
+  failed before: the replay, the handler read, `start` run again, and a
+  derived sender's callback replayed), and a second walk in
+  `src/kernel/seal.test.ts` starts from every function a recording
+  runtime was handed and reaches none of nun's intrinsics.
 - **`GRAPH_KEY` and `nun/ForgedGraphKey` are retired** (owner, the
   design's decision 12a). Nothing outside a kernel reaches a place, so a
   second key guards nothing; per R27's rule, nothing a user holds opens a

@@ -1,10 +1,11 @@
 /**
  * A view leads nowhere near its node's intrinsics: no route from a
  * receiver, a sender or an operator's sink (own and symbol keys,
- * `getStructParams`, spread params, a Proxy, the functions nun calls) hands
- * out the node's write side or its place in the event graph, and a forged
- * view is refused, with `nun/ForeignView`, before nun calls anything on it
- * (#357).
+ * `getStructParams`, spread params, a Proxy, the observers and sinks nun
+ * calls) hands out the node's write side or its place in the event graph,
+ * and a forged view is refused, with `nun/ForeignView`, before nun calls
+ * anything on it (#357). What nun hands a caller's own panic runtime is
+ * pinned in `hostile-runtime.test.ts`.
  *
  * The first two tests pin findings F1 and F2 of #357's design: before the
  * seal, reflection on a receiver's params reached its node's `deliver`

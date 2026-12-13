@@ -312,7 +312,10 @@ Packages (`packages/`):
   carry issues: `nun/InvalidDelay`, `nun/InvalidBatchSize`,
   `nun/InvalidBatchWait`, `nun/InvalidSnapshotDepth`,
   `nun/ForeignView` (a value nun didn't build, or a spread or Proxy of a
-  view, handed to an entry point), `nun/TracerThrew` (reported, never thrown: a tracer call that
+  view, handed to an entry point), `nun/BoundarySkippedWork` (a panic
+  runtime that settled `Ok` without running nun's work; nun hands a
+  runtime only spent-after-one-call closures that return nothing),
+  `nun/TracerThrew` (reported, never thrown: a tracer call that
   threw, isolated so the node carries on), and `VirtualScheduler`'s `nun/InvalidAdvance`
   and `nun/RunawayTimeline` (a drive past its task limit; drives are
   `run`, `advanceBy` and their `…Async` forms). Its decision record is

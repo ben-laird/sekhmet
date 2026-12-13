@@ -2,15 +2,21 @@
  * nun's intrinsics are out of reach: a reach walk from every public view,
  * operator sink, graph handle, audience and `meta`, in both forms, reaches
  * no kernel node, no sealed kernel or anything in one, no seal function and
- * no tracer, and hands none of them to a probe (#357, nun R32).
+ * no tracer, and hands none of them to a probe; nor does a walk from the
+ * functions nun hands a caller's panic runtime (#357, nun R32).
  */
 
 import { reach } from "@~/tests/support/reach.ts";
-import { definePanicRuntime, type PanicRuntime } from "@sekhmet/panic";
+import {
+	definePanicRuntime,
+	type PanicBoundary,
+	type PanicRuntime,
+} from "@sekhmet/panic";
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { channel } from "@/src/channel/channel.ts";
 import * as mainOperators from "@/src/receiver/main/operator.ts";
 import * as mini from "@/src/receiver/mini/mod.ts";
+import * as miniSender from "@/src/sender/mini/mod.ts";
 import type { Tracer } from "@/src/trace/trace.ts";
 import { Nun } from "./nun.ts";
 import * as seal from "./seal.ts";
@@ -175,5 +181,86 @@ Deno.test("no route from a view, sink, handle, audience or meta reaches nun's in
 	assert(
 		[...log.lifetimes].some((lifetime) => walk.reached.has(lifetime)),
 		"the walk should reach what a logged receiver hands out, its lifetime",
+	);
+});
+
+/**
+ * A runtime that wraps a real one and records what nun hands it: each
+ * function passed to `catchUnwind`, and what each returned.
+ */
+function recordingRuntime(): {
+	readonly panics: PanicBoundary;
+	readonly handed: (() => unknown)[];
+	readonly returned: unknown[];
+} {
+	const real = quietRuntime();
+	const handed: (() => unknown)[] = [];
+	const returned: unknown[] = [];
+	return {
+		panics: {
+			catchUnwind: (fn) => {
+				handed.push(fn);
+				return real.catchUnwind(() => {
+					const value = fn();
+					returned.push(value);
+					return value;
+				});
+			},
+			resumeUnwind: real.resumeUnwind,
+		},
+		handed,
+		returned,
+	};
+}
+
+Deno.test("no route from what nun hands a caller's runtime reaches nun's intrinsics", () => {
+	// Given: a traced channel, a map, an operator and a derived sender on a recording runtime, driven once
+	const log = intrinsicsLog();
+	const returned: unknown[] = [];
+	const handedToRuntime = (): unknown => {
+		const runtime = recordingRuntime();
+		const tracer = countingTracer();
+		log.intrinsics.add(tracer);
+		const { sender, receiver } = mini.channel<number>({
+			panics: runtime.panics,
+			tracer,
+		});
+		log.receiver(receiver);
+		mini.subscribe(log.receiver(mini.map(receiver, String)), () => {});
+		mini.subscribe(log.receiver(mini.filter(receiver, Boolean)), () => {});
+		log.sink(miniSinkOf(receiver));
+		const doubled = log.sender(
+			miniSender.preprocess(sender, (n: number) => n * 2),
+		);
+		sender.send(1);
+		doubled.send(1);
+		returned.push(...runtime.returned);
+		return [...runtime.handed];
+	};
+
+	// When: the walk goes as far as it can from every function the runtime was handed
+	const walk = reach({
+		roots: { handedToRuntime },
+		calls: CALLS,
+		budget: BUDGET,
+	});
+
+	// Then: it finished, reached nothing of nun's, and nun's work returned nothing to the runtime
+	assertFalse(walk.exhausted, "the walk should finish within its budget");
+
+	const found = [...walk.reached, ...walk.handed].filter(([value]) => {
+		return value instanceof Nun || log.intrinsics.has(value);
+	});
+
+	assertEquals(
+		found.map(([, route]) => route),
+		[],
+		"no route from the runtime's functions should reach nun's intrinsics",
+	);
+
+	assertEquals(
+		returned.filter((value) => value !== undefined),
+		[],
+		"nun's work should return nothing to the runtime",
 	);
 });

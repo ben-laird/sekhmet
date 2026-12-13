@@ -39,6 +39,12 @@ and [variant](../../../docs/glossary.md#variant), and
   sink, a Proxy of a view, or another copy's. It panics before anything on
   the value is called; its info names the kinds of view the entry point
   takes (`accepts`).
+- **Isolated work** (`nun/BoundarySkippedWork`): how nun runs its own
+  work (a delivery, an operator's handlers, a sender's callback, a tracer
+  call) under the caller's panic runtime: the function the runtime gets
+  runs once and returns `undefined`, so a runtime that keeps it can't
+  replay the work or read what it returned. A runtime that settles `Ok`
+  without the work returning leaves a `nun/BoundarySkippedWork` panic.
 - **Sender** (`Sender<in T>`): the write-only view: `send`, `done` (end the
   stream) and `close` (sever it). Contravariant in its values. A source that
   can fail sends `Result`s. Main and mini: mini's `send` and `done` return

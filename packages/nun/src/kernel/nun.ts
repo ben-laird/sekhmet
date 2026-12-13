@@ -6,7 +6,6 @@
  * @module
  */
 
-import { expectReady } from "@sekhmet/enum/poll/mini";
 import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
 import { issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
@@ -14,9 +13,9 @@ import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { describeThrown } from "@sekhmet/panic/mini/describe";
 import { isOk, type Outcome } from "@sekhmet/panic/outcome/mini";
 import { unwrap as unwrapOutcome } from "@sekhmet/panic/outcome/mini/unwrap";
-import { poll } from "@sekhmet/vow/mini";
 import type { GraphNode as MainGraphNode } from "@/src/graph/main/mod.ts";
 import type { GraphNode } from "@/src/graph/mini/graph.ts";
+import { isolated, isolatedValue } from "@/src/kernel/isolated.ts";
 import { Next, type Signal } from "@/src/signal/mini/core.ts";
 import { isEnded } from "@/src/signal/mini/predicates.ts";
 import { unwrapEnded, unwrap as unwrapNext } from "@/src/signal/mini/unwrap.ts";
@@ -782,11 +781,14 @@ export class Nun<T, R> {
 		readonly observer: Observer<T, R>;
 		readonly signal: Signal<T, R>;
 	}): boolean {
-		const heard = this.#panics.catchUnwind(() => {
-			observer(signal);
-		});
-		// An observer returns nothing, so its boundary settles before it returns
-		return isOk(expectReady(poll(heard), "an observer runs synchronously"));
+		return isOk(
+			isolated({
+				panics: this.#panics,
+				run: () => {
+					observer(signal);
+				},
+			}),
+		);
 	}
 }
 
@@ -849,24 +851,25 @@ function callTracer<V>({
 	readonly call: TracerCall;
 	readonly run: () => V;
 }): V | undefined {
-	const caught = panics.catchUnwind(() => {
-		try {
-			// Boxed, so a tracer that returns a thenable can't make the boundary wait
-			return { value: run() };
-		} catch (thrown) {
-			return raiseToPanic(
-				issue<TracerThrewInfo>({
-					value: { call, cause: thrown },
-					code: "nun/TracerThrew",
-					message: "A tracer threw; the node reported it and carried on.",
-					hint: "A tracer records; fix the tracer, since the node keeps calling it.",
-				}),
-				{ message: `the tracer's ${call} threw ${describeThrown(thrown)}` },
-			);
-		}
+	const outcome = isolatedValue({
+		panics,
+		run: () => {
+			try {
+				return run();
+			} catch (thrown) {
+				return raiseToPanic(
+					issue<TracerThrewInfo>({
+						value: { call, cause: thrown },
+						code: "nun/TracerThrew",
+						message: "A tracer threw; the node reported it and carried on.",
+						hint: "A tracer records; fix the tracer, since the node keeps calling it.",
+					}),
+					{ message: `the tracer's ${call} threw ${describeThrown(thrown)}` },
+				);
+			}
+		},
 	});
-	const outcome = expectReady(poll(caught), "a tracer call runs synchronously");
-	return isOk(outcome) ? unwrapOutcome(outcome).value : undefined;
+	return isOk(outcome) ? unwrapOutcome(outcome) : undefined;
 }
 
 /** The kind of a signal, as a record names it. */

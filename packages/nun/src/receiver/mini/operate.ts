@@ -7,7 +7,6 @@
  */
 
 import { map as mapOption, None, type Option } from "@sekhmet/enum/option/mini";
-import { expectReady } from "@sekhmet/enum/poll/mini";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import {
 	Ok,
@@ -18,7 +17,7 @@ import {
 	unwrap as unwrapOutcome,
 } from "@sekhmet/panic/outcome/mini";
 import { sealed } from "@sekhmet/primordials/seal";
-import { poll } from "@sekhmet/vow/mini";
+import { isolated, isolatedValue } from "@/src/kernel/isolated.ts";
 import { censusOf, type Feed, type NodeCensus, Nun } from "@/src/kernel/nun.ts";
 import {
 	openReceiver,
@@ -130,7 +129,7 @@ export function operate<A, Q, T, R, S>({
 	readonly label?: string | undefined;
 }): Receiver<T, R> {
 	const kernel = openReceiver(source);
-	const carried = guard({
+	const carried = isolatedValue({
 		panics: kernel.panics,
 		run: () => mapOption(kernel.closed, carry),
 	});
@@ -200,21 +199,6 @@ export function follow<T, R>({
 	return attach({ observe, panics, into, observer });
 }
 
-/** Runs `run` under the boundary, which reports a throw once. */
-function guard<V>({
-	panics,
-	run,
-}: {
-	readonly panics: PanicBoundary;
-	readonly run: () => V;
-}): Outcome<V> {
-	// `run` is synchronous, so its boundary settles before it returns
-	return expectReady(
-		poll(panics.catchUnwind(run)),
-		"an operator's code runs synchronously",
-	);
-}
-
 /** A receiver that ended as it was built, with `Ended(Panicked(payload))`. */
 function ended<T, R>({
 	panics,
@@ -279,7 +263,7 @@ function build<A, Q, T, R, S>({
 	const hear = (signal: Signal<A, Q>): void => {
 		if (stopped || handlers === undefined) return;
 		const { observer } = handlers;
-		const heard = guard({ panics, run: () => observer(signal) });
+		const heard = isolated({ panics, run: () => observer(signal) });
 		// A throwing handler is a bug: the operator stops, and says so downstream.
 		if (threw(heard)) fail(thrown(heard));
 	};
@@ -300,7 +284,7 @@ function build<A, Q, T, R, S>({
 		node.deliver(Ended(outcome));
 		stop();
 	};
-	const started = guard({
+	const started = isolatedValue({
 		panics,
 		run: () => {
 			const sink = sinkOf({
@@ -337,7 +321,7 @@ function build<A, Q, T, R, S>({
 	} else {
 		const started = handlers?.started;
 		if (started !== undefined) {
-			const heard = guard({ panics, run: started });
+			const heard = isolated({ panics, run: started });
 			if (threw(heard)) fail(thrown(heard));
 		}
 	}
