@@ -1,5 +1,5 @@
 /**
- * Taking what a NunRecord carries, or panicking: `expectOpened`, `expectSent`, `expectDelivery` and their `unwrap…` forms.
+ * Taking what a NunRecord carries, or panicking: `expectOpened`, `expectSent`, `expectDelivery`, `expectLinked`, `expectUnlinked`, `expectFinished` and their `unwrap…` forms.
  *
  * @module
  */
@@ -7,6 +7,8 @@
 import { assertIsolated, union } from "@sekhmet/enum/core/mini";
 import type {
 	DeliveryRecord,
+	FinishedRecord,
+	LinkRecord,
 	NunRecord,
 	OpenedRecord,
 	SentRecord,
@@ -133,4 +135,127 @@ export function expectDelivery(
  */
 export function unwrapDelivery(self: NunRecord): DeliveryRecord {
 	return expectDelivery(self, "NunRecord unwrapDelivery failed!");
+}
+
+/**
+ * Takes what a `Linked` record carries, or panics with `message`.
+ *
+ * @param self The record
+ * @param message The panic's message when it is not `Linked`
+ * @returns What it carries: the node read, and the node reading it
+ * @throws {Panic} `enum/UnexpectedVariant` when it is not `Linked`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { expectLinked, Linked } from "@sekhmet/nun/trace-record/mini";
+ *
+ * assertEquals(expectLinked(Linked({ from: 1, to: 2 }), "a linked record"), { from: 1, to: 2 });
+ * ```
+ */
+export function expectLinked(self: NunRecord, message: string): LinkRecord {
+	assertIsolated(self, "Linked", message);
+	return union(self);
+}
+
+/**
+ * Takes what a `Linked` record carries, or panics.
+ *
+ * @param self The record
+ * @returns What it carries: the node read, and the node reading it
+ * @throws {Panic} `enum/UnexpectedVariant` when it is not `Linked`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { unwrapLinked, Linked } from "@sekhmet/nun/trace-record/mini";
+ *
+ * assertEquals(unwrapLinked(Linked({ from: 1, to: 2 })), { from: 1, to: 2 });
+ * ```
+ */
+export function unwrapLinked(self: NunRecord): LinkRecord {
+	return expectLinked(self, "NunRecord unwrapLinked failed!");
+}
+
+/**
+ * Takes what an `Unlinked` record carries, or panics with `message`.
+ *
+ * @param self The record
+ * @param message The panic's message when it is not `Unlinked`
+ * @returns What it carries: the node no longer read, and the node that read it
+ * @throws {Panic} `enum/UnexpectedVariant` when it is not `Unlinked`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { expectUnlinked, Unlinked } from "@sekhmet/nun/trace-record/mini";
+ *
+ * assertEquals(expectUnlinked(Unlinked({ from: 1, to: 2 }), "a unlinked record"), { from: 1, to: 2 });
+ * ```
+ */
+export function expectUnlinked(self: NunRecord, message: string): LinkRecord {
+	assertIsolated(self, "Unlinked", message);
+	return union(self);
+}
+
+/**
+ * Takes what an `Unlinked` record carries, or panics.
+ *
+ * @param self The record
+ * @returns What it carries: the node no longer read, and the node that read it
+ * @throws {Panic} `enum/UnexpectedVariant` when it is not `Unlinked`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { unwrapUnlinked, Unlinked } from "@sekhmet/nun/trace-record/mini";
+ *
+ * assertEquals(unwrapUnlinked(Unlinked({ from: 1, to: 2 })), { from: 1, to: 2 });
+ * ```
+ */
+export function unwrapUnlinked(self: NunRecord): LinkRecord {
+	return expectUnlinked(self, "NunRecord unwrapUnlinked failed!");
+}
+
+/**
+ * Takes what a `Finished` record carries, or panics with `message`.
+ *
+ * @param self The record
+ * @param message The panic's message when it is not `Finished`
+ * @returns What it carries: the node that ended with nothing left attached
+ * @throws {Panic} `enum/UnexpectedVariant` when it is not `Finished`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { expectFinished, Finished } from "@sekhmet/nun/trace-record/mini";
+ *
+ * assertEquals(expectFinished(Finished({ node: 1 }), "a finished record"), { node: 1 });
+ * ```
+ */
+export function expectFinished(
+	self: NunRecord,
+	message: string,
+): FinishedRecord {
+	assertIsolated(self, "Finished", message);
+	return union(self);
+}
+
+/**
+ * Takes what a `Finished` record carries, or panics.
+ *
+ * @param self The record
+ * @returns What it carries: the node that ended with nothing left attached
+ * @throws {Panic} `enum/UnexpectedVariant` when it is not `Finished`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { unwrapFinished, Finished } from "@sekhmet/nun/trace-record/mini";
+ *
+ * assertEquals(unwrapFinished(Finished({ node: 1 })), { node: 1 });
+ * ```
+ */
+export function unwrapFinished(self: NunRecord): FinishedRecord {
+	return expectFinished(self, "NunRecord unwrapFinished failed!");
 }

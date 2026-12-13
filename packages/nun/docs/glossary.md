@@ -243,9 +243,10 @@ and [variant](../../../docs/glossary.md#variant), and
   it inherits its `panics`. A presence stream's node is never traced.
 - **Trace record** (`NunRecord`, `@sekhmet/nun/trace-record`): what a node
   tells its tracer, an enum structured like `Option`: `Opened({ subject,
-  label? })`, `Sent({ node, signal })` (a span) and `Delivery({ node,
-  signal, observers })` (a span). Its `toJSON` writes its kind beside its
-  fields.
+  label? })`, `Sent({ node, signal })` (a span), `Delivery({ node,
+  signal, observers })` (a span), and the topology facts `Linked({ from,
+  to })`, `Unlinked({ from, to })` and `Finished({ node })`. Its `toJSON`
+  writes its kind beside its fields.
 - **Subject id**, **event id** (`SubjectId`, `EventId`): numbers a tracer
   hands back: a subject's from `open`, named by every record about it, and
   an event's from `fact` and `span`.
@@ -253,6 +254,13 @@ and [variant](../../../docs/glossary.md#variant), and
   delivery that runs at once nests inside its send's span; one queued
   behind another delivery runs later, in another span, and still names
   its own send.
+- **Traced link**: a link between two nodes traced by the same tracer,
+  recorded by the node read as `Linked` when the reader attaches and
+  `Unlinked` when it detaches. A link to a node traced by another tracer,
+  or by none, isn't recorded.
+- **Identify** (`Tracer.identify`, `Identity`): an optional tracer
+  member a node calls as it builds a graph handle, with the handle and
+  its subject id, so a recorder can name a handle without module state.
 
 ## Combinators and time
 

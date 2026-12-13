@@ -18,4 +18,11 @@
  * @module
  */
 
-export type { EventId, Fact, Span, SubjectId, Tracer } from "./trace.ts";
+export type {
+	EventId,
+	Fact,
+	Identity,
+	Span,
+	SubjectId,
+	Tracer,
+} from "./trace.ts";

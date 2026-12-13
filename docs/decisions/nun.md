@@ -1363,9 +1363,11 @@ representations, never access. Amended per phase of #356.
   (`@sekhmet/nun/trace-record`, main/mini, main generated), structured
   like `Option`, with a `toJSON` method on the mini class that writes its
   kind beside its fields, so a record survives `JSON.stringify`. It lives
-  in nun because nun builds and emits it. Phase 1's variants are
-  `Opened({ subject, label? })`, `Sent({ node, signal })` and
-  `Delivery({ node, signal, observers })`, `signal` being `"Next"` or
+  in nun because nun builds and emits it. Its variants are
+  `Opened({ subject, label? })`, `Sent({ node, signal })`,
+  `Delivery({ node, signal, observers })` (phase 1), and
+  `Linked({ from, to })`, `Unlinked({ from, to })` and
+  `Finished({ node })` (phase 3), `signal` being `"Next"` or
   `"Ended"`: a trace carries no values unless asked (thoth T5).
 - **Nothing a tracer is handed grants access** (owner, #357): records are
   plain data and subject ids, never a node, view, subscription, observer
@@ -1391,6 +1393,21 @@ representations, never access. Amended per phase of #356.
   the trace is quiet (thoth T8), so a consumer would run inside `deliver`,
   before the signal is posted, and a send from it would overtake the one
   being made. As a span, the send and its delivery are one unit.
+- **The topology is traced where the kernel records a link** (phase 3,
+  #344's deferred option C as records): as an observer that feeds
+  another node attaches, the node it reads records
+  `Linked({ from, to })` (from itself to the reader), and `Unlinked` as
+  it detaches; a node records `Finished({ node })` as it finishes (ended,
+  its last observer gone). A link is recorded only when both nodes report
+  to the same tracer (`Feed.subject(tracer)`, internal), since another
+  recorder's ids mean nothing here. Topology facts nest in whatever span
+  is open, a `Delivery` for a close heard mid-delivery.
+- **A tracer may name handles** (phase 3): `Tracer.identify({ subject,
+  handle })`, optional, is called as a node builds a graph handle of
+  either form (R27 builds each once, on first ask), so a recorder can map
+  a handle to its subject id with no module state. A handle is a
+  representation, so handing it over grants nothing; thoth T9 records the
+  alternatives, for the owner to confirm.
 - **The cost when untraced:** one field per node, and one `undefined`
   check per send and per delivery, on a field already loaded. A bench of
   1,000 sends through a `map` to a subscriber, and of 1,000 sends to a

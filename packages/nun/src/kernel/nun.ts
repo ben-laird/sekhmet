@@ -21,9 +21,14 @@ import { unwrapEnded, unwrap as unwrapNext } from "@/src/signal/mini/unwrap.ts";
 import type { EventId, SubjectId, Tracer } from "@/src/trace/trace.ts";
 import {
 	Delivery,
+	Finished,
+	Linked,
+	type LinkRecord,
+	type NunRecord,
 	Opened,
 	Sent,
 	type SignalKind,
+	Unlinked,
 } from "@/src/trace-record/mini/core.ts";
 
 /**
@@ -74,6 +79,11 @@ export interface Feed {
 	readonly addSource: (source: Feed) => void;
 	/** Forgets one link to a source, as that observer detaches. */
 	readonly removeSource: (source: Feed) => void;
+	/**
+	 * The node's subject id, if `tracer` traces it, so a traced source can
+	 * record its link to it.
+	 */
+	readonly subject: (tracer: Tracer) => SubjectId | undefined;
 }
 
 /**
@@ -300,8 +310,11 @@ type Mail<T, R> = Signal<T, R> | { readonly greet: Entry<T, R> } | (() => void);
  *   asked for.
  * - **Traced, if asked.** A node built with a `tracer` reports to it: it
  *   opens itself (`Opened`), wraps each send it takes in a `Sent` span and
- *   each delivery in a `Delivery` span that names the send that queued it.
- *   An untraced node pays one `undefined` check per send and per delivery.
+ *   each delivery in a `Delivery` span that names the send that queued it,
+ *   records each link to an operator's output traced by the same tracer
+ *   (`Linked`, `Unlinked`) and its finish (`Finished`), and tells the
+ *   tracer each handle it builds (`identify`). An untraced node pays one
+ *   `undefined` check per send, delivery, link and finish.
  *
  * @template T The type of the values
  * @template R The type of the end
@@ -470,8 +483,8 @@ export class Nun<T, R> implements Feed {
 				return [...this.#entries].map((entry) => entry.into?.place());
 			},
 			ended: () => this.#end !== undefined,
-			miniHandle: memo<GraphNode>(),
-			mainHandle: memo<MainGraphNode>(),
+			miniHandle: memo<GraphNode>(this.#identify()),
+			mainHandle: memo<MainGraphNode>(this.#identify()),
 		};
 		this.#place = place;
 		return place;
@@ -489,6 +502,17 @@ export class Nun<T, R> implements Feed {
 		}
 		this.#moreSources ??= [];
 		this.#moreSources.push(source);
+	}
+
+	/**
+	 * The node's subject id, if `tracer` traces it.
+	 *
+	 * @param tracer The tracer asking
+	 * @returns The id it gave the node, or `undefined`
+	 */
+	subject(tracer: Tracer): SubjectId | undefined {
+		const trace = this.#trace;
+		return trace?.tracer === tracer ? trace.id : undefined;
 	}
 
 	/**
@@ -528,13 +552,45 @@ export class Nun<T, R> implements Feed {
 		this.#entries.add(entry);
 		entry.into?.addSource(this);
 		this.#changed("joined");
+		this.#traceLink({ into: entry.into, record: Linked });
 	}
 
 	#detach(entry: Entry<T, R>): void {
 		if (this.#entries.delete(entry)) {
 			entry.into?.removeSource(this);
 			this.#changed("left");
+			this.#traceLink({ into: entry.into, record: Unlinked });
 		}
+	}
+
+	/** Records a link to the node an observer feeds, if both are traced alike. */
+	#traceLink({
+		into,
+		record,
+	}: {
+		readonly into: Feed | undefined;
+		readonly record: (link: LinkRecord) => NunRecord;
+	}): void {
+		const trace = this.#trace;
+		if (trace === undefined || into === undefined) {
+			return;
+		}
+		const to = into.subject(trace.tracer);
+		if (to !== undefined) {
+			trace.tracer.fact({ record: record({ from: trace.id, to }) });
+		}
+	}
+
+	/** Tells the tracer each handle the node builds, if it has one that asks. */
+	#identify(): ((handle: GraphNode | MainGraphNode) => void) | undefined {
+		const trace = this.#trace;
+		if (trace?.tracer.identify === undefined) {
+			return undefined;
+		}
+		// Called through the tracer, so a tracer that is a class keeps its `this`
+		return (handle) => {
+			trace.tracer.identify?.({ subject: trace.id, handle });
+		};
 	}
 
 	/** Queues the change for the watchers there are now, if any. */
@@ -555,6 +611,10 @@ export class Nun<T, R> implements Feed {
 	/** Queues `finished` for every watcher, after the changes before it. */
 	#finish(): void {
 		this.#finished = true;
+		const trace = this.#trace;
+		if (trace !== undefined) {
+			trace.tracer.fact({ record: Finished({ node: trace.id }) });
+		}
 		const watchers = this.#watchers;
 		if (watchers === undefined) {
 			return;
@@ -693,11 +753,17 @@ function kindOf<T, R>(signal: Signal<T, R>): SignalKind {
 	return isEnded(signal) ? "Ended" : "Next";
 }
 
-/** A value built by the first `build` it is given, and kept: a handle's cache. */
-function memo<H>(): (build: () => H) => H {
+/**
+ * A value built by the first `build` it is given, and kept: a handle's
+ * cache, which tells `identify` the value it built, if given one.
+ */
+function memo<H>(identify?: (built: H) => void): (build: () => H) => H {
 	let held: { readonly value: H } | undefined;
 	return (build) => {
-		held ??= { value: build() };
+		if (held === undefined) {
+			held = { value: build() };
+			identify?.(held.value);
+		}
 		return held.value;
 	};
 }

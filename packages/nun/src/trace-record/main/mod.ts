@@ -27,6 +27,8 @@ import * as mini from "../mini/mod.ts";
 
 export type {
 	DeliveryRecord,
+	FinishedRecord,
+	LinkRecord,
 	NunRecordJson,
 	NunRecordVariants,
 	OpenedRecord,
@@ -124,6 +126,60 @@ export class NunRecord extends mini.NunRecord {
 	 */
 	delivery(): Option<mini.DeliveryRecord> {
 		return Option.fromMini(mini.delivery(this));
+	}
+
+	/**
+	 * Reads what a `Linked` record carries: the node read, and the node reading it.
+	 *
+	 * @returns `Some` of what it carries for `Linked`, otherwise `None`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { isSome } from "@sekhmet/enum/option/mini";
+	 * import { Linked } from "@sekhmet/nun/trace-record";
+	 *
+	 * assertEquals(isSome(Linked({ from: 1, to: 2 }).linked()), true);
+	 * ```
+	 * @see {@link mini.linked}
+	 */
+	linked(): Option<mini.LinkRecord> {
+		return Option.fromMini(mini.linked(this));
+	}
+
+	/**
+	 * Reads what an `Unlinked` record carries: the node no longer read, and the node that read it.
+	 *
+	 * @returns `Some` of what it carries for `Unlinked`, otherwise `None`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { isSome } from "@sekhmet/enum/option/mini";
+	 * import { Unlinked } from "@sekhmet/nun/trace-record";
+	 *
+	 * assertEquals(isSome(Unlinked({ from: 1, to: 2 }).unlinked()), true);
+	 * ```
+	 * @see {@link mini.unlinked}
+	 */
+	unlinked(): Option<mini.LinkRecord> {
+		return Option.fromMini(mini.unlinked(this));
+	}
+
+	/**
+	 * Reads what a `Finished` record carries: the node that ended with nothing left attached.
+	 *
+	 * @returns `Some` of what it carries for `Finished`, otherwise `None`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { isSome } from "@sekhmet/enum/option/mini";
+	 * import { Finished } from "@sekhmet/nun/trace-record";
+	 *
+	 * assertEquals(isSome(Finished({ node: 1 }).finished()), true);
+	 * ```
+	 * @see {@link mini.finished}
+	 */
+	finished(): Option<mini.FinishedRecord> {
+		return Option.fromMini(mini.finished(this));
 	}
 
 	/**
@@ -243,6 +299,123 @@ export class NunRecord extends mini.NunRecord {
 	}
 
 	/**
+	 * Checks whether the record is `Linked`: the node read, and the node reading it.
+	 *
+	 * @returns Whether it is `Linked`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Linked } from "@sekhmet/nun/trace-record";
+	 *
+	 * assertEquals(Linked({ from: 1, to: 2 }).isLinked(), true);
+	 * ```
+	 * @see {@link mini.isLinked}
+	 */
+	isLinked(): this is Enum<Isolate<mini.NunRecordVariants, "Linked">> &
+		NunRecord {
+		return mini.isLinked(this);
+	}
+
+	/**
+	 * Checks whether the record is `Linked` and what it carries satisfies a
+	 * predicate.
+	 *
+	 * @param predicate - Tests what it carries
+	 * @returns Whether it is `Linked` and the predicate holds
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Linked } from "@sekhmet/nun/trace-record";
+	 *
+	 * assertEquals(Linked({ from: 1, to: 2 }).isLinkedAnd(() => false), false);
+	 * ```
+	 * @see {@link mini.isLinkedAnd}
+	 */
+	isLinkedAnd(
+		predicate: (linked: mini.LinkRecord) => boolean,
+	): this is Enum<Isolate<mini.NunRecordVariants, "Linked">> & NunRecord {
+		return mini.isLinkedAnd(this, predicate);
+	}
+
+	/**
+	 * Checks whether the record is `Unlinked`: the node no longer read, and the node that read it.
+	 *
+	 * @returns Whether it is `Unlinked`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Unlinked } from "@sekhmet/nun/trace-record";
+	 *
+	 * assertEquals(Unlinked({ from: 1, to: 2 }).isUnlinked(), true);
+	 * ```
+	 * @see {@link mini.isUnlinked}
+	 */
+	isUnlinked(): this is Enum<Isolate<mini.NunRecordVariants, "Unlinked">> &
+		NunRecord {
+		return mini.isUnlinked(this);
+	}
+
+	/**
+	 * Checks whether the record is `Unlinked` and what it carries satisfies a
+	 * predicate.
+	 *
+	 * @param predicate - Tests what it carries
+	 * @returns Whether it is `Unlinked` and the predicate holds
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Unlinked } from "@sekhmet/nun/trace-record";
+	 *
+	 * assertEquals(Unlinked({ from: 1, to: 2 }).isUnlinkedAnd(() => false), false);
+	 * ```
+	 * @see {@link mini.isUnlinkedAnd}
+	 */
+	isUnlinkedAnd(
+		predicate: (unlinked: mini.LinkRecord) => boolean,
+	): this is Enum<Isolate<mini.NunRecordVariants, "Unlinked">> & NunRecord {
+		return mini.isUnlinkedAnd(this, predicate);
+	}
+
+	/**
+	 * Checks whether the record is `Finished`: the node that ended with nothing left attached.
+	 *
+	 * @returns Whether it is `Finished`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Finished } from "@sekhmet/nun/trace-record";
+	 *
+	 * assertEquals(Finished({ node: 1 }).isFinished(), true);
+	 * ```
+	 * @see {@link mini.isFinished}
+	 */
+	isFinished(): this is Enum<Isolate<mini.NunRecordVariants, "Finished">> &
+		NunRecord {
+		return mini.isFinished(this);
+	}
+
+	/**
+	 * Checks whether the record is `Finished` and what it carries satisfies a
+	 * predicate.
+	 *
+	 * @param predicate - Tests what it carries
+	 * @returns Whether it is `Finished` and the predicate holds
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Finished } from "@sekhmet/nun/trace-record";
+	 *
+	 * assertEquals(Finished({ node: 1 }).isFinishedAnd(() => false), false);
+	 * ```
+	 * @see {@link mini.isFinishedAnd}
+	 */
+	isFinishedAnd(
+		predicate: (finished: mini.FinishedRecord) => boolean,
+	): this is Enum<Isolate<mini.NunRecordVariants, "Finished">> & NunRecord {
+		return mini.isFinishedAnd(this, predicate);
+	}
+
+	/**
 	 * Takes what an `Opened` record carries, or panics with `message`.
 	 *
 	 * @param message - The panic's message when it is not `Opened`
@@ -352,6 +525,117 @@ export class NunRecord extends mini.NunRecord {
 	unwrapDelivery(): mini.DeliveryRecord {
 		return mini.unwrapDelivery(this);
 	}
+
+	/**
+	 * Takes what a `Linked` record carries, or panics with `message`.
+	 *
+	 * @param message - The panic's message when it is not `Linked`
+	 * @returns What it carries: the node read, and the node reading it
+	 * @throws {Panic} `enum/UnexpectedVariant` when it is not `Linked`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Linked } from "@sekhmet/nun/trace-record";
+	 *
+	 * assertEquals(Linked({ from: 1, to: 2 }).expectLinked("a linked record"), { from: 1, to: 2 });
+	 * ```
+	 * @see {@link mini.expectLinked}
+	 */
+	expectLinked(message: string): mini.LinkRecord {
+		return mini.expectLinked(this, message);
+	}
+
+	/**
+	 * Takes what a `Linked` record carries, or panics.
+	 *
+	 * @returns What it carries: the node read, and the node reading it
+	 * @throws {Panic} `enum/UnexpectedVariant` when it is not `Linked`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Linked } from "@sekhmet/nun/trace-record";
+	 *
+	 * assertEquals(Linked({ from: 1, to: 2 }).unwrapLinked(), { from: 1, to: 2 });
+	 * ```
+	 * @see {@link mini.unwrapLinked}
+	 */
+	unwrapLinked(): mini.LinkRecord {
+		return mini.unwrapLinked(this);
+	}
+
+	/**
+	 * Takes what an `Unlinked` record carries, or panics with `message`.
+	 *
+	 * @param message - The panic's message when it is not `Unlinked`
+	 * @returns What it carries: the node no longer read, and the node that read it
+	 * @throws {Panic} `enum/UnexpectedVariant` when it is not `Unlinked`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Unlinked } from "@sekhmet/nun/trace-record";
+	 *
+	 * assertEquals(Unlinked({ from: 1, to: 2 }).expectUnlinked("a unlinked record"), { from: 1, to: 2 });
+	 * ```
+	 * @see {@link mini.expectUnlinked}
+	 */
+	expectUnlinked(message: string): mini.LinkRecord {
+		return mini.expectUnlinked(this, message);
+	}
+
+	/**
+	 * Takes what an `Unlinked` record carries, or panics.
+	 *
+	 * @returns What it carries: the node no longer read, and the node that read it
+	 * @throws {Panic} `enum/UnexpectedVariant` when it is not `Unlinked`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Unlinked } from "@sekhmet/nun/trace-record";
+	 *
+	 * assertEquals(Unlinked({ from: 1, to: 2 }).unwrapUnlinked(), { from: 1, to: 2 });
+	 * ```
+	 * @see {@link mini.unwrapUnlinked}
+	 */
+	unwrapUnlinked(): mini.LinkRecord {
+		return mini.unwrapUnlinked(this);
+	}
+
+	/**
+	 * Takes what a `Finished` record carries, or panics with `message`.
+	 *
+	 * @param message - The panic's message when it is not `Finished`
+	 * @returns What it carries: the node that ended with nothing left attached
+	 * @throws {Panic} `enum/UnexpectedVariant` when it is not `Finished`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Finished } from "@sekhmet/nun/trace-record";
+	 *
+	 * assertEquals(Finished({ node: 1 }).expectFinished("a finished record"), { node: 1 });
+	 * ```
+	 * @see {@link mini.expectFinished}
+	 */
+	expectFinished(message: string): mini.FinishedRecord {
+		return mini.expectFinished(this, message);
+	}
+
+	/**
+	 * Takes what a `Finished` record carries, or panics.
+	 *
+	 * @returns What it carries: the node that ended with nothing left attached
+	 * @throws {Panic} `enum/UnexpectedVariant` when it is not `Finished`
+	 * @example
+	 * ```ts
+	 * import { assertEquals } from "@std/assert";
+	 * import { Finished } from "@sekhmet/nun/trace-record";
+	 *
+	 * assertEquals(Finished({ node: 1 }).unwrapFinished(), { node: 1 });
+	 * ```
+	 * @see {@link mini.unwrapFinished}
+	 */
+	unwrapFinished(): mini.FinishedRecord {
+		return mini.unwrapFinished(this);
+	}
 }
 
 /**
@@ -405,4 +689,58 @@ export function Sent(sent: mini.SentRecord): NunRecord {
  */
 export function Delivery(delivery: mini.DeliveryRecord): NunRecord {
 	return NunRecord.fromMini(mini.Delivery(delivery));
+}
+
+/**
+ * Constructs the record of an operator's observer attaching to a node (the
+ * `Linked` variant).
+ *
+ * @param linked - The node read, and the node reading it
+ * @returns A `Linked` record
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Linked } from "@sekhmet/nun/trace-record";
+ *
+ * assertEquals(Linked({ from: 1, to: 2 }).isLinked(), true);
+ * ```
+ */
+export function Linked(linked: mini.LinkRecord): NunRecord {
+	return NunRecord.fromMini(mini.Linked(linked));
+}
+
+/**
+ * Constructs the record of an operator's observer detaching from a node
+ * (the `Unlinked` variant).
+ *
+ * @param unlinked - The node no longer read, and the node that read it
+ * @returns An `Unlinked` record
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Unlinked } from "@sekhmet/nun/trace-record";
+ *
+ * assertEquals(Unlinked({ from: 1, to: 2 }).isUnlinked(), true);
+ * ```
+ */
+export function Unlinked(unlinked: mini.LinkRecord): NunRecord {
+	return NunRecord.fromMini(mini.Unlinked(unlinked));
+}
+
+/**
+ * Constructs the record of a node finishing: it ended and released its
+ * last observer (the `Finished` variant).
+ *
+ * @param finished - The node
+ * @returns A `Finished` record
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Finished } from "@sekhmet/nun/trace-record";
+ *
+ * assertEquals(Finished({ node: 1 }).isFinished(), true);
+ * ```
+ */
+export function Finished(finished: mini.FinishedRecord): NunRecord {
+	return NunRecord.fromMini(mini.Finished(finished));
 }

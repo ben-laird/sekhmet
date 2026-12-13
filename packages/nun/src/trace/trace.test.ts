@@ -65,7 +65,8 @@ Deno.test("a traced channel opens its node, and wraps each send and its delivery
 	sender.send(1);
 	sender.done();
 
-	// Then: the node opened, and each send holds its delivery, which names it
+	// Then: the node opened, each send holds its delivery, which names it,
+	// and the end's delivery finishes the node
 	assertEquals(
 		heard,
 		[
@@ -100,10 +101,16 @@ Deno.test("a traced channel opens its node, and wraps each send and its delivery
 				record: { kind: "Delivery", node: 1, signal: "Ended", observers: 1 },
 				causes: [6],
 			},
-			{ id: 8, as: "end" },
+			{
+				id: 8,
+				as: "fact",
+				record: { kind: "Finished", node: 1 },
+				causes: [],
+			},
 			{ id: 9, as: "end" },
+			{ id: 10, as: "end" },
 		],
-		"the node should open itself, then trace each send and its delivery",
+		"the node should open itself, trace each send and its delivery, and finish",
 	);
 });
 

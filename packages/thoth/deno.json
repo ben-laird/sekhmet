@@ -7,6 +7,9 @@
 	"exports": {
 		".": "./mod.ts",
 
+		"./graph": "./src/graph/mod.ts",
+		"./graph/graph": "./src/graph/graph.ts",
+
 		"./record": "./src/record/main/mod.ts",
 		"./record/mini": "./src/record/mini/mod.ts",
 		"./record/mini/accessors": "./src/record/mini/accessors.ts",

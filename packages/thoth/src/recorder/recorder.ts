@@ -5,10 +5,17 @@
  * @module
  */
 
+import { None, type Option, Some } from "@sekhmet/enum/option";
 import { issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
 import { channel, type Receiver, type Sender } from "@sekhmet/nun";
-import type { EventId, Span, SubjectId, Tracer } from "@sekhmet/nun/trace";
+import type {
+	EventId,
+	Identity,
+	Span,
+	SubjectId,
+	Tracer,
+} from "@sekhmet/nun/trace";
 import { NunRecord } from "@sekhmet/nun/trace-record";
 import type * as nunMini from "@sekhmet/nun/trace-record/mini";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
@@ -93,6 +100,11 @@ export interface Trace {
 	 * send. A consumer that throws is reported and detached alone.
 	 */
 	readonly receiver: () => Receiver<TraceEvent>;
+	/**
+	 * The subject id of the node a nun graph handle (`meta.node()`, or
+	 * mini's `graphNode(view)`) represents, if this recorder traces it.
+	 */
+	readonly idOf: (handle: Identity["handle"]) => Option<SubjectId>;
 }
 
 /**
@@ -184,6 +196,7 @@ export function tracing(options: TracingOptions): Tracing {
 	const stack: EventId[] = [];
 	const outlets: Sender<TraceEvent>[] = [];
 	const pending: TraceEvent[] = [];
+	const identities = new WeakMap<Identity["handle"], SubjectId>();
 	let draining = false;
 	let nextEvent = 1;
 	let nextSubject = 1;
@@ -272,6 +285,9 @@ export function tracing(options: TracingOptions): Tracing {
 				record({ phase: "end", record: End({ of: id, aborted }), causes: [] });
 			}
 		},
+		identify: ({ subject, handle }: Identity): void => {
+			identities.set(handle, subject);
+		},
 	});
 
 	const trace: Trace = Object.freeze({
@@ -286,6 +302,10 @@ export function tracing(options: TracingOptions): Tracing {
 			});
 			outlets.push(sender);
 			return receiver;
+		},
+		idOf: (handle: Identity["handle"]) => {
+			const subject = identities.get(handle);
+			return subject === undefined ? None() : Some(subject);
 		},
 	});
 

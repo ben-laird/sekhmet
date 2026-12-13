@@ -35,7 +35,8 @@ assertEquals(trace.events(), []);
 Pass the tracer to `channel`. Its node opens itself in the trace with an
 `Opened` record, which gives it a **subject id**: later records name the
 node by it, never by the node itself. Every operator built over the
-receiver is traced too, by the same tracer.
+receiver is traced too, by the same tracer, and the link between them is
+recorded as `Linked`.
 
 ```ts
 import { assertEquals } from "@std/assert";
@@ -48,12 +49,13 @@ const { tracer, trace } = tracing({ panics });
 const { receiver } = channel<number>({ panics, tracer, label: "numbers" });
 receiver.map((n) => n * 2);
 
-// Two nodes opened: the channel's, and the map's
+// Two nodes opened, the channel's and the map's, and the map reads the channel
 assertEquals(
 	trace.events().map((event) => event.record.toJSON()),
 	[
 		{ kind: "Opened", subject: 1, label: "numbers" },
 		{ kind: "Opened", subject: 2, label: "map" },
+		{ kind: "Linked", from: 1, to: 2 },
 	],
 );
 ```
@@ -197,6 +199,44 @@ assertEquals(heard, ["subscriber heard 1", "Sent", "Delivery"]);
 
 A consumer that throws is reported through the recorder's `panics` and
 detached; the other consumers, and the graph, carry on.
+
+## 7. See the graph
+
+The trace records the topology too: each node it opened, each link as an
+operator's node starts reading another (`Linked`) and stops (`Unlinked`),
+and each node that finished. `graph` folds those records into plain nodes
+and links, and `trace.idOf` tells you which node a graph handle is:
+
+```ts
+import { assertEquals } from "@std/assert";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { channel } from "@sekhmet/nun";
+import { graph, tracing } from "@sekhmet/thoth";
+
+const panics = definePanicRuntime();
+const { tracer, trace } = tracing({ panics });
+const { receiver } = channel<number>({ panics, tracer, label: "numbers" });
+const doubled = receiver.map((n) => n * 2);
+
+// Two nodes, the map's reading the channel's
+assertEquals(graph(trace.events()), {
+	nodes: [
+		{ id: 1, label: "numbers", finished: false },
+		{ id: 2, label: "map", finished: false },
+	],
+	links: [{ from: 1, to: 2 }],
+});
+// A handle is named by the id its node opened with
+assertEquals(trace.idOf(doubled.meta.node()).unwrapOr(0), 2);
+
+doubled.close();
+
+// Closing the map unlinked it
+assertEquals(graph(trace.events()).links, []);
+```
+
+Because `graph` reads only the events it is given, `graph(trace.since(m))`
+or any slice of `events()` shows the graph as those events left it.
 
 ## Next
 

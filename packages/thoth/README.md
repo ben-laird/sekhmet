@@ -1,8 +1,9 @@
 # @sekhmet/thoth
 
 > **Prototype.** Unpublished (`"publish": false`) while its design settles in
-> [#356](https://github.com/ben-laird/sekhmet/issues/356). Phases 1 and 2
-> are built: nun's trace protocol, the recorder, and live consumers.
+> [#356](https://github.com/ben-laird/sekhmet/issues/356). Phases 1 to 3
+> are built: nun's trace protocol, the recorder, live consumers and the
+> topology.
 
 A debug layer for [`@sekhmet/nun`](https://github.com/ben-laird/sekhmet/blob/main/packages/nun/README.md)
 and, later, `@sekhmet/atum`. Named for Thoth, the Egyptian god of writing
@@ -50,6 +51,11 @@ assertEquals(begun[1]?.causes[0], begun[0]?.id);
   recorded from then on, delivered once the graph is quiet: never in the
   middle of a delivery, so a consumer can send into the graph it watches,
   and a consumer that throws is reported and detached alone.
+- **The graph, from the trace.** `graph(events)` folds the topology
+  records (`Opened`, `Linked`, `Unlinked`, `Finished`) into plain nodes
+  and links, so a slice of the trace gives the graph as it was then; and
+  `trace.idOf(handle)` names a nun graph handle (`receiver.meta.node()`,
+  or mini's `graphNode(view)`) by its node's id, as a main `Option`.
 - **It costs nothing when absent.** An untraced channel pays one
   `undefined` check per send and per delivery.
 - **No module-level state.** A recorder holds its log in the value
@@ -67,7 +73,7 @@ The package is built in phases, each shown by a test (#356):
 2. Delivery to consumers when the graph is quiet: `trace.receiver()`.
    _Built._
 3. The topology: which nodes exist and what reads what (`graph`,
-   `trace.idOf`).
+   `trace.idOf`). _Built._
 4. atum's protocol: writes, marks, recomputes and effect runs.
 5. Transactions and failures, with seshat's rollback reason.
 6. Detectors: leaks, hot loops, rollbacks, panics, storms.

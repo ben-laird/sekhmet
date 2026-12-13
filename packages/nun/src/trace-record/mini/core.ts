@@ -72,17 +72,58 @@ export interface DeliveryRecord {
 }
 
 /**
+ * What a `Linked` or `Unlinked` record carries: a link in the event graph,
+ * from the node read to the node reading it (an operator's output).
+ *
+ * @example
+ * ```ts
+ * import type { LinkRecord } from "@sekhmet/nun/trace-record/mini";
+ *
+ * const link: LinkRecord = { from: 1, to: 2 };
+ * ```
+ */
+export interface LinkRecord {
+	/** The node read: the source. */
+	readonly from: SubjectId;
+	/** The node reading it: the operator's output. */
+	readonly to: SubjectId;
+}
+
+/**
+ * What a `Finished` record carries: a node that ended, and released its
+ * last observer, so nothing can attach any more.
+ *
+ * @example
+ * ```ts
+ * import type { FinishedRecord } from "@sekhmet/nun/trace-record/mini";
+ *
+ * const finished: FinishedRecord = { node: 1 };
+ * ```
+ */
+export interface FinishedRecord {
+	/** The node that finished. */
+	readonly node: SubjectId;
+}
+
+/**
  * The variant types for a NunRecord:
  * - `Opened`: a node came into being, and the tracer gave it an id;
  * - `Sent`: a node took a signal (a span: its delivery nests in it when it
  *   is delivered at once);
  * - `Delivery`: a node handed a signal to its observers (a span, caused
- *   by the `Sent` that queued it).
+ *   by the `Sent` that queued it);
+ * - `Linked`: an operator's observer attached to a node, so the operator's
+ *   output reads it;
+ * - `Unlinked`: that observer detached;
+ * - `Finished`: a node ended and released its last observer.
  */
 type Variants = Split<{
 	Opened: [opened: OpenedRecord];
 	Sent: [sent: SentRecord];
 	Delivery: [delivery: DeliveryRecord];
+	Linked: [linked: LinkRecord];
+	Unlinked: [unlinked: LinkRecord];
+	Finished: [finished: FinishedRecord];
 }>;
 
 export type { Variants as NunRecordVariants };
@@ -94,7 +135,10 @@ export type { Variants as NunRecordVariants };
 export type NunRecordJson =
 	| ({ readonly kind: "Opened" } & OpenedRecord)
 	| ({ readonly kind: "Sent" } & SentRecord)
-	| ({ readonly kind: "Delivery" } & DeliveryRecord);
+	| ({ readonly kind: "Delivery" } & DeliveryRecord)
+	| ({ readonly kind: "Linked" } & LinkRecord)
+	| ({ readonly kind: "Unlinked" } & LinkRecord)
+	| ({ readonly kind: "Finished" } & FinishedRecord);
 // {}
 
 /**
@@ -128,6 +172,13 @@ export class NunRecord extends Enum<Variants> {
 			Sent: (sent): NunRecordJson => ({ kind: "Sent", ...sent }),
 			Delivery: (delivery): NunRecordJson => {
 				return { kind: "Delivery", ...delivery };
+			},
+			Linked: (linked): NunRecordJson => ({ kind: "Linked", ...linked }),
+			Unlinked: (unlinked): NunRecordJson => {
+				return { kind: "Unlinked", ...unlinked };
+			},
+			Finished: (finished): NunRecordJson => {
+				return { kind: "Finished", ...finished };
 			},
 		});
 	}
@@ -187,4 +238,61 @@ export function Sent(sent: SentRecord): NunRecord {
  */
 export function Delivery(delivery: DeliveryRecord): NunRecord {
 	return new NunRecord("Delivery", delivery);
+}
+
+/**
+ * Constructs the record of an operator's observer attaching to a node (the
+ * `Linked` variant).
+ *
+ * @param linked The node read, and the node reading it
+ * @returns A `Linked` record
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { isLinked, Linked } from "@sekhmet/nun/trace-record/mini";
+ *
+ * assertEquals(isLinked(Linked({ from: 1, to: 2 })), true);
+ * ```
+ */
+export function Linked(linked: LinkRecord): NunRecord {
+	return new NunRecord("Linked", linked);
+}
+
+/**
+ * Constructs the record of an operator's observer detaching from a node
+ * (the `Unlinked` variant).
+ *
+ * @param unlinked The node no longer read, and the node that read it
+ * @returns An `Unlinked` record
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { isUnlinked, Unlinked } from "@sekhmet/nun/trace-record/mini";
+ *
+ * assertEquals(isUnlinked(Unlinked({ from: 1, to: 2 })), true);
+ * ```
+ */
+export function Unlinked(unlinked: LinkRecord): NunRecord {
+	return new NunRecord("Unlinked", unlinked);
+}
+
+/**
+ * Constructs the record of a node finishing: it ended and released its
+ * last observer (the `Finished` variant).
+ *
+ * @param finished The node
+ * @returns A `Finished` record
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { Finished, isFinished } from "@sekhmet/nun/trace-record/mini";
+ *
+ * assertEquals(isFinished(Finished({ node: 1 })), true);
+ * ```
+ */
+export function Finished(finished: FinishedRecord): NunRecord {
+	return new NunRecord("Finished", finished);
 }

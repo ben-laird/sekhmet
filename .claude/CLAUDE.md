@@ -293,8 +293,12 @@ Packages (`packages/`):
   and inherited by operators under an internal key (`TRACER`): it opens
   itself (`Opened`) and wraps each send in a `Sent` span and each delivery
   in a `Delivery` span naming its send (a FIFO of send ids beside the
-  mailbox), its records a `NunRecord` enum (`@sekhmet/nun/trace-record`,
-  main/mini) of plain data and ids with a `toJSON`; untraced, one
+  mailbox), and records the topology: `Linked`/`Unlinked({ from, to })`
+  as a reader on the same tracer attaches and detaches, `Finished({ node
+  })`; an optional `identify({ subject, handle })` hears each graph handle
+  as it is built. Its records are a `NunRecord` enum
+  (`@sekhmet/nun/trace-record`, main/mini) of plain data and ids with a
+  `toJSON`; untraced, one
   `undefined` check per send and delivery (R31). The async edge is
   `values({ rejectErr, preventCancel })`, which yields values and holds the
   end in `ended`; a panic rejects the loop. A
@@ -386,7 +390,10 @@ Packages (`packages/`):
   "end"`, `parent?` from the span stack, `causes`) around a record enum
   with a `toJSON` (nun's `NunRecord`, or thoth's `ThothRecord`: `Mark`,
   and `End({ of, aborted })` closing a span; `@sekhmet/thoth/record`,
-  main/mini), so a trace survives JSON. Ids are dense per recorder; it
+  main/mini), so a trace survives JSON. `trace.idOf(handle)` names a
+  graph handle of either form by its subject id (a main `Option`, through
+  `identify`), and `graph(events)` (`@sekhmet/thoth/graph`) folds the
+  topology records into `{ nodes, links }`. Ids are dense per recorder; it
   hands out main records and holds no module state. Its panic carries
   `thoth/InvalidKeep`. Its decision record is `docs/decisions/thoth.md`
 - `@sekhmet/vow`: `Vow`, a synchronous promise-like value built on `Enum`;

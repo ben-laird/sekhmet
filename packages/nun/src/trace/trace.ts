@@ -6,6 +6,8 @@
  * @module
  */
 
+import type { GraphNode as MainGraphNode } from "@/src/graph/main/mod.ts";
+import type { GraphNode } from "@/src/graph/mini/graph.ts";
 import type { NunRecord } from "@/src/trace-record/mini/core.ts";
 
 /**
@@ -50,11 +52,24 @@ export interface Span<out E, out T> {
 }
 
 /**
+ * A graph handle, and the subject id of its node: what a traced node tells
+ * its tracer as it builds the handle, so a recorder can name a handle a
+ * user holds.
+ */
+export interface Identity {
+	/** The id the tracer gave the node. */
+	readonly subject: SubjectId;
+	/** The node's handle, of either form: a representation, never a way in. */
+	readonly handle: GraphNode | MainGraphNode;
+}
+
+/**
  * The write side of a trace: what a node built with one calls as it
  * works. nun builds its records (`NunRecord`) and calls; it never reads a
  * trace, and it hands a tracer plain data and ids alone, never a node, a
- * view, a subscription, an observer or an internal key. So anyone may
- * implement one, and a tracer grants nothing.
+ * view, a subscription, an observer or an internal key (a graph handle
+ * is a representation, never a way in). So anyone may implement one, and
+ * a tracer grants nothing.
  *
  * Contravariant in its record type: a tracer that takes more kinds of
  * record (atum's and nun's, say) is a tracer of nun's. A node calls it
@@ -115,4 +130,9 @@ export interface Tracer<in E = NunRecord> {
 	 * the work throws; returns what the work returns.
 	 */
 	readonly span: <T>(span: Span<E, T>) => T;
+	/**
+	 * Hears each graph handle a traced node builds, of either form, with
+	 * the node's subject id; a tracer that names no handles leaves it out.
+	 */
+	readonly identify?: (identity: Identity) => void;
 }

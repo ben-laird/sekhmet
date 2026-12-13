@@ -29,6 +29,7 @@
  * @module
  */
 
+export * from "./src/graph/mod.ts";
 // The record constructors live at `@sekhmet/thoth/record`: `End` and `Mark`
 // name trace events, and read better beside it.
 export {

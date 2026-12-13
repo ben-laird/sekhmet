@@ -1,8 +1,8 @@
 /**
  * Tree-shakable `NunRecord`: what a nun node tells a `Tracer` it did,
- * `Opened`, `Sent` or `Delivery`, as plain data that serializes through
- * `toJSON`; for method chaining, import `@sekhmet/nun/trace-record`
- * instead.
+ * `Opened`, `Sent`, `Delivery`, `Linked`, `Unlinked` or `Finished`, as
+ * plain data that serializes through `toJSON`; for method chaining,
+ * import `@sekhmet/nun/trace-record` instead.
  *
  * @example
  * ```ts

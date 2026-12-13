@@ -433,7 +433,12 @@ Pass a `Tracer` (`@sekhmet/nun/trace`) to `channel({ panics, tracer })`,
 and the channel's node, and every operator built over its receiver,
 reports to it: each node opens itself (`Opened`), wraps each send it
 takes in a `Sent` span and each delivery in a `Delivery` span, which names
-the send that queued it even when it runs later. The records are a
+the send that queued it even when it runs later. Topology is traced too:
+`Linked({ from, to })` as an operator's node starts reading a traced
+node, `Unlinked` as it stops, and `Finished` once a node has ended and let
+its last observer go. A tracer with an `identify` member also hears each
+graph handle as a node builds it, so it can name `meta.node()` by its
+subject id. The records are a
 `NunRecord` enum (`@sekhmet/nun/trace-record`) of plain data and ids that
 serializes through `toJSON`; nothing nun hands a tracer is a node, a view
 or an observer. An untraced node pays one `undefined` check per send and

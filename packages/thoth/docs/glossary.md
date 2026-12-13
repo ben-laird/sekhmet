@@ -61,3 +61,16 @@ in [nun's glossary](https://github.com/ben-laird/sekhmet/blob/main/packages/nun/
   the trace, to slice it on with `since`.
 - **Event id**, **subject id**: dense from 1 per recorder, in timeline
   order: events in one sequence, subjects (nodes) in another.
+
+## The graph
+
+- **Traced graph** (`graph(events)`, `TraceGraph`): the nodes and links a
+  trace describes, folded from its topology records: every node opened,
+  and the links live at the end of the events given.
+- **Trace node** (`TraceNode`): `{ id, label?, finished }`, from an
+  `Opened` record and, once it finished, a `Finished` one.
+- **Trace link** (`TraceLink`): `{ from, to }`, from the node read to the
+  node reading it, between a `Linked` and its `Unlinked`.
+- **Id of a handle** (`trace.idOf(handle)`): the subject id of the node a
+  nun graph handle represents, of either form, as a main `Option`; `None`
+  for a node this recorder doesn't trace.

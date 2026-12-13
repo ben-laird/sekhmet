@@ -104,9 +104,12 @@ export {
 export * from "./src/subscription/main/mod.ts";
 export * from "./src/trace/mod.ts";
 // The record constructors live at `@sekhmet/nun/trace-record`: `Opened`,
-// `Sent` and `Delivery` name trace events, not values a stream carries.
+// `Sent`, `Delivery` and the rest name trace events, not values a stream
+// carries.
 export {
 	type DeliveryRecord,
+	type FinishedRecord,
+	type LinkRecord,
 	NunRecord,
 	type NunRecordJson,
 	type NunRecordVariants,
