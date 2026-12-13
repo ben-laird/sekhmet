@@ -1,8 +1,10 @@
 /**
- * A reach walk: everything a caller can get to from the values a package
- * hands out, by any route reflection allows. A package's test walks from its
- * public values and asserts that none of its intrinsics is among what was
- * reached or handed to a probe (see `.claude/patterns.md`, "Access tiers").
+ * A reach walk: what a caller can get to from the values a package hands out,
+ * by the routes {@linkcode reach} lists, which cover the usual ways a value
+ * leaks but not every one (its blind spots are listed there too). A package's
+ * test walks from its public values and asserts that none of its intrinsics
+ * is among what was reached or handed to a probe (see `.claude/patterns.md`,
+ * "Access tiers").
  *
  * It runs on every compat runtime: it uses only the language's own
  * reflection, never a runtime's inspector.
@@ -49,6 +51,8 @@ export interface ReachParams {
 	readonly calls?: number;
 	/** How many values the walk visits before it stops. Defaults to 10,000. */
 	readonly budget?: number;
+	/** How many items the walk takes from each iterable. Defaults to 100. */
+	readonly iterations?: number;
 }
 
 /** The default depth of calls, enough to reach a factory's product's methods. */
@@ -56,6 +60,9 @@ const DEFAULT_CALLS = 2;
 
 /** The default number of values a walk visits. */
 const DEFAULT_BUDGET = 10_000;
+
+/** The default number of items taken from an iterable, enough for a test's. */
+const DEFAULT_ITERATIONS = 100;
 
 /** Keys a probe Proxy answers with `undefined`: it is no thenable or primitive. */
 const INERT_KEYS: ReadonlySet<PropertyKey> = new Set<PropertyKey>([
@@ -78,7 +85,9 @@ const INERT_KEYS: ReadonlySet<PropertyKey> = new Set<PropertyKey>([
  *   params sit under the struct key and an enum's variant tuple in them, so
  *   both are walked;
  * - its prototypes, up to but not including the language's built-in ones
- *   (`Object.prototype`, `Function.prototype`, …);
+ *   (`Object.prototype`, `Function.prototype`, `Error.prototype`, …);
+ * - the items of an iterable, up to `iterations` of them: a `Map`'s entries,
+ *   a `Set`'s values, an array's, a generator's, any `Symbol.iterator`'s;
  * - each function, called with no arguments, then once with each kind of
  *   probe as its first three arguments: a recording function, and a
  *   recording Proxy whose every property is another probe. A method is
@@ -91,6 +100,15 @@ const INERT_KEYS: ReadonlySet<PropertyKey> = new Set<PropertyKey>([
  * no rejection it provokes goes unhandled, but what it settles with is
  * reached only by {@linkcode reachSettled}. Calling functions has their side
  * effects, so walk values made for the test.
+ *
+ * What it can't see, so a green walk doesn't prove:
+ *
+ * - a function that hands something out only for particular arguments
+ *   (`get("kernel")`): it is called with no arguments and with probes only;
+ * - anything more than `calls` calls deep;
+ * - an async iterable's items, a `WeakMap`'s or `WeakSet`'s contents, and
+ *   what sits in `#private` fields or closures (which is the point of them);
+ * - what a promise settles with, except through {@linkcode reachSettled}.
  *
  * @param params The roots, and how far to walk
  * @returns What was reached and handed to probes
@@ -146,6 +164,7 @@ function walker({
 	roots,
 	calls = DEFAULT_CALLS,
 	budget = DEFAULT_BUDGET,
+	iterations = DEFAULT_ITERATIONS,
 }: ReachParams): Walker {
 	const reached = new Map<unknown, string>();
 	const handed = new Map<unknown, string>();
@@ -160,8 +179,11 @@ function walker({
 			return;
 		}
 		reached.set(visit.value, visit.route);
-		queue.push(visit);
-		handleSettlement(visit);
+		// A symbol has nothing to walk; only an object or function is queued
+		if (isObjectLike(visit.value)) {
+			queue.push(visit);
+			handleSettlement(visit);
+		}
 	};
 
 	const settled: Visit[] = [];
@@ -221,16 +243,16 @@ function walker({
 		enqueue({ value: make(), route: name, depth: 0, rebuild: make });
 	}
 
-	let visited = 0;
+	// The queue grows at its end and is read from `next`, never shifted
+	let next = 0;
 	return {
 		drain: () => {
-			while (queue.length > 0 && visited < budget) {
-				const visit = queue.shift();
-				if (visit === undefined || typeof visit.value === "symbol") {
-					continue;
+			while (next < queue.length && next < budget) {
+				const visit = queue[next];
+				next += 1;
+				if (visit !== undefined) {
+					walkOne({ visit, enqueue, probes, builtIns, calls, iterations });
 				}
-				visited += 1;
-				walkOne({ visit, enqueue, probes, builtIns, calls });
 			}
 		},
 		absorbSettled: () => {
@@ -241,7 +263,7 @@ function walker({
 			return arrived.length > 0;
 		},
 		report: () => {
-			return { reached, handed, exhausted: queue.length > 0 };
+			return { reached, handed, exhausted: next < queue.length };
 		},
 	};
 }
@@ -309,12 +331,14 @@ function walkOne({
 	probes,
 	builtIns,
 	calls,
+	iterations,
 }: {
 	readonly visit: Visit;
 	readonly enqueue: (visit: Visit) => void;
 	readonly probes: (route: string, depth: number) => readonly unknown[];
 	readonly builtIns: ReadonlySet<unknown>;
 	readonly calls: number;
+	readonly iterations: number;
 }): void {
 	const { value, route, depth } = visit;
 	if (!isObjectLike(value)) {
@@ -410,6 +434,10 @@ function walkOne({
 		}
 	}
 
+	iterate({ iterable: value, limit: iterations }).forEach((item, index) => {
+		enqueue({ value: item, route: `${route}<item ${index}>`, depth });
+	});
+
 	// A method was called on its holder already; only a bare function is
 	// called here
 	if (typeof value === "function" && visit.asMethod !== true && depth < calls) {
@@ -488,6 +516,37 @@ function settle({
 	}
 }
 
+/**
+ * The first `limit` items of an iterable, through its own `Symbol.iterator`;
+ * none for anything that isn't one, or whose iteration throws.
+ */
+function iterate({
+	iterable,
+	limit,
+}: {
+	readonly iterable: object;
+	readonly limit: number;
+}): readonly unknown[] {
+	const items: unknown[] = [];
+	const method = attempt(() => Reflect.get(iterable, Symbol.iterator));
+	if (typeof method !== "function") {
+		return items;
+	}
+	const iterator: unknown = attempt(() => Reflect.apply(method, iterable, []));
+	if (!isObjectLike(iterator)) {
+		return items;
+	}
+	const step = attempt(() => Reflect.get(iterator, "next"));
+	while (typeof step === "function" && items.length < limit) {
+		const result: unknown = attempt(() => Reflect.apply(step, iterator, []));
+		if (!isObjectLike(result) || Reflect.get(result, "done") === true) {
+			break;
+		}
+		items.push(Reflect.get(result, "value"));
+	}
+	return items;
+}
+
 /** Runs a reflective step that a Proxy may refuse, as `undefined` if it does. */
 function attempt<T>(step: () => T): T | undefined {
 	try {
@@ -520,7 +579,42 @@ function builtInPrototypes(): ReadonlySet<unknown> {
 	const asyncGenerator = async function* () {};
 	const asyncFunction = async () => {};
 	const arrayIterator = Reflect.getPrototypeOf([][Symbol.iterator]());
+	const typedArray = Reflect.getPrototypeOf(Int8Array.prototype);
+	// Built-ins a runtime may lack are looked up on globalThis, not named
+	const optional = [
+		"AggregateError",
+		"WeakRef",
+		"FinalizationRegistry",
+		"SharedArrayBuffer",
+		"BigInt64Array",
+		"BigUint64Array",
+		"Float16Array",
+	].map((name) =>
+		attempt(() => Reflect.get(Reflect.get(globalThis, name), "prototype")),
+	);
 	return new Set<unknown>([
+		...optional,
+		TypeError.prototype,
+		RangeError.prototype,
+		SyntaxError.prototype,
+		ReferenceError.prototype,
+		EvalError.prototype,
+		URIError.prototype,
+		ArrayBuffer.prototype,
+		DataView.prototype,
+		typedArray,
+		Int8Array.prototype,
+		Uint8Array.prototype,
+		Uint8ClampedArray.prototype,
+		Int16Array.prototype,
+		Uint16Array.prototype,
+		Int32Array.prototype,
+		Uint32Array.prototype,
+		Float32Array.prototype,
+		Float64Array.prototype,
+		Reflect.getPrototypeOf(new Map().entries()),
+		Reflect.getPrototypeOf(new Set().values()),
+		Reflect.getPrototypeOf(""[Symbol.iterator]()),
 		Object.prototype,
 		Function.prototype,
 		Array.prototype,
