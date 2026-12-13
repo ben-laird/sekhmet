@@ -261,6 +261,9 @@ writer is narrowed: a `SignalWriter<Animal>` is a
 were an invariant writer (losing O10's variance) or `update` off the writer
 (losing O10's method). For the owner to confirm.
 
+A store's writer is the exception, and invariant: `StoreWriter<in out T>`
+(S3, owner, 2026-12-13), since its draft reads and writes.
+
 ### P16. The pair is a `SignalPair<T>`, and examples keep it whole
 
 Owner-confirmed (2026-12-12). What `signal` returns is named `SignalPair<T>`, not `Signal<T>` (nun's is
@@ -428,6 +431,135 @@ nothing, so committed effects never ran).
 - **The source map stays** (O9, re-worded): nun's graph gives labels and
   public counting, not versions, read order, detached edges or
   transaction snapshots.
+
+## Store (#359)
+
+A store is a tree of plain data read field by field: a reader of a store
+reruns only when a field it read changed, not when anything in the tree
+did. [#359](https://github.com/ben-laird/sekhmet/issues/359) is the
+tracker. S1 to S6 are the owner's decisions (2026-12-13); S7 to S9 were
+built as the design recommended and are for the owner to confirm.
+
+### S1. A store splits into a reader and a writer; `get()` is the proxy (owner, 2026-12-13)
+
+`store({ realm, initial, label? })` returns a `StorePair<T>`,
+`{ reader, writer }`, as `signal` does (O10). `reader.get()` returns a
+read-only Proxy view of the tree: each property read through it inside a
+computation tracks just that (node, key). `reader.peek()` returns the
+frozen snapshot, free to get and safe to hand out. `get()` itself tracks
+nothing; the reads through the view do.
+
+`StoreReader<out T>` extends `SignalReader<StoreView<T>>`: the view and the
+snapshot share one static type, so a store reader passes wherever a signal
+reader is wanted. Making `get()` return the view, rather than the reader
+being the view (`shop.reader.cart`), keeps data keys named `get`, `peek` or
+`meta` from clashing, and tracking starts at a visible call.
+
+### S2. Writes go through a draft; three writer forms over one commit path (owner, 2026-12-13)
+
+Writes go through a draft function, not Solid's path segments. The writer
+has three forms, all over one commit path:
+
+- `update(recipe)`: an Immer-style mutable draft, copy-on-write, so the
+  old and new trees share what didn't change. The recipe returns `void`,
+  and its return is ignored: replacing is `set`'s job.
+- `set(next)`: a whole replace that skips any subtree whose identity
+  didn't change (phase 3).
+- `reconcile({ value, key })`: a keyed replace for fresh server data,
+  keeping matched rows' proxies (phase 3).
+
+Phases 1 and 2 build `update`; `set` and `reconcile` aren't declared until
+phase 3 builds them.
+
+### S3. The writer is invariant: `StoreWriter<in out T>` (owner, 2026-12-13)
+
+Not contravariant like O10's `SignalWriter` (P15): a draft reads and
+writes, so a writer narrowed by variance would let a widened writer write a
+dog through a `Cat` draft. The variance is the type's honest one.
+
+### S4. Frozen copy-on-write nodes, cloned on entry, plain data only (owner, 2026-12-13)
+
+- **Nodes are immutable.** Every object and array in the tree is frozen
+  (with an `Object.freeze` captured at load); an update copies the nodes
+  it changes and their ancestors, shallowly, and shares the rest.
+- **New data is cloned on entry,** `initial` and every value a recipe
+  assigns, not frozen in place: validation walks the data anyway, and
+  cloning keeps the caller's aliases, Proxies and getters out of the
+  kernel, leaves the caller's object untouched, and un-shares a DAG, since
+  lineage (S5) needs a tree.
+- **Plain data only:** primitives, plain objects (`Object.prototype` or a
+  null prototype) and dense arrays, with own enumerable string-keyed data
+  properties. Anything else, an accessor, a symbol, a sparse array, a
+  cycle, a function, a class instance, a `Map`, `Set` or `Date`, panics
+  with `atum/NotPlainData`, whose value is `{ path, found }`. `Map`, `Set`
+  and an opaque-leaf marker come later; there is no compile-time
+  `Storable<T>`, since types are structural and can't see a class
+  instance.
+- **Bad data panics,** rather than returning a `Result`: parse outside
+  data with a schema first.
+
+### S5. Cells are value-less, per path, keyed by lineage, and kept while their node lives (owner, 2026-12-13)
+
+- **A cell is a `SignalCell<void>` with `equals: () => false`,** used only
+  for its version and marks; a commit writes it through `graph.ts`'s
+  `write`, which enlists, ticks and marks. It holds no value, because a
+  cell made lazily inside a transaction would keep a tentative value
+  after a rollback.
+- **Made on the first tracked read** of a (node, key): an untracked read
+  allocates nothing. `in` tracks the key's cell; `Object.keys`, spread and
+  `for…in` track the node's keys cell (an array's is its `length` cell).
+  Prototype keys (`map`, `Symbol.iterator`) are untracked.
+- **Keyed by lineage,** not by path or raw identity: each node has a
+  record (`{ current, cells, view }`), and a copy-on-write copy inherits
+  its base's record, so a view stays the same object across edits and
+  moves within its list. A path key would follow the index, not the item;
+  raw identity fails because copy-on-write renews every ancestor.
+- **Kept while their node lives (Solid's behavior),** never cleaned up: a
+  detached memo keeps its edges and revalidates by version (P4), so a
+  dropped and remade cell would leave it on a cell that never ticks.
+  Retiring cells waits for the benchmark.
+
+### S6. A commit is pure, then applied under one hold (owner, 2026-12-13)
+
+An update prepares first: it builds the next tree and the list of cells
+whose (node, key) changed, validating as it goes, and changes nothing.
+Then it applies inside a `hold`: each record moves to its new node, and
+each changed cell is written. So no effect sees half an update, every
+update flushes once, and inside a transaction every change is enlisted
+(the records by their own participant, the cells by `write`). A recipe
+that throws commits nothing.
+
+Changed paths come from the draft's recorded writes, not a full diff: only
+the nodes the recipe wrote are compared, and only at the keys that have a
+cell. "Changed" is `Object.is` for leaves and a different lineage for
+child nodes, so editing item 2's name reruns readers of `.name`, not
+readers of `items[2]`; writing x then y then x marks nothing.
+
+### S7. A move across containers loses identity, for now (for the owner to confirm)
+
+Built as recommended (the design's OQ-7). A draft placed back in its own
+container (a reorder, a `splice`) keeps its lineage, and its view stays the
+same object. Placed anywhere else, or a second time in its own container,
+it is cloned, a new node with no record, as any outside value is: lineage
+needs a tree. Parent pointers, which would let a move keep its identity,
+wait for phase 4 and a scenario that needs them.
+
+### S8. A cell's label is the path it was first read through (for the owner to confirm)
+
+Built as recommended (OQ-8). In a store made with a `label`, each cell's
+nun channel is labeled with the store's label and the path its node was
+first read through: `shop.cart.items[2].qty`, the keys cell
+`shop.cart.{keys}`, an array's `shop.cart.items.length`. Lineage can move
+a node, so the label says where it was first read, not where it is now.
+A store with no label leaves its cells unlabeled, as `signal` does.
+
+### S9. `reader.meta.node()` is the store's commit channel (for the owner to confirm)
+
+Built as recommended (OQ-9). A store reader's `meta.node()` is the node of
+the store's commit cell, labeled with the store's label, which ticks once
+per update that changed the tree. No computation reads it in phase 1, so
+it has no listeners; the per-path `meta.nodeAt(select)`, a main
+`Option<GraphNode>`, waits for phase 5.
 
 ## Seams for later
 
