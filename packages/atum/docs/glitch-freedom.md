@@ -193,5 +193,44 @@ running it before the write returns.
 
 Nothing new. atum uses nun's public API only: `channel`, `subscribe`,
 `Subscription.close`, and `meta.audience().observers()` to notice a memo's
-first and last reader. nun stays the events layer; values, versions and the
+first and last reader, and `meta.node()` to hand out a cell's place in
+nun's event graph. nun stays the events layer; values, versions and the
 pull live in atum.
+
+## Seeing who listens
+
+Each reader's `meta.node()` is its cell's node in nun's event graph, named
+by the `label` you gave `signal` or `memo`. Its `listeners()` counts the
+memos and effects subscribed to it, so a memo nobody observes, which pulls
+without listening, doesn't show:
+
+```ts
+import { memo, realm, signal } from "@sekhmet/atum";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { assertEquals } from "@std/assert";
+
+const world = realm({ panics: definePanicRuntime() });
+const { reader: price } = signal({ realm: world, initial: 10, label: "price" });
+const doubled = memo({
+	realm: world,
+	label: "doubled",
+	compute: () => price.get() * 2,
+});
+
+assertEquals(doubled.get(), 20, "an unobserved memo should still compute");
+
+assertEquals(
+	price.meta.node().listeners().length,
+	0,
+	"a memo nobody observes should not listen to its source",
+);
+
+assertEquals(
+	price.meta.node().label,
+	"price",
+	"the node should carry the signal's label",
+);
+```
+
+atum keeps its own map of which memo reads which cell, so the graph shows
+each cell's listeners but not the memos that pull from it lazily.

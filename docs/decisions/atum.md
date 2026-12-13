@@ -84,10 +84,15 @@ An unowned `effect` (or `eagerMemo`) panics (`atum/Unowned`). The names are
 - `changes` (phase 6) doesn't replay; a replaying form would be a second
   name (OQ-8).
 - Build on nun's public API only (`channel`, `subscribe`,
-  `Subscription.close`, `meta.audience()`); don't change nun (OQ-1). nun
-  may expose its event graph someday (#344); atum keeps its source map
-  behind one seam (`src/edges.ts`) so it could pull through nun's edges
-  instead, and builds nothing for #344 now.
+  `Subscription.close`, `meta.audience()`, and since #344 `meta.node()`);
+  don't change nun (OQ-1). atum keeps its source map behind one seam
+  (`src/edges.ts`). _Re-worded 2026-12-13 (#344):_ the seam once read "so
+  it could pull through nun's edges instead"; nun's event graph (nun R27
+  to R30) gives atum labels and public counting, not a replacement for
+  the map. An atum edge carries what a nun link can't: the version each
+  source had when read, the order the pull walks, edges kept while a memo
+  is detached (O7), and per-transaction snapshots. Moving those into nun
+  would break O1 and nun's R26, so the map stays (P24).
 - A nun lazy view restarting fresh while a memo revalidates its cache is
   accepted (OQ-2).
 - The package is `@sekhmet/atum` (OQ-9).
@@ -399,6 +404,30 @@ the outermost transaction has settled, so the postponed work still flushes
 (fixed 2026-12-13: as first built, a rollback kept the work but scheduled
 nothing, so committed effects never ran).
 
+## nun's event graph (#344)
+
+### P24. A reader shows its cell's node; signals and memos take a label (owner, 2026-12-13, #344)
+
+- **`SignalReader` gains a read-only `meta: { node }`** (owner, the nun
+  design's question 9, reversing the 2026-12-12 choice not to widen the
+  API): `node()` is the `GraphNode` handle of the channel the cell's change
+  marks travel on, a representation of it, never a way in (nun R27), so it
+  grants nothing a reader didn't have. `meta` is set once per reader, so
+  reading it allocates nothing beyond the handle nun builds on first ask.
+  A memo's reader has one too.
+- **What it shows.** Each computation reading the cell now is one of its
+  `listeners()`, a `Subscriber()`, since an atum edge is a nun
+  subscription, so a test counts edges with `listeners().length`. atum's
+  graph isn't drawn connected (a memo's node doesn't list the cells it
+  reads as sources): that would need nun's `follow` (nun R28), which
+  `OperatorSink` doesn't offer users, and atum builds on nun's public API
+  only (O9).
+- **`signal` and `memo` take an optional `label`**, passed to the cell's
+  channel, so the node's `label` is the cell's.
+- **The source map stays** (O9, re-worded): nun's graph gives labels and
+  public counting, not versions, read order, detached edges or
+  transaction snapshots.
+
 ## Seams for later
 
 - **Transactions (#345).** `src/transaction.ts` is the seshat adapter
@@ -408,8 +437,9 @@ nothing, so committed effects never ran).
   plain record (`src/cell.ts`): value or cache, version, and a memo's
   sources and color, which is what its snapshot copies. The benchmark
   (phase 6) measures what exact rollback costs (seshat OQ-4).
-- **nun's event graph (#344).** `src/edges.ts` is the only module that calls
-  nun's graph API (`subscribe`, `close`, `meta.audience().observers()`).
+- **nun's event graph (#344).** `src/edges.ts` is the only module that
+  opens and closes edges (`subscribe`, `close`); a reader's `meta.node()`
+  only reads nun's graph (P24).
 
 ## Deferred
 
@@ -419,12 +449,11 @@ nothing, so committed effects never ran).
   when it switches back, a memo whose sources change between runs shows
   its reader no glitch, a shared upstream computes once per change while
   its readers swap, and a memo nothing reads stops computing until it is
-  read. The edges themselves are counted only in the internal
-  `src/edges.test.ts`, through nun's observers: a public scenario can't
-  reach a cell's nun channel, and the owner chose not to widen the API for
-  it (2026-12-12). Counting edges from public scenarios waits on nun's
-  public event graph ([#344](https://github.com/ben-laird/sekhmet/issues/344)),
-  being designed now.
+  read. _2026-12-13 (#344):_ the edges are counted in the public scenarios
+  too, through each reader's `meta.node().listeners()` (P24): the switched
+  branch leaves the old source with no listener, and a detaching memo
+  leaves its source and itself with none (`tests/shopping-cart.test.ts`).
+  `src/edges.test.ts` keeps the internal orderings a scenario can't see.
 - Phase 4: `eagerMemo`, owner ordering (a nested effect queued in the same
   pass as its parent may run before the parent's re-run disposes it), and
   lazy detach and restart counted through nun's audience.

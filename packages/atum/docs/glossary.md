@@ -45,6 +45,11 @@ says why each term is shaped the way it is.
   current value untracked. Contravariant in what it accepts: a writer of
   animals writes cats. Its `P` is what `update`'s step sees, so a narrowed
   writer is a `SignalWriter<Cat, Animal>`.
+- **Meta** (`meta`, `SignalMeta`): what a signal reader tells about its
+  cell, never a way to act on it: `node()`, the cell's node in nun's event
+  graph, a read-only handle. Each computation reading the cell now is one
+  of its `listeners()`, and its `label` is the one given to `signal` or
+  `memo`.
 - **Memo** (`SignalReader<T>`, `memo({ realm, compute, equals? })`): a
   cell derived from what its `compute` reads. It is _lazy_.
 - **Lazy**: computing nothing until read, and listening only while read. A

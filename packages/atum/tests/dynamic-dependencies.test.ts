@@ -5,8 +5,9 @@
  * whose sources change between runs still hands its reader one consistent
  * value per change; a shared upstream computes once per change however
  * often its readers swap; and a memo nobody reads anymore stops computing
- * until it is read again. Everything here is seen through behavior: what
- * runs, and how often a compute is called.
+ * until it is read again. Everything here is seen through behavior (what
+ * runs, and how often a compute is called) and through each cell's node in
+ * nun's event graph, whose listeners are the computations reading it now.
  *
  * Exercises `@sekhmet/atum`'s `realm`, `signal`, `memo`, `effect` and
  * `root`.
@@ -28,6 +29,11 @@ import { assertEquals } from "@std/assert";
 interface Counted<T> {
 	readonly reader: SignalReader<T>;
 	readonly computes: { count: number };
+}
+
+/** How many computations read a cell now: its node's listeners in nun's graph. */
+function listening(reader: SignalReader<unknown>): number {
+	return reader.meta.node().listeners().length;
 }
 
 /** A fresh realm under its own panic runtime. */
@@ -101,11 +107,17 @@ Deno.test("an effect follows the branch it read and ignores the one it dropped",
 	// When: the condition switches to the right branch
 	useLeft.writer.set(false);
 
-	// Then: the effect reran and now reads `right`
+	// Then: the effect reran and now reads `right`, and `left` lost its listener
 	assertEquals(
 		seen,
 		[LEFT, RIGHT],
 		"switching the branch should rerun the effect on the right value",
+	);
+
+	assertEquals(
+		[listening(left.reader), listening(right.reader)],
+		[0, 1],
+		"the switched branch should leave `left` with no listener",
 	);
 
 	// When: the dropped `left` changes, then the followed `right` does
@@ -128,6 +140,12 @@ Deno.test("an effect follows the branch it read and ignores the one it dropped",
 		seen,
 		[LEFT, RIGHT, RIGHT_AGAIN, LEFT_AGAIN, LEFT_LAST],
 		"switching back should make `left` drive the effect again",
+	);
+
+	assertEquals(
+		[listening(left.reader), listening(right.reader)],
+		[1, 0],
+		"switching back should move the one listener from `right` to `left`",
 	);
 });
 

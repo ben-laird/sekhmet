@@ -68,6 +68,7 @@ export { Realm, type RealmOptions, realm } from "./src/realm.ts";
 export { batch, type Root, root, untrack } from "./src/scope.ts";
 export {
 	type Equals,
+	type SignalMeta,
 	type SignalOptions,
 	type SignalPair,
 	type SignalReader,

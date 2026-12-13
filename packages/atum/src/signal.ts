@@ -4,8 +4,8 @@
  * @module
  */
 
-import { channel } from "@sekhmet/nun";
-import type { SignalCell } from "./cell.ts";
+import { channel, type GraphNode } from "@sekhmet/nun";
+import type { Cell, SignalCell } from "./cell.ts";
 import { peek, read, write } from "./graph.ts";
 import { type Realm, type RealmState, stateOf } from "./realm.ts";
 
@@ -26,6 +26,11 @@ export type Equals<T> = (previous: T, next: T) => boolean;
  */
 export interface SignalReader<out T> {
 	/**
+	 * What you read about the cell, never what you do to it: its `node()`
+	 * in nun's event graph. Set once as the reader is built.
+	 */
+	readonly meta: SignalMeta;
+	/**
 	 * Reads the value, up to date. Inside a memo's compute or an effect's
 	 * run, the read is tracked: a change re-runs that computation.
 	 *
@@ -38,6 +43,22 @@ export interface SignalReader<out T> {
 	 * @returns The value
 	 */
 	peek(): T;
+}
+
+/**
+ * What a {@linkcode SignalReader} tells about its cell, read-only.
+ */
+export interface SignalMeta {
+	/**
+	 * The cell's node in nun's event graph: a read-only `GraphNode` handle
+	 * of the channel its change marks travel on, a representation of it,
+	 * never a way in. Each computation that reads the cell now is one of
+	 * its `listeners()`, a `Subscriber()` (atum's edges are subscriptions),
+	 * so a test can count them; its `label` is the cell's.
+	 *
+	 * @returns The node's handle
+	 */
+	readonly node: () => GraphNode;
 }
 
 /**
@@ -91,6 +112,11 @@ export interface SignalOptions<T> {
 	readonly initial: T;
 	/** When a write changes nothing; `Object.is` by default. */
 	readonly equals?: Equals<T>;
+	/**
+	 * What its nun node is called in the event graph, its
+	 * `meta.node().label`, for devtools and tests; none by default.
+	 */
+	readonly label?: string | undefined;
 }
 
 /**
@@ -98,7 +124,8 @@ export interface SignalOptions<T> {
  * reader and a writer.
  *
  * @template T The type of the value
- * @param options The realm, the first value, and the equality
+ * @param options The realm, the first value, the equality, and an
+ *   optional label for its node in the event graph
  * @returns The signal's reader and writer
  *
  * @example
@@ -118,12 +145,14 @@ export function signal<T>({
 	realm,
 	initial,
 	equals = Object.is,
+	label,
 }: SignalOptions<T>): SignalPair<T> {
-	const cell = signalCell({ state: stateOf(realm), initial, equals });
+	const cell = signalCell({ state: stateOf(realm), initial, equals, label });
 	return {
 		reader: {
 			get: () => read(cell),
 			peek: () => peek(cell),
+			meta: metaOf(cell),
 		},
 		writer: {
 			set: (value) => write({ cell, value }),
@@ -133,28 +162,41 @@ export function signal<T>({
 }
 
 /**
+ * Internal: a reader's `meta`, built once over its cell.
+ *
+ * @param cell The cell
+ * @returns What the reader tells about it
+ */
+export function metaOf(cell: Cell): SignalMeta {
+	return { node: () => cell.marks.receiver.meta.node() };
+}
+
+/**
  * Internal: builds a signal's cell, the plain record {@linkcode signal}'s
  * reader and writer go through. Tests use it to count its observers.
  *
  * @template T The type of the value
- * @param options The realm's state, the first value, and the equality
+ * @param options The realm's state, the first value, the equality, and
+ *   its node's label
  * @returns The cell
  */
 export function signalCell<T>({
 	state,
 	initial,
 	equals,
+	label,
 }: {
 	readonly state: RealmState;
 	readonly initial: T;
 	readonly equals: Equals<T>;
+	readonly label?: string | undefined;
 }): SignalCell<T> {
 	return {
 		kind: "signal",
 		realm: state,
 		value: initial,
 		version: 0,
-		marks: channel<void>({ panics: state.panics }),
+		marks: channel<void>({ panics: state.panics, label }),
 		equals,
 	};
 }

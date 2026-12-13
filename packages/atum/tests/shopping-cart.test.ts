@@ -3,7 +3,9 @@
  * subtotal, discount and total are memos, and a receipt line is an effect.
  * Adding an item and a code together is one `batch`, so the receipt is
  * printed once, with both. A memo that nothing reads computes nothing, and
- * a memo whose reader goes away stops listening but keeps its cache.
+ * a memo whose reader goes away stops listening but keeps its cache, which
+ * its node in nun's event graph shows: each computation reading a cell is
+ * one of its `meta.node().listeners()`.
  *
  * Exercises `@sekhmet/atum`'s `realm`, `signal`, `memo`, `effect`, `root`
  * and `batch`.
@@ -42,6 +44,7 @@ const TEN_OFF = "TEN";
 interface Cart {
 	readonly items: SignalPair<readonly Item[]>;
 	readonly code: SignalPair<string>;
+	readonly subtotal: SignalReader<number>;
 	readonly total: SignalReader<number>;
 	readonly totals: { computed: number };
 }
@@ -52,6 +55,7 @@ function cart(world: Realm): Cart {
 	const code = signal({ realm: world, initial: "" });
 	const subtotal = memo({
 		realm: world,
+		label: "subtotal",
 		compute: () => {
 			return items.reader.get().reduce((sum, item) => sum + item.cents, 0);
 		},
@@ -63,12 +67,18 @@ function cart(world: Realm): Cart {
 	const totals = { computed: 0 };
 	const total = memo({
 		realm: world,
+		label: "total",
 		compute: () => {
 			totals.computed++;
 			return subtotal.get() - discount.get();
 		},
 	});
-	return { items, code, total, totals };
+	return { items, code, subtotal, total, totals };
+}
+
+/** How many computations read a cell now: its node's listeners in nun's graph. */
+function listening(reader: SignalReader<unknown>): number {
+	return reader.meta.node().listeners().length;
 }
 
 Deno.test("one batch prints one receipt with both changes", () => {
@@ -120,20 +130,40 @@ Deno.test("a memo nothing reads computes nothing", () => {
 Deno.test("a memo whose reader goes away keeps its cache and revalidates", () => {
 	// Given: a total read by an effect
 	const world = realm({ panics: definePanicRuntime() });
-	const { items, code, total, totals } = cart(world);
+	const { items, code, subtotal, total, totals } = cart(world);
 	const { lifetime } = root({
 		realm: world,
 		run: () => effect({ realm: world, run: () => void total.get() }),
 	});
+	const attached = [listening(subtotal), listening(total)];
 
 	// When: the effect goes away, a code that takes nothing off is set, and total read
-	// (the detach itself, counted in nun observers, is in src/edges.test.ts)
 	lifetime.end();
+	const detached = [listening(subtotal), listening(total)];
 	code.writer.set("NOPE");
 	const read = total.get();
 	const afterCode = totals.computed;
 	items.writer.update((list) => [...list, PEN]);
 	const afterPen = total.get();
+
+	// Then: every edge closed with the effect, as total detached
+	assertEquals(
+		attached,
+		[1, 1],
+		"total should read subtotal (no code, so discount doesn't), and the effect total",
+	);
+
+	assertEquals(
+		detached,
+		[0, 0],
+		"once the effect went away, nothing should read subtotal or total",
+	);
+
+	assertEquals(
+		total.meta.node().label,
+		"total",
+		"total's node should carry its label",
+	);
 
 	// Then: the useless code was cut off at the discount; the pen recomputed once
 	assertEquals(

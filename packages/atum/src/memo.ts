@@ -11,7 +11,7 @@ import type { MemoCell } from "./cell.ts";
 import { journalMemo } from "./edges.ts";
 import { peek, read } from "./graph.ts";
 import { type Realm, type RealmState, stateOf } from "./realm.ts";
-import type { Equals, SignalReader } from "./signal.ts";
+import { type Equals, metaOf, type SignalReader } from "./signal.ts";
 
 /** What a memo is made of. */
 export interface MemoOptions<T> {
@@ -24,6 +24,11 @@ export interface MemoOptions<T> {
 	readonly compute: (previous: Option<T>) => T;
 	/** When a recompute changes nothing; `Object.is` by default. */
 	readonly equals?: Equals<T>;
+	/**
+	 * What its nun node is called in the event graph, its
+	 * `meta.node().label`, for devtools and tests; none by default.
+	 */
+	readonly label?: string | undefined;
 }
 
 /**
@@ -40,7 +45,8 @@ export interface MemoOptions<T> {
  *   read only revalidates.
  *
  * @template T The type of the value
- * @param options The realm, the compute, and the equality
+ * @param options The realm, the compute, the equality, and an optional
+ *   label for its node in the event graph
  * @returns The memo's reader, read like a signal's
  * @throws {Panic} on a read, `atum/CircularMemo` if its compute reads it,
  *   `atum/WriteInMemo` if its compute writes a signal, or whatever its
@@ -65,11 +71,13 @@ export function memo<T>({
 	realm,
 	compute,
 	equals = Object.is,
+	label,
 }: MemoOptions<T>): SignalReader<T> {
-	const cell = memoCell({ state: stateOf(realm), compute, equals });
+	const cell = memoCell({ state: stateOf(realm), compute, equals, label });
 	return {
 		get: () => read(cell),
 		peek: () => peek(cell),
+		meta: metaOf(cell),
 	};
 }
 
@@ -78,19 +86,22 @@ export function memo<T>({
  * through. Tests use it to see the cell's edges.
  *
  * @template T The type of the value
- * @param options The realm's state, the compute, and the equality
+ * @param options The realm's state, the compute, the equality, and its
+ *   node's label
  * @returns The cell
  */
 export function memoCell<T>({
 	state,
 	compute,
 	equals,
+	label,
 }: {
 	readonly state: RealmState;
 	readonly compute: (previous: Option<T>) => T;
 	readonly equals: Equals<T>;
+	readonly label?: string | undefined;
 }): MemoCell<T> {
-	const marks = channel<void>({ panics: state.panics });
+	const marks = channel<void>({ panics: state.panics, label });
 	const cell: MemoCell<T> = {
 		kind: "memo",
 		realm: state,

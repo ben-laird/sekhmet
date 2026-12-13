@@ -116,7 +116,10 @@ Packages (`packages/`):
   by a `root` or another effect's run; `onCleanup` per run; ends
   `Disposed` or `Panicked`, isolated, through `ended`, a `DispatchSignal`
   of `EffectEnd`, a main/mini feature at `@sekhmet/atum/effect-end`),
-  `batch` and `untrack`. A write pushes `void` marks down nun edges (an
+  `batch` and `untrack`. A reader's read-only `meta.node()` is its cell's
+  nun `GraphNode` (each computation reading it is a `Subscriber()`
+  listener), and `signal`/`memo` take an optional `label`; atum keeps its
+  own source map (`src/edges.ts`). A write pushes `void` marks down nun edges (an
   edge is a nun subscription); reads pull to validate (Clean/Check/Dirty),
   so a diamond runs its effect once per change. Effects flush when a write
   outside any transaction returns, or the outermost transaction commits,
