@@ -1,0 +1,17 @@
+{
+	"name": "@sekhmet/seshat",
+	"version": "0.1.0",
+	"license": "MIT",
+	"publish": false,
+
+	"exports": {
+		".": "./mod.ts",
+
+		"./transaction": "./src/transaction/mod.ts",
+		"./transaction/transaction": "./src/transaction/transaction.ts"
+	},
+
+	"imports": {
+		"@/": "./"
+	}
+}

@@ -1,0 +1,186 @@
+/**
+ * The laws of `transact`: `Ok` commits and fires the commit hooks once the
+ * stack is empty, `Err` runs the undo log backwards and drops the hooks, a
+ * throw rolls back and propagates untouched, and `current` finds the
+ * innermost open transaction.
+ */
+
+import { Err, Ok } from "@sekhmet/enum/result";
+import { assert, assertEquals, assertStrictEquals } from "@std/assert";
+import { current, transact, transactionContext } from "./transaction.ts";
+
+/** A log of what ran, in the order it ran. */
+function journal(): {
+	readonly ran: string[];
+	readonly note: (entry: string) => () => void;
+} {
+	const ran: string[] = [];
+	return {
+		ran,
+		note: (entry) => {
+			return () => void ran.push(entry);
+		},
+	};
+}
+
+Deno.test("an Ok body commits: its hooks run in order, its undo log never", () => {
+	/** What the body returns. */
+	const VALUE = 42;
+
+	// Given: a context and a journal
+	const context = transactionContext();
+	const { ran, note } = journal();
+
+	// When: a body registers undo entries and commit hooks, then returns Ok
+	const result = transact({
+		context,
+		run: (tx) => {
+			tx.onRollback(note("undo first"));
+			tx.onCommit(note("publish first"));
+			tx.onCommit(note("publish second"));
+			tx.onRollback(note("undo second"));
+			return Ok(VALUE);
+		},
+	});
+
+	// Then: transact hands back the Ok, and only the commit hooks ran, in order
+	assertEquals(result, Ok(VALUE), "transact should return the body's Ok");
+
+	assertEquals(
+		ran,
+		["publish first", "publish second"],
+		"commit hooks should run in registration order, undo entries not at all",
+	);
+});
+
+Deno.test("an Err body rolls back: its undo log runs backwards, its hooks never", () => {
+	/** Why the body gave up. */
+	const REASON = "no room";
+
+	// Given: a context and a journal
+	const context = transactionContext();
+	const { ran, note } = journal();
+
+	// When: a body registers undo entries and a commit hook, then returns Err
+	const result = transact({
+		context,
+		run: (tx) => {
+			tx.onRollback(note("undo first"));
+			tx.onCommit(note("publish"));
+			tx.onRollback(note("undo second"));
+			return Err(REASON);
+		},
+	});
+
+	// Then: transact hands back the Err, and the undo log ran newest first
+	assertEquals(result, Err(REASON), "transact should return the body's Err");
+
+	assertEquals(
+		ran,
+		["undo second", "undo first"],
+		"undo entries should run in reverse, commit hooks not at all",
+	);
+});
+
+Deno.test("a throwing body rolls back and its payload propagates untouched", () => {
+	// Given: a context, a journal and a payload to throw
+	const context = transactionContext();
+	const { ran, note } = journal();
+	const payload = new Error("disk on fire");
+
+	// When: a body registers an undo entry, then throws
+	let caught: unknown;
+	try {
+		transact({
+			context,
+			run: (tx) => {
+				tx.onRollback(note("undo"));
+				tx.onCommit(note("publish"));
+				throw payload;
+			},
+		});
+	} catch (thrown: unknown) {
+		caught = thrown;
+	}
+
+	// Then: the very payload comes out, after the undo entry ran
+	assertStrictEquals(caught, payload, "the same payload should be rethrown");
+
+	assertEquals(ran, ["undo"], "the undo log should run, the hooks never");
+});
+
+Deno.test("current finds the innermost open transaction, and None outside one", () => {
+	// Given: a context with no transaction open
+	const context = transactionContext();
+
+	// Then: current finds nothing
+	assert(current(context).isNone(), "current should be None outside");
+
+	// When: a transaction and a savepoint inside it are open
+	transact({
+		context,
+		run: (outer) => {
+			assert(
+				current(context).isSomeAnd((tx) => tx === outer),
+				"current should find the outer transaction in its body",
+			);
+
+			return transact({
+				context,
+				run: (inner) => {
+					// Then: current finds the savepoint, one level deeper
+					assert(
+						current(context).isSomeAnd((tx) => tx === inner),
+						"current should find the innermost transaction",
+					);
+
+					assertEquals(
+						[outer.depth(), inner.depth()],
+						[0, 1],
+						"the outermost should be depth 0 and its savepoint depth 1",
+					);
+
+					return Ok(undefined);
+				},
+			});
+		},
+	});
+
+	// Then: once both settle, current finds nothing again
+	assert(current(context).isNone(), "current should be None afterwards");
+});
+
+Deno.test("commit hooks run once the stack is empty", () => {
+	// Given: a context
+	const context = transactionContext();
+	const seen: boolean[] = [];
+
+	// When: a commit hook checks for an open transaction as it runs
+	transact({
+		context,
+		run: (tx) => {
+			tx.onCommit(() => void seen.push(current(context).isNone()));
+			return Ok(undefined);
+		},
+	});
+
+	// Then: none was open, so a write in a hook is outside any transaction
+	assertEquals(seen, [true], "the hook should run with no transaction open");
+});
+
+Deno.test("contexts are independent", () => {
+	// Given: two contexts
+	const first = transactionContext();
+	const second = transactionContext();
+
+	// When: a transaction is open on the first
+	transact({
+		context: first,
+		run: () => {
+			// Then: the second has none
+			assert(current(second).isNone(), "the other context should be idle");
+
+			return Ok(undefined);
+		},
+	});
+});

@@ -147,6 +147,29 @@ const NUN_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] = [
 ];
 
 /**
+ * Each seshat file, its public type, and the cross-package type it names
+ * (#11; seshat is #345): `transact` hands out a main `Result` and takes a
+ * mini one, `current` hands out a main `Option`, and the context is a
+ * `Struct`.
+ */
+const SESHAT_PRIVATE_TYPE_REFS: readonly (readonly [string, string, string])[] =
+	[
+		[
+			"transaction/transaction.ts",
+			'TransactionContextParams["transact"]',
+			"Result",
+		],
+		[
+			"transaction/transaction.ts",
+			'TransactionContextParams["current"]',
+			"Option",
+		],
+		["transaction/transaction.ts", "TransactionContext", "Struct"],
+		["transaction/transaction.ts", "current", "Option"],
+		["transaction/transaction.ts", "transact", "Result"],
+	];
+
+/**
  * Readiness failures known on `main` that wait on tracked work. Each entry
  * names its issue; remove it when the issue lands (a stale entry fails the
  * gate). Never add an entry to get a new failure past the gate. The
@@ -1151,6 +1174,11 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
 	// result's and lifetime's types, which it doesn't re-export (#11)
 	...NUN_PRIVATE_TYPE_REFS.map(([file, publicType, privateType]) => {
 		return privateTypeRef(`nun/src/${file}`, publicType, privateType);
+	}),
+	// @sekhmet/seshat (prototype, #345): its API names enum's Result and
+	// Option and primordials' Struct, which it doesn't re-export (#11)
+	...SESHAT_PRIVATE_TYPE_REFS.map(([file, publicType, privateType]) => {
+		return privateTypeRef(`seshat/src/${file}`, publicType, privateType);
 	}),
 	privateTypeRef("vow/src/main/mod.ts", "Vow.prototype.value", "Option"),
 	privateTypeRef("vow/src/main/mod.ts", "Vow.prototype.poll", "Poll"),
