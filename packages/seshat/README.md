@@ -90,6 +90,12 @@ handed it as `tx`.
 
 ## Learn more
 
+- [Your first transaction](./docs/getting-started.md), a tutorial: a cart
+  whose changes are all-or-nothing.
+- [How seshat works](./docs/concepts.md): the undo log, savepoints, keyed
+  participants, and exactly when notifications fire.
+- The scenarios in [`tests/`](./tests/): a ledger with an undo log,
+  savepoints and snapshots, and the failure policy.
 - [Glossary](./docs/glossary.md): the terms seshat's code uses; the terms
   Sekhmet's packages share are in the [root glossary](../../docs/glossary.md).
 
