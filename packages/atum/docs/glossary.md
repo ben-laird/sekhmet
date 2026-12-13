@@ -119,7 +119,9 @@ says why each term is shaped the way it is.
   The realm takes part once per transaction (its commit flushes, its
   rollback drops the effects queued since), and each cell it changes
   takes part with a snapshot: a signal's value and version, a memo's cache,
-  version, color and sources, an effect's color and queued flag.
+  version, color and sources, an effect's color and queued flag, a
+  store's record the node it held (a store's field cells take part as
+  signal cells do).
 - **Flush**: running the queued effects, in passes, once a write outside a
   transaction returns or the outermost transaction commits, or when
   `scheduleFlush` calls it. An effect that writes queues another pass.

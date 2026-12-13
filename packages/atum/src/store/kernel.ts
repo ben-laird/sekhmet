@@ -88,7 +88,7 @@ function update({
 	if (state.frame.inMemo) writeInMemo();
 	if (kernel.updating) nestedUpdate();
 	// Joins the realm first (P17); during a rollback this panics
-	join(state);
+	const tx = join(state);
 	const live = session(kernel.views);
 	const root = draftOf({
 		session: live,
@@ -103,7 +103,7 @@ function update({
 		live.live = false;
 		kernel.updating = false;
 	}
-	const prepared = prepare({ kernel, root });
+	const prepared = prepare({ kernel, root, lineage: tx !== undefined });
 	if (prepared !== undefined) apply({ kernel, prepared });
 }
 

@@ -96,15 +96,31 @@ export function recordOf({
 }): StoreRecord {
 	const known = kernel.records.get(node);
 	if (known !== undefined) return known;
-	const record: StoreRecord = {
+	const record = newRecord({ node, path });
+	kernel.records.set(node, record);
+	return record;
+}
+
+/**
+ * A new record for a node, registered nowhere yet.
+ *
+ * @param options The node, and the path it is first met at
+ * @returns The record, with no cells and no view
+ */
+export function newRecord({
+	node,
+	path,
+}: {
+	readonly node: object;
+	readonly path: string;
+}): StoreRecord {
+	return {
 		current: node,
 		cells: new Map(),
 		keys: undefined,
 		view: undefined,
 		path,
 	};
-	kernel.records.set(node, record);
-	return record;
 }
 
 /**

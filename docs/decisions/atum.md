@@ -563,7 +563,7 @@ it has no listeners; the per-path `meta.nodeAt(select)`, a main
 
 ### Made while building phase 1 (2026-12-13, for the owner to confirm)
 
-Each of S10 to S17 is a first choice made while building, flagged for the
+Each of S10 to S17 (and S18, below) is a first choice made while building, flagged for the
 owner to accept or replace.
 
 #### S10. One overload asserts a node's static type
@@ -631,6 +631,40 @@ is written then.
 first"), so an update during a rollback panics with
 `seshat/WriteDuringRollback` even if it would change nothing, and the
 realm's rollback runs after the store's.
+
+### Built in phase 2: transactions (2026-12-13)
+
+Phase 2 needed no new mechanism, only S6's apply step: under an open
+transaction each record whose node moves enlists, keyed by the record,
+with a participant that puts its `current` back, and each field cell and
+the commit cell enlist through `write`, as a signal's cell does. Keyed
+enlistment gives one snapshot per record per transaction, and a savepoint
+whose `Ok` hands its log up keeps the parent's snapshot for a record both
+changed (seshat decision 4). `tests/store-transactions.test.ts` shows it
+from the public API: an aborted transaction puts back the very snapshot
+object, every view's data and the memos that read them, and runs no
+effect; a savepoint that aborts undoes only its own update; a `batch` of
+store updates and signal writes flushes once; and an update from an undo
+entry fails the rollback with `seshat/WriteDuringRollback`. A memo or
+effect that read the store enlists itself when marked (P17), so rollback
+needs nothing store-specific beyond the records. Cells made inside a
+transaction that rolls back are kept, harmlessly, since a cell holds no
+value (S5).
+
+#### S18. Under a transaction, every written node gets a record (for the owner to confirm)
+
+Outside a transaction only a node read through a view has a record (S5).
+Inside one that is not enough: a node with no record, copied by an
+update, has no lineage to roll back, so a view first read inside the
+transaction would get a record for the tentative copy and, after a
+rollback, keep reading the data the rollback undid (found while building
+phase 2; the scenario "a view first read inside an aborted transaction
+reads the old data after" pins it). So under a transaction, prepare gives
+each written node with no record a new one, registered for its base at
+apply, and its move enlists like any other. The cost is one empty record
+per written node, only inside transactions. A row pushed inside a
+transaction that aborts has no node to go back to: its view, if one was
+read, keeps the row's last data, as a view of a removed row does.
 
 ## Seams for later
 

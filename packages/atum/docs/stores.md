@@ -124,6 +124,42 @@ assertEquals(before.list.length, 2, "the old snapshot never changes");
 - **The recipe returns nothing**; its return value is ignored. A recipe
   that throws commits nothing.
 
+## Undo an update with a transaction
+
+An update is a write like any other: inside a `batch`, or a seshat
+`transact` on the realm's context, it is tentative. Reads see it at once,
+effects wait for the outermost commit, and a rollback puts back the
+snapshot (the very same object), every view's data and every memo that
+read it, running no effect. A savepoint that aborts undoes only its own
+updates.
+
+```ts
+import { realm, store } from "@sekhmet/atum";
+import { Err } from "@sekhmet/enum/result";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { transact } from "@sekhmet/seshat";
+import { assert } from "@std/assert";
+
+const world = realm({ panics: definePanicRuntime() });
+const cart = store({ realm: world, initial: { items: ["book"] } });
+const before = cart.reader.peek();
+
+transact({
+	context: world.transactions(),
+	run: () => {
+		cart.writer.update((draft) => {
+			draft.items.push("pen");
+		});
+		return Err("changed my mind");
+	},
+});
+
+assert(cart.reader.peek() === before, "the rollback restores the snapshot");
+```
+
+An update made while a rollback runs, from an undo entry or a cleanup it
+runs, panics with `seshat/WriteDuringRollback`, as a signal's write does.
+
 ## What a store holds
 
 Primitives, plain objects and dense arrays, with own enumerable data

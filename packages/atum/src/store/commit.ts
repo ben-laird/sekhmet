@@ -19,13 +19,14 @@
  * @module
  */
 
+import { block } from "@sekhmet/primordials/scoping";
 import type { SignalCell } from "../cell.ts";
 import { write } from "../graph.ts";
 import { notPlainData } from "../issues.ts";
 import { hold, join } from "../transaction.ts";
 import type { DraftState, Session } from "./draft.ts";
 import { cloneData, emptyLike, isNode, put, seal } from "./plain.ts";
-import type { StoreKernel, StoreRecord } from "./record.ts";
+import { newRecord, type StoreKernel, type StoreRecord } from "./record.ts";
 
 const { hasOwn, is } = Object;
 const { isArray } = Array;
@@ -50,16 +51,25 @@ export interface Prepared {
 /**
  * Builds the next tree from an update's root draft, changing nothing.
  *
- * @param options The kernel, and the root draft
+ * Under a transaction (`lineage`), a written node with no record yet gets
+ * a new one, registered at apply: its move then enlists like any other, so
+ * a view first read inside the transaction reads the node a rollback puts
+ * back. Outside one nothing rolls back, and only nodes already read get
+ * records.
+ *
+ * @param options The kernel, the root draft, and whether every written
+ *   node needs a record
  * @returns What to apply, or `undefined` when nothing was written
  * @throws {Panic} `atum/NotPlainData` for a hole in an array or a cycle
  */
 export function prepare({
 	kernel,
 	root,
+	lineage,
 }: {
 	readonly kernel: StoreKernel;
 	readonly root: DraftState;
+	readonly lineage: boolean;
 }): Prepared | undefined {
 	if (!root.modified) return undefined;
 	const moves: Move[] = [];
@@ -73,7 +83,11 @@ export function prepare({
 		if (!state.modified) return state.base;
 		const next = build({ state, child: (value) => place({ value, state }) });
 		origin.set(next, state.base);
-		const record = kernel.records.get(state.base);
+		const record = block(() => {
+			const known = kernel.records.get(state.base);
+			if (known !== undefined || !lineage) return known;
+			return newRecord({ node: state.base, path: state.path });
+		});
 		if (record !== undefined) {
 			moves.push({ record, next });
 			compare({ record, base: state.base, next });
@@ -156,6 +170,8 @@ export function apply({
 		run: () => {
 			const tx = join(state);
 			for (const { record, next } of prepared.moves) {
+				// A record prepare made is registered for its base here
+				kernel.records.set(record.current, record);
 				tx?.enlist({ key: record, participant: () => recordSnapshot(record) });
 				record.current = next;
 				kernel.records.set(next, record);

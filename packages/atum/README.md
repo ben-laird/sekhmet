@@ -6,7 +6,8 @@
 > dynamic dependencies, and writes take part in `@sekhmet/seshat` transactions
 > ([#345](https://github.com/ben-laird/sekhmet/issues/345)). Stores, read
 > field by field, are being built in
-> [#359](https://github.com/ben-laird/sekhmet/issues/359): `update` is.
+> [#359](https://github.com/ben-laird/sekhmet/issues/359): `update` is,
+> and takes part in transactions.
 
 Fine-grained reactivity, in the style of SolidJS, built from a graph of
 [`@sekhmet/nun`](https://github.com/ben-laird/sekhmet/blob/main/packages/nun/README.md) nodes. In Egyptian myth Atum rises out of
@@ -107,7 +108,8 @@ a private one it makes. Inside a transaction:
   outermost commit, which flushes once;
 - an `Err` (from seshat's `transact`) or a throw (from `transact` or
   `batch`) rolls back: every signal's value and version, every memo's
-  cache and sources, and the queue of waiting effects are put back exactly,
+  cache and sources, every store's snapshot (and so its views), and the
+  queue of waiting effects are put back exactly,
   and no effect runs for the change;
 - a nested `transact` or `batch` on the same context is a savepoint whose
   abort undoes only its own writes.
