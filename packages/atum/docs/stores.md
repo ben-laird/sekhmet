@@ -71,6 +71,10 @@ touch with the snapshot before it, so comparing two snapshots by identity
 tells you what changed. Hand out the snapshot, not the view, to code
 outside the reactive graph: `structuredClone`, a worker, a log.
 
+A view is a Proxy over an empty shell, so `Deno.inspect`, `console.log`
+and a debugger show the shell (`{}` or `[]`), not the data: log
+`reader.peek()` instead.
+
 A view is never `===` its node in the snapshot, and the view of a node is
 the same object on every read, across edits, and when its row moves within
 its list. So a memo returning a row's view, or an effect keyed by one, stays
@@ -122,7 +126,9 @@ assertEquals(before.list.length, 2, "the old snapshot never changes");
   cloned, so the store shares nothing with your objects.
 - **Moves.** A row moved within its own list (a reorder, a `splice`) keeps
   its view. One placed in another list, or a second time in the same one,
-  is copied: its view there is a new object.
+  is copied: its view there is a new object. "A second time" is by key
+  order: when a row is placed twice, the place with the first key (the
+  lower index) keeps its lineage, and the later one is the copy.
 - **The recipe returns nothing**; its return value is ignored. A recipe
   that throws commits nothing.
 

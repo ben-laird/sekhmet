@@ -521,7 +521,10 @@ dog through a `Cat` draft. The variance is the type's honest one.
 - **Kept while their node lives (Solid's behavior),** never cleaned up: a
   detached memo keeps its edges and revalidates by version (P4), so a
   dropped and remade cell would leave it on a cell that never ticks.
-  Retiring cells waits for the benchmark.
+  So is a cell for a key that isn't there (a tracked miss, or `in`): a
+  reader probing a dictionary for many absent keys grows its record by a
+  cell each, kept for the node's life. Retiring cells waits for the
+  benchmark.
 
 ### S6. A commit is pure, then applied under one hold (owner, 2026-12-13)
 
@@ -574,7 +577,7 @@ owner to accept or replace.
 
 A view is a Proxy and a node a runtime clone of a `T`, which TypeScript
 can't follow, so something must say "this is a `StoreView<T>`". With no
-`as` cast allowed, one private overload in `src/store/store.ts`,
+`as` cast allowed, one private overload in `src/store/kernel.ts`,
 `described<T>(value: object): T`, implemented as `(value) => value`
 returning `unknown`, is the one place a store asserts a type, with a
 comment saying why. The alternative, a lying type guard, hides the same
@@ -722,3 +725,5 @@ method of the caller's object is called.
   access-tier reach walk and `meta.nodeAt` (phase 5), thoth tracing
   (phase 6), and the benchmark against a signal with memo selectors, cell
   retirement, `Map`/`Set` and opaque leaves (phase 7).
+- Stores: benchmark a dictionary probed for many absent keys, whose
+  record keeps a cell per miss (S5), before deciding on cell retirement.
