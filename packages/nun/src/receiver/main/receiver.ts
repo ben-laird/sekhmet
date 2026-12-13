@@ -61,6 +61,7 @@ export type {
 	MergeValue,
 	NoBatchTimer,
 	ReceiverEnd,
+	ReceiverParams,
 	ReceiverValue,
 	ScanOptions,
 	ValuesOptions,

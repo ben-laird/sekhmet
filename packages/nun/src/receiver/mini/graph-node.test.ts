@@ -8,16 +8,10 @@
 
 import { isOk, type Result } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime } from "@sekhmet/panic/mini";
+import { sealed } from "@sekhmet/primordials/seal";
 import { getStructParams } from "@sekhmet/primordials/struct";
-import {
-	assert,
-	assertEquals,
-	assertStrictEquals,
-	assertThrows,
-	fail,
-} from "@std/assert";
+import { assert, assertEquals, assertStrictEquals, fail } from "@std/assert";
 import type { GraphNode } from "@/src/graph/mini/graph.ts";
-import { CENSUS } from "@/src/kernel/nun.ts";
 import { isOperator, isSubscriber } from "@/src/listener/mini/predicates.ts";
 import { unwrapOperator } from "@/src/listener/mini/unwrap.ts";
 import * as main from "@/src/receiver/main/mod.ts";
@@ -79,9 +73,6 @@ function reachable(start: GraphNode): Set<string> {
 	visit(start);
 	return met;
 }
-
-/** The name of the panic a forged key to a node's place raises. */
-const FORGED_KEY_PANIC = "Panic (nun/ForgedGraphKey)";
 
 /**
  * Pokes everything reachable from `start` by its own and symbol keys:
@@ -522,7 +513,7 @@ Deno.test("a handle from sources() gives no way to subscribe to, send to or clos
 	);
 });
 
-Deno.test("nothing reachable from an audience, a sink or a census can replace a node's handle", () => {
+Deno.test("nothing reachable from an audience, a sink or a receiver's params can replace a node's handle", () => {
 	// Given: a named channel, an operator of its own keeping its sink, and a builder of a counterfeit
 	const { sender, receiver } = channel<number>({
 		panics: definePanicRuntime(),
@@ -572,11 +563,11 @@ Deno.test("nothing reachable from an audience, a sink or a census can replace a 
 		forge,
 	});
 
-	// Then: the sink's way to its output's place refused every key but nun's, and no builder ran
+	// Then: the sink holds no way to its output's place, and no builder ran
 	assertEquals(
-		[...fromSink].filter((name) => name === FORGED_KEY_PANIC),
-		[FORGED_KEY_PANIC],
-		"the sink's way to the place should refuse a forged key",
+		[...fromSink].filter((name) => name.startsWith("Panic (nun/")),
+		[],
+		"nothing on the sink should open a place, even to refuse",
 	);
 
 	assertEquals(forged, 0, "no reachable member should call a builder");
@@ -599,15 +590,20 @@ Deno.test("nothing reachable from an audience, a sink or a census can replace a 
 		"the handles should keep their own labels",
 	);
 
-	// When: the census in the receiver's params is asked for its place
-	const { place } = getStructParams(receiver)[CENSUS];
+	// When: the receiver's params are read
+	const params = getStructParams(receiver);
 
-	// Then: it refuses a key that isn't nun's
-	assertThrows(
-		() => Reflect.apply(place, undefined, [forge]),
-		Error,
-		"place in the event graph",
-		"a census should open its place for nun's key alone",
+	// Then: they hold one sealed box, frozen and empty, and nothing else
+	assertEquals(
+		Reflect.ownKeys(params),
+		[sealed],
+		"a receiver's params should hold only its box",
+	);
+
+	assertEquals(
+		[Object.isFrozen(params[sealed]), Reflect.ownKeys(params[sealed])],
+		[true, []],
+		"a receiver's box should be frozen and hold no keys",
 	);
 });
 

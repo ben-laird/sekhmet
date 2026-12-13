@@ -49,8 +49,8 @@ export type Detach = () => void;
  * built once per node the first time it is asked for. It holds closures
  * over the node, never the node, so nothing reached through it can
  * deliver, observe or detach. Only nun's own code reaches it, through a
- * view's audience or census and {@linkcode GRAPH_KEY}: it caches the
- * node's handles, one per form, so no value a user holds may lead to it.
+ * view's sealed kernel (`./seal.ts`): it caches the node's handles, one
+ * per form, so no value a user holds may lead to it.
  */
 export interface Place {
 	/** What the node is called, if it was given a name. */
@@ -133,115 +133,28 @@ export interface Census {
 
 /**
  * A node's census: its headcount, and its place in the event graph, which
- * a receiver and an operator's sink reach it through.
+ * a receiver's kernel and an operator's sink's reach it through.
  */
 export interface NodeCensus extends Census {
-	/**
-	 * The node's place in the event graph, opened only with
-	 * {@linkcode GRAPH_KEY}: any other key panics.
-	 */
-	readonly place: (key: typeof GRAPH_KEY) => Place;
+	/** The node's place in the event graph. */
+	readonly place: () => Place;
 }
 
 /**
- * What opens a view's way to its node's place: nun's own code passes it as
- * an argument, and no value ever holds it, so no route from a value a user
- * holds (own or symbol keys, `getStructParams`) reaches it. A receiver's
- * census and an operator's sink open their node's place only for this
- * key, so a handle a user holds is a representation, never a way to the
- * cache behind it.
- */
-export const GRAPH_KEY: unique symbol = Symbol("nun.graphKey");
-
-/** The facts of a `nun/ForgedGraphKey` issue: what kind of key was given. */
-interface ForgedGraphKeyInfo {
-	readonly key: string;
-}
-
-/**
- * A way to a node's place that opens only for {@linkcode GRAPH_KEY}, so a
- * census or an operator's sink can carry it where a user can reach it.
- *
- * @param place Reads the node's place
- * @returns Reads it for the key, and panics with `nun/ForgedGraphKey` for
- *   any other
- */
-export function keyedPlace(
-	place: () => Place,
-): (key: typeof GRAPH_KEY) => Place {
-	return (key) => {
-		if (key !== GRAPH_KEY) {
-			raiseToPanic(
-				issue<ForgedGraphKeyInfo>({
-					value: { key: typeof key },
-					code: "nun/ForgedGraphKey",
-					message:
-						"Only nun opens a node's place in the event graph; read it through a graph handle.",
-				}),
-			);
-		}
-		return place();
-	};
-}
-
-/**
- * A node's census: its headcount, a way to hear it change, and its place,
- * opened only with {@linkcode GRAPH_KEY}. Build it once per node.
+ * A node's census: its headcount, a way to hear it change, and its place.
+ * Build it once per node; it is frozen, and only a view's sealed kernel
+ * holds it.
  *
  * @param node The node
  * @returns Its census
  */
 export function censusOf<T, R>(node: Nun<T, R>): NodeCensus {
-	return {
+	return Object.freeze({
 		observers: () => node.observers(),
-		watch: (watcher) => node.watch(watcher),
-		place: keyedPlace(() => node.place()),
-	};
+		watch: (watcher: Watcher) => node.watch(watcher),
+		place: () => node.place(),
+	});
 }
-
-/**
- * The key of a receiver's way to observe its node. No public module exports
- * it, so only nun's own code reaches a receiver's node: `subscribe` is the
- * one public way in.
- */
-export const OBSERVE: unique symbol = Symbol("nun.observe");
-
-/**
- * The key of a receiver's census: its node's headcount. No public module
- * exports it; a view's audience is built over it.
- */
-export const CENSUS: unique symbol = Symbol("nun.census");
-
-/**
- * The key of a view's mini audience, built once per view: a receiver's
- * params, a sender and an operator's sink each hold one under it. No public
- * module exports it, so mini's `audience` is the one way in.
- */
-export const AUDIENCE: unique symbol = Symbol("nun.audience");
-
-/**
- * The key of an operator's sink's way to its output's place in the event
- * graph (a receiver reaches its node's through its census). No public
- * module exports it, and the way opens only with {@linkcode GRAPH_KEY}, so
- * mini's `graphNode` and main's `meta.node()` are the ways in, and they
- * hand out a handle, never the place. A sender has none: it is no node in
- * the graph.
- */
-export const PLACE: unique symbol = Symbol("nun.place");
-
-/**
- * The key of the panic runtime a sender was built with, which the senders
- * derived from it (`preprocess`, `filter`, `fanOut`) run their callbacks and
- * lifetimes under. No public module exports it.
- */
-export const PANICS: unique symbol = Symbol("nun.panics");
-
-/**
- * The key of the end a receiver's close delivers, which the views built
- * over it inherit. No public module exports it, so userland can't hand a
- * view another closer.
- */
-export const CLOSED: unique symbol = Symbol("nun.closed");
 
 /**
  * A traced node's side of its trace: the tracer it reports to, the id the
@@ -260,15 +173,6 @@ interface NodeTrace {
 	/** The send of the latest value a replaying node delivered. */
 	latestSent: EventId | undefined;
 }
-
-/**
- * The key of the tracer a receiver's node reports to, which the operators
- * built over the receiver inherit, as they do its `panics`. No public
- * module exports it, so only nun's own code reads it; `getStructParams`
- * and symbol keys reach it as a documented break-glass, never an ordinary
- * way in (thoth T3).
- */
-export const TRACER: unique symbol = Symbol("nun.tracer");
 
 /** One observer's place in a node; two observes of the same function are two entries. */
 interface Entry<T, R> {

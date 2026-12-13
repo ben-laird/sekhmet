@@ -19,16 +19,8 @@ import { Lifetime } from "@sekhmet/lifetime";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { Ok, resume } from "@sekhmet/panic/outcome/mini";
 import { Closed, Done, type Ending } from "@/src/ending/mini/core.ts";
-import {
-	AUDIENCE,
-	CENSUS,
-	type Census,
-	CLOSED,
-	censusOf,
-	Nun,
-	OBSERVE,
-	TRACER,
-} from "@/src/kernel/nun.ts";
+import { type Census, censusOf, Nun } from "@/src/kernel/nun.ts";
+import { receiverParams } from "@/src/kernel/seal.ts";
 import {
 	type Headcount,
 	Joined,
@@ -41,7 +33,7 @@ import type { Tracer } from "@/src/trace/trace.ts";
 import { Receiver } from "./core.ts";
 
 /**
- * Builds the read view of a node. Closing the receiver, however its
+ * Builds the read view of a node, its intrinsics sealed in its params. Closing the receiver, however its
  * lifetime ends, delivers `Ended(Ok(closed))` to the node first, if it has
  * a `closed`, as the lifetime starts ending (its `ending` signal), so no
  * cleanup on its lifetime runs before the close. Then the teardown runs:
@@ -72,15 +64,17 @@ export function receiverOf<T, R>({
 		release();
 	});
 	const census = censusOf(node);
-	return new Receiver<T, R>({
-		[OBSERVE]: (link) => node.observeLink(link),
-		[CENSUS]: census,
-		[AUDIENCE]: miniAudience({ census, panics }),
-		lifetime,
-		panics,
-		[CLOSED]: closed,
-		[TRACER]: node.tracer(),
-	});
+	return new Receiver<T, R>(
+		receiverParams({
+			observe: (link) => node.observeLink(link),
+			census,
+			audience: miniAudience({ census, panics }),
+			lifetime,
+			panics,
+			closed,
+			tracer: node.tracer(),
+		}),
+	);
 }
 
 /**
@@ -160,10 +154,10 @@ export function miniAudience({
 	readonly census: Census;
 	readonly panics: PanicBoundary;
 }): Audience {
-	return {
+	return Object.freeze({
 		observers: () => census.observers(),
 		presence: () => presenceOf({ census, panics, forms: MINI_PRESENCE }),
-	};
+	});
 }
 
 /**

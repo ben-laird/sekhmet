@@ -6,9 +6,8 @@
  * @module
  */
 
-import { getStructParams } from "@sekhmet/primordials/struct";
 import { mainNodeOf } from "@/src/graph/main/handle.ts";
-import { CENSUS, GRAPH_KEY } from "@/src/kernel/nun.ts";
+import { openReceiver } from "@/src/kernel/seal.ts";
 import type { Receiver } from "@/src/receiver/mini/core.ts";
 import type { NodeMeta } from "@/src/sender/main/mod.ts";
 import { mainAudience } from "./forms.ts";
@@ -23,11 +22,10 @@ export type { NodeMeta } from "@/src/sender/main/mod.ts";
  * @returns Its meta
  */
 export function receiverMeta(self: Receiver<unknown, unknown>): NodeMeta {
-	const params = getStructParams(self);
-	const census = params[CENSUS];
-	const audience = mainAudience({ census, panics: params.panics });
-	return {
+	const { census, panics } = openReceiver(self);
+	const audience = mainAudience({ census, panics });
+	return Object.freeze({
 		audience: () => audience,
-		node: () => mainNodeOf(census.place(GRAPH_KEY)),
-	};
+		node: () => mainNodeOf(census.place()),
+	});
 }

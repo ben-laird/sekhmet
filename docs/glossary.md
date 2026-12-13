@@ -290,7 +290,7 @@ each coded `<package>/<Name>`:
 | `job`      | `job/NonPlainPlan`, `job/UndeclaredGuardRead`, `job/StepAfterFinish`, `job/CleanupAfterDispose`, `job/NotDisposable`                                                                              |
 | `breaker`  | `breaker/InvalidRetryTimes`, `breaker/MissingRecovery`                                                                                                                                            |
 | `atum`     | `atum/RunawayFlush`, `atum/WriteInMemo`, `atum/CircularMemo`, `atum/Unowned`                                                                                                                      |
-| `nun`      | `nun/InvalidDelay`, `nun/InvalidAdvance`, `nun/RunawayTimeline`, `nun/InvalidBatchSize`, `nun/InvalidBatchWait`, `nun/InvalidSnapshotDepth`, `nun/ForgedGraphKey`, `nun/TracerThrew`              |
+| `nun`      | `nun/InvalidDelay`, `nun/InvalidAdvance`, `nun/RunawayTimeline`, `nun/InvalidBatchSize`, `nun/InvalidBatchWait`, `nun/InvalidSnapshotDepth`, `nun/ForeignView`, `nun/TracerThrew`                 |
 | `seshat`   | `seshat/RollbackFailed`, `seshat/CommitHooksThrew`, `seshat/AsyncBody`, `seshat/NotAResult`, `seshat/TransactionSettled`, `seshat/NotInnermost`, `seshat/WriteDuringRollback`                     |
 | `thoth`    | `thoth/InvalidKeep`, `thoth/NotInnermostSpan`                                                                                                                                                     |
 

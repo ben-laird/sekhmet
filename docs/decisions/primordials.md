@@ -234,7 +234,9 @@ breaking, so they wait for phase 5 and a codemod; phase 0 only documents
   6% (decision 2's measurements).
 - **Where the reach walk lives (Q11):** `tests/support/reach.ts`, the root
   suite's helpers. How a package's own tests import it (the `@~/` root
-  alias, or a move) is settled in phase 1, the first to need it.
+  alias, or a move) is settled in phase 1, the first to need it. _Settled
+  in phase 1 (nun, #357): the `@~/` alias, as nun's
+  `src/kernel/seal.test.ts` imports it, and as patterns.md says._
 - **Identity side channels (Q13):** out of scope. Handle identity may reveal
   which views share a node; that is information, not a capability.
 

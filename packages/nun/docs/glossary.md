@@ -27,6 +27,18 @@ and [variant](../../../docs/glossary.md#variant), and
   receiving, and is never exported.
 - **View**: a narrow capability onto a node. Views attenuate, never amplify:
   a receiver can't lead back to the node's write side.
+- **Sealed box** (`[sealed]`, from `@sekhmet/primordials/seal`): where a
+  view keeps its intrinsics (its **kernel**: a receiver's way to observe
+  its node, census, closer and tracer; a sender's way to send; a sink's
+  output place). One box per receiver (its struct params), sender or
+  operator's sink, which only nun's own code opens, and only for that very
+  view, so no route from a view (reflection, spread params, a Proxy)
+  reaches its node.
+- **Foreign view** (`nun/ForeignView`): what an entry point raises for a
+  value nun didn't build: a forgery, a view's spread params or a spread
+  sink, a Proxy of a view, or another copy's. It panics before anything on
+  the value is called; its info names the kinds of view the entry point
+  takes (`accepts`).
 - **Sender** (`Sender<in T>`): the write-only view: `send`, `done` (end the
   stream) and `close` (sever it). Contravariant in its values. A source that
   can fail sends `Result`s. Main and mini: mini's `send` and `done` return
@@ -192,10 +204,9 @@ and [variant](../../../docs/glossary.md#variant), and
   a mini handle lists mini `Listener`s carrying mini handles, a main one
   main `Listener`s carrying main handles. A main handle is a mini
   `GraphNode` too.
-  Nothing reachable from a view's audience or census can replace it: the
-  way to the node's **place** (internal: the closures a handle reads, and
-  the cache it lives in) opens only for a key nun passes and no value
-  holds, and panics with a `nun/ForgedGraphKey` issue for any other.
+  Nothing a user holds can replace it: the node's **place** (internal:
+  the closures a handle reads, and the cache it lives in) is in a view's
+  sealed box, which no value a user holds opens.
 - **Label** (`label`): what a node is called in the event graph, for
   devtools and tests: a built-in operator's name (`"map"`, `"merge"`,
   `"switchLatest"`, …), the optional `label` given to `channel` or

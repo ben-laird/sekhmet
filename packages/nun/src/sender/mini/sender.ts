@@ -9,6 +9,7 @@ import type { Result } from "@sekhmet/enum/result/mini";
 import { Lifetime } from "@sekhmet/lifetime";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { Ok as Returned } from "@sekhmet/panic/outcome/mini";
+import type { Sealed, sealed } from "@sekhmet/primordials/seal";
 import {
 	Closed,
 	type Closer,
@@ -16,7 +17,7 @@ import {
 	type Ending,
 } from "@/src/ending/mini/core.ts";
 import { installDispose } from "@/src/kernel/dispose.ts";
-import { AUDIENCE, PANICS } from "@/src/kernel/nun.ts";
+import { sealSender } from "@/src/kernel/seal.ts";
 import type { Presence } from "@/src/presence/mini/core.ts";
 import type { Receiver } from "@/src/receiver/mini/core.ts";
 import { Ended, Next, type Signal } from "@/src/signal/mini/core.ts";
@@ -75,18 +76,17 @@ export interface Audience {
 }
 
 /**
- * Internal: the audience and the panic runtime a sender was built with,
- * under keys no public module exports, so mini's `audience` is the one way
- * to its audience, and only nun's own sender combinators reach its runtime.
+ * The box a sender holds, which only nun's own code opens: the audience
+ * and the panic runtime it was built with, and its way to send, so mini's
+ * `audience` is the one way to its audience, and only nun's own sender
+ * combinators reach its runtime (nun R32).
  *
  * @template T The type of the values it sends
  */
 // biome-ignore lint/correctness/noUnusedVariables: a merged interface repeats the class's type parameters
 export interface Sender<in T> {
-	/** Internal: its audience, which mini's `audience` hands out. */
-	readonly [AUDIENCE]: Audience;
-	/** Internal: its panic runtime, which the senders derived from it share. */
-	readonly [PANICS]: PanicBoundary;
+	/** The sender's box, which opens for this sender alone. */
+	readonly [sealed]: Sealed;
 }
 
 /**
@@ -186,9 +186,10 @@ export class Sender<in T> {
 		readonly panics: PanicBoundary;
 	}) {
 		this.#deliver = deliver;
-		// Not enumerable, as a Struct's params aren't: it is read, never compared
-		Object.defineProperty(this, AUDIENCE, { value: audience });
-		Object.defineProperty(this, PANICS, { value: panics });
+		sealSender<T>({
+			view: this,
+			kernel: { send: (value) => deliver(Next(value)), audience, panics },
+		});
 		this.#lifetime = new Lifetime({ value: undefined, panics });
 		const by: Closer = "sender";
 		// On `ending`, not `defer`: the close is delivered before every cleanup

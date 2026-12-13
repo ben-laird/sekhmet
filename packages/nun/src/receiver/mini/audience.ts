@@ -6,15 +6,19 @@
  */
 
 import { match } from "@sekhmet/enum/core/mini";
-import { getStructParams } from "@sekhmet/primordials/struct";
-import { AUDIENCE } from "@/src/kernel/nun.ts";
+import {
+	foreignView,
+	tryReceiver,
+	trySender,
+	trySink,
+} from "@/src/kernel/seal.ts";
 import { count } from "@/src/presence/mini/accessors.ts";
 import { isJoined } from "@/src/presence/mini/predicates.ts";
 import type { Audience, Sender } from "@/src/sender/mini/sender.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
 import { isNext } from "@/src/signal/mini/predicates.ts";
 import { unwrap } from "@/src/signal/mini/unwrap.ts";
-import { close, lifetime, Receiver, subscribe } from "./core.ts";
+import { close, lifetime, type Receiver, subscribe } from "./core.ts";
 import { type OperatorSink, operator } from "./operator.ts";
 
 /**
@@ -63,8 +67,14 @@ import { type OperatorSink, operator } from "./operator.ts";
 export function audience(
 	view: Receiver<unknown, unknown> | Sender<never> | OperatorSink<never, never>,
 ): Audience {
-	if (view instanceof Receiver) return getStructParams(view)[AUDIENCE];
-	return view[AUDIENCE];
+	const kernel = tryReceiver(view) ?? trySender(view) ?? trySink(view);
+	if (kernel === undefined) {
+		return foreignView({
+			accepts: ["Receiver", "Sender", "OperatorSink"],
+			given: view,
+		});
+	}
+	return kernel.audience;
 }
 
 /**

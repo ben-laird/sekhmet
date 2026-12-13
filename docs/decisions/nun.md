@@ -197,7 +197,9 @@ keyed by symbols only nun's own modules import (`ReceiverParams[OBSERVE]`
 and `[CLOSED]`). Userland can read neither, so `subscribe` is the one
 public way in, a new combinator is an `operator`, and a view's closer is
 the one nun fixed when it built the view (F7). (Reflection on the params'
-symbols still reaches them; the keys hide, they don't seal.) The rest of the layout stays: two `channel()`s,
+symbols still reaches them; the keys hide, they don't seal.) _Superseded
+by R32 (2026-12-13, #357): the keys are gone, and a receiver's params are
+one sealed box._ The rest of the layout stays: two `channel()`s,
 mini's under `receiver/mini`, and `let` exported as `let`.
 
 ### F8, F9, F10. Closing order, adoption and the async edge's subscription
@@ -313,7 +315,9 @@ D9 hid a receiver's way to its node behind symbols, but its param types
 stayed exported, naming symbols nobody outside could import. Now:
 
 - `ReceiverParams`, `Observer` and `Detach` aren't exported from any path
-  (an observer is the function `subscribe` takes).
+  (an observer is the function `subscribe` takes). _(R32 exports
+  `ReceiverParams` again: it is one sealed box, naming only `sealed` and
+  `Sealed`.)_
 - `toMainSignal` is internal to main's `core.ts`, and `./ending/convert`
   is gone (R7).
 - The `Receiver` constructor (inherited from `Struct`) and the
@@ -642,7 +646,8 @@ stats), so:
   sender over it. A view's audience is keyed by an internal symbol
   (`AUDIENCE`, beside `OBSERVE`, `CENSUS` and `CLOSED`) that no public path
   exports, so `audience` is the one way in (D9's rule: the key hides, it
-  doesn't seal). A sender holds its audience under that key too, set
+  doesn't seal; _superseded by R32: every view's audience is in its sealed
+  box_). A sender holds its audience under that key too, set
   non-enumerable in its constructor and typed by an interface merged into
   the class, as `Struct`'s params are (`isolatedDeclarations` forbids a
   computed class key); a sink holds it as a field. A receiver's and a
@@ -685,7 +690,9 @@ values (#109), so:
   reaches them. For the same reason, main `failFast` passes `fromMini` its
   type arguments, `<T, Result<R, E>>`, so a generic `R` can't land on the
   `Result` overload.
-- **The view shares the mini receiver's node and lifetime.** Its params
+- **The view shares the mini receiver's node and lifetime.** _(Amended by
+  R32: it is built from the mini receiver's sealed kernel, the same
+  parts.)_ Its params
   are the mini receiver's, with `OBSERVE` wrapped (one closure per
   subscribe, which converts the end inside an `Ended(Ok(end))`; a `Next`
   passes through) and `CLOSED` converted once. Its `CENSUS`, `AUDIENCE`
@@ -829,7 +836,8 @@ app's bus got a narrower sender only by variance, with no change of shape.
   lifetime and delivers its close on `ending` (R11). One internal
   `derivedDeliver` serves both forms, each building its own `Sender`.
   The sender now holds its panic runtime under an internal `PANICS` key,
-  beside `AUDIENCE`, so a derived sender runs under it.
+  beside `AUDIENCE`, so a derived sender runs under it. _(Amended by R32:
+  both are in the sender's sealed box.)_
 - **Audience: it stops counting once the view writes nowhere** (owner,
   2026-12-09). An audience describes where the view's sends would go, so
   `closeWhenUnobserved`-style logic (a producer pausing on `Left({ count:
@@ -1222,7 +1230,10 @@ everything (see its O9).
   node through one, so a hand-built `Audience` would grant nothing. nun
   still builds every audience it hands out; the type stays as it is.
 - **The place opens only for nun's key** (fixed 2026-12-13, review of
-  #344). The place cached the node's handle, and an audience's `[PLACE]`
+  #344; _superseded by R32 the same day, #357_: substituting a census or a
+  sink captured the key (F2), so the key and `nun/ForgedGraphKey` are
+  retired, and a place sits in a view's sealed kernel, which no value a
+  user holds opens). The place cached the node's handle, and an audience's `[PLACE]`
   and a receiver's census handed it to anyone who called them, so a
   caller could replace the handle every view hands out. Every way to a
   place (now a receiver's census and an operator's sink's `[PLACE]`)
@@ -1410,7 +1421,8 @@ representations, never access. Amended per phase of #356.
   traced by the same tracer, as it inherits its `panics`; `merge` and the
   flattens inherit their first (primary) source's (thoth T5). Reaching the
   tracer through `getStructParams` is the documented break-glass (thoth
-  T3). A presence stream's node is never traced (R27: it is invisible).
+  T3). _Superseded by R32 (#357): the tracer is in the receiver's sealed
+  kernel, and nothing a user holds reaches it._ A presence stream's node is never traced (R27: it is invisible).
 - **A send is a span, and its delivery names it.** A traced node wraps
   each send it takes in a `Sent` span, and each delivery in a `Delivery`
   span whose `causes` is that send. A delivery that runs at once nests in
@@ -1453,6 +1465,112 @@ representations, never access. Amended per phase of #356.
   1,000 sends through a `map` to a subscriber, and of 1,000 sends to a
   channel nobody hears, measured the same before and after (within 1-3%,
   run to run). No `deno bench` is checked in: the gate runs none.
+
+### R32. A view's intrinsics are sealed, not hidden (owner, 2026-12-13, #357)
+
+D9 kept a receiver's way to its node, its census, audience, closer and
+tracer under symbols no public path exported, and said so: the keys hid,
+they didn't seal. #357's design found what that cost. Reflection on
+`getStructParams(receiver)` found `OBSERVE`; calling it with a fake
+`into` made the kernel run `into.addSource(this)`, handing over the `Nun`
+with its public `deliver`, so a receiver's holder could send on its
+channel (F1, against P8). And nun passed `GRAPH_KEY` to functions it read
+off values the caller supplied (a census in spread params, a sink's
+`[PLACE]`), so a substituted value captured the key that opened every
+node's place (F2, against R27). The owner decided the three-tier model
+(primordials decision 3, `.claude/patterns.md`, "Access tiers"), and this
+is nun's phase 1 of it.
+
+- **One box per view, from a sealer the package keeps** (owner). The
+  internal module `src/kernel/seal.ts`, which the export map doesn't list,
+  makes one `sealer()` (`@sekhmet/primordials/seal`) per kind of view: a
+  receiver's, a sender's and an operator's sink's. Each view holds one box
+  under the registered `sealed` key, and in it its kernel: a receiver's
+  way to observe its node, census, audience, lifetime, panic runtime,
+  closer and tracer; a sender's way to send, audience and panic runtime; a
+  sink's audience and its output's place. Every hidden symbol key is gone
+  (`OBSERVE`, `CENSUS`, `AUDIENCE`, `PLACE`, `PANICS`, `CLOSED`, `TRACER`,
+  and `operate`'s `STARTED`, now a plain `started` hook that the public
+  `operator` strips from a user's handlers).
+- **A box opens for its own view alone.** Each box holds its view beside
+  its kernel, and opening checks it: spread params or a spread sink (the
+  real box on another object), and a Proxy of a real view (which passes
+  the box through), are refused like a forgery.
+- **Every entry point opens the view first** (owner). `subscribe`, `close`,
+  `lifetime`, `values`, `operate` (so every combinator and `operator`),
+  `follow` (`merge`'s arms and the flattens' inners), `graphNode`,
+  `audience`, `meta`, `Receiver.fromMini`, `preprocess`, `filter` and
+  `fanOut` (its targets too) unseal before anything else, and call only
+  functions from the kernel, never one read off the caller's value. A
+  value nun didn't build panics with **`nun/ForeignView`**, whose
+  `ForeignViewInfo` holds the kinds of view the entry point takes
+  (`accepts`) and the `typeof` of what it got; the message reads nothing
+  else off the value. A forged arm or inner fails its operator like any
+  throw in its code: the output ends `Panicked` with that panic.
+- **A receiver is built only from params nun made.** Its params are one
+  box, `ReceiverParams` (now exported, since it names only `sealed` and
+  `Sealed`). Its constructor takes params only `receiverParams` makes and
+  replaces them with a fresh, frozen box for that receiver, under a struct
+  key it makes read-only, so neither its own spread params nor another
+  receiver's build one, and no holder rebinds a shared receiver.
+  `Receiver.fromMini` builds its main view from the mini receiver's
+  kernel, with `observe` wrapped and `closed` converted, as R19 did with
+  its params.
+- **A sender seals at construction.** Its constructor stays public (R9): a
+  sender over your own `deliver` grants nothing, and its kernel holds only
+  what it was given. A derived sender sends through its source's kernel,
+  and main's `fanOut` converts each target's result to a main `Result` of
+  a main `Ending`, whichever form the target is.
+- **A sink is frozen,** both forms, with its box in its `sealed` slot.
+- **The kernel hands out closures, never itself** (owner; patterns.md,
+  rule 4). A node hands the node it feeds a frozen `Feed` of closures,
+  built once, not `this`, and operators link with that feed, so nothing
+  that reaches a feed can deliver, observe or read the tracer. Audiences,
+  censuses and `meta` objects are frozen too.
+- **`GRAPH_KEY` and `nun/ForgedGraphKey` are retired** (owner, the
+  design's decision 12a). Nothing outside a kernel reaches a place, so a
+  second key guards nothing; per R27's rule, nothing a user holds opens a
+  place, and the cache behind a handle stays nun's.
+- **The tracer stays a kernel field** for now (phase 2 moves it, with
+  thoth's records): it is no longer reachable from a receiver, which
+  retires R31's "documented break-glass".
+- **Proof.** `packages/nun/tests/sealed-views.test.ts` pins F1 and F2 (both
+  failed before the seal: F1's fake `into` was handed the `Nun`, F2's
+  probes captured `Symbol(nun.graphKey)` three times), hands every public
+  entry point three forgeries of each kind of view (a probe under the
+  reflected key, a spread, a Proxy), and checks that each panics with
+  `nun/ForeignView` and no probe runs. `src/kernel/seal.test.ts` walks
+  (`tests/support/reach.ts`) from every public view, sink, graph handle,
+  audience and `meta`, traced and not, in both forms, and reaches no `Nun`,
+  no kernel or part of one, no seal function and no tracer.
+- **The cost.** A box is sealed once per view, and opened once per
+  `subscribe` or operator build; sends run through closures the kernel
+  already holds. 1,000 sends through a `map` measured 983-989 µs before and
+  970-989 µs after, within run-to-run noise, on the same machine
+  (`deno bench`, three runs each, not checked in).
+
+For the owner to confirm:
+
+- **One issue for every kind of view, `nun/ForeignView`**, its
+  `accepts` naming the kinds, rather than `nun/ForeignReceiver`,
+  `nun/ForeignSender` and `nun/ForeignSink`. `graphNode` and `audience`
+  take several kinds, so a per-kind code would have to pick one for a
+  value that is none of them; "view" is the glossary's word for all three.
+- **One type assertion per generic kernel.** A sealer is one per kind of
+  view, not per type, so opening a receiver's box yields
+  `ReceiverKernel<unknown, unknown>`; `openReceiver` and `openSender`
+  each assert the view's own type parameters in one small function
+  (`receiverKernelOf`, `senderKernelOf`), the box having been sealed by
+  that view's constructor from a kernel of those types. No other `as`
+  in nun.
+- **A receiver's struct slot is read-only.** Struct params are tier 2,
+  readable and writable by any code; a receiver's are a box, and rule 8
+  (a slot that holds a box can't be written) extends to the struct key
+  that holds them, so a holder can't swap a shared receiver's params for
+  another receiver's.
+- **`Receiver.fromMini` hands a main receiver back unread.** Its generated
+  `instanceof` shortcut returns a main-looking forgery as it is; the
+  forgery panics at its first use, and nothing on it runs.
 
 ## Prototype choices (yours to confirm)
 
@@ -1575,7 +1693,9 @@ contravariant in both `T` and `E`.
   over your own source, grants nothing the caller didn't already have.
   _Superseded in part by D9 (2026-12-08): `observe` and the closer are
   keyed by symbols no public module exports, so `subscribe` is the one way
-  in._
+  in._ _And by R32 (2026-12-13, #357): F1 showed a receiver did lead back
+  to its node's write side; its params are now one sealed box, and the
+  `Receiver` constructor takes only params nun made._
 
 ### P9. Lifetimes: `Lifetime` directly, not `Resource`
 

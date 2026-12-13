@@ -290,7 +290,7 @@ Packages (`packages/`):
   (a main sender's `meta` is a `Meta`, theirs a `NodeMeta`). A node can
   report to a `Tracer` (`@sekhmet/nun/trace`: `open`, `fact`, `begin`,
   `end`, contravariant in its records), passed as `channel({ panics,
-  tracer })` and inherited by operators under an internal key (`TRACER`):
+  tracer })` and inherited by operators through the receiver's kernel:
   it opens itself (`Opened`) and wraps each send in a `Sent` span and each
   delivery in a `Delivery` span naming its send (a FIFO of send ids beside
   the mailbox), doing the work itself between `begin` and an `end` in a
@@ -304,11 +304,15 @@ Packages (`packages/`):
   `values({ rejectErr, preventCancel })`, which yields values and holds the
   end in `ended`; a panic rejects the loop. A
   `Scheduler` is always passed in (`realScheduler()`, `VirtualScheduler`).
-  Its enum unwraps panic through enum's `assertIsolated`, and its own panics
+  A view's intrinsics are sealed (R32, #357): each receiver (in its struct
+  params), sender and operator sink holds one box under `sealed`, from
+  sealers in the internal `src/kernel/seal.ts`, opened only for that very
+  view; every entry point opens its view first, and the kernel hands out a
+  frozen feed of closures, never itself. Its enum unwraps panic through enum's `assertIsolated`, and its own panics
   carry issues: `nun/InvalidDelay`, `nun/InvalidBatchSize`,
-  `nun/InvalidBatchWait`, `nun/InvalidSnapshotDepth` and
-  `nun/ForgedGraphKey` (a way to a node's place opened without nun's own
-  key), `nun/TracerThrew` (reported, never thrown: a tracer call that
+  `nun/InvalidBatchWait`, `nun/InvalidSnapshotDepth`,
+  `nun/ForeignView` (a value nun didn't build, or a spread or Proxy of a
+  view, handed to an entry point), `nun/TracerThrew` (reported, never thrown: a tracer call that
   threw, isolated so the node carries on), and `VirtualScheduler`'s `nun/InvalidAdvance`
   and `nun/RunawayTimeline` (a drive past its task limit; drives are
   `run`, `advanceBy` and their `…Async` forms). Its decision record is

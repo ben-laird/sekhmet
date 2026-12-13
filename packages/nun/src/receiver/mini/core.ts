@@ -6,70 +6,31 @@
  */
 
 import { match } from "@sekhmet/enum/core/mini";
-import { isSome, type Option, unwrap } from "@sekhmet/enum/option/mini";
+import { isSome, unwrap } from "@sekhmet/enum/option/mini";
 import type { Lifetime } from "@sekhmet/lifetime";
-import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { type Outcome, resume } from "@sekhmet/panic/outcome/mini";
-import { getStructParams, Struct } from "@sekhmet/primordials/struct";
+import type { Sealed, sealed } from "@sekhmet/primordials/seal";
+import { Struct } from "@sekhmet/primordials/struct";
 import { type Vow, vowWithResolver } from "@sekhmet/vow/mini";
 import type { Ending } from "@/src/ending/mini/core.ts";
 import { installDispose } from "@/src/kernel/dispose.ts";
-import {
-	type AUDIENCE,
-	type CENSUS,
-	type CLOSED,
-	type Detach,
-	type Link,
-	type NodeCensus,
-	OBSERVE,
-	type TRACER,
-} from "@/src/kernel/nun.ts";
-import type { Audience } from "@/src/sender/mini/sender.ts";
+import { installReceiver, openReceiver } from "@/src/kernel/seal.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
 import type { Subscription } from "@/src/subscription/mini/subscription.ts";
-import type { Tracer } from "@/src/trace/trace.ts";
 import { attach } from "./attach.ts";
 import { errOf } from "./failure.ts";
 
 /**
- * Internal: what a receiver is made of, which no public path exports. None
- * of it can send: a receiver's params are read capabilities only, so a
- * receiver never leads back to its node. Its way to observe the node and
- * its closer are keyed by symbols no public module exports, so `subscribe`
- * is the one way in, and a view's closer is the one nun gave it.
- *
- * @template T The type of the values
- * @template R The type of the end
+ * What a receiver is made of, as its struct params show it: one sealed box,
+ * which only nun's own code opens. The box holds the receiver's intrinsics
+ * (its node's way to observe, its census, audience, lifetime, panic
+ * runtime, closer and tracer), so neither `getStructParams`, symbol keys
+ * nor spread params reach them, and a receiver never leads back to its
+ * node's write side (nun R32).
  */
-interface ReceiverParams<T, R = Ending> {
-	/**
-	 * Internal: attaches an observer to the node, with no lifetime of its
-	 * own, linked to the node it feeds, if any.
-	 */
-	readonly [OBSERVE]: (link: Link<T, R>) => Detach;
-	/** Internal: the node's headcount, read-only, which its audiences count. */
-	readonly [CENSUS]: NodeCensus;
-	/** Internal: its mini audience, built once, which mini's `audience` hands out. */
-	readonly [AUDIENCE]: Audience;
-	/**
-	 * The receiver's own lifetime; ending it, with any cause, closes the
-	 * receiver with `by: "receiver"`.
-	 */
-	readonly lifetime: Lifetime;
-	/** The panic runtime its subscriptions' lifetimes run under. */
-	readonly panics: PanicBoundary;
-	/**
-	 * Internal: the end closing the receiver delivers, in its end type:
-	 * `Closed({ by: "receiver" })` for an `Ending`,
-	 * `Ok(Closed({ by: "receiver" }))` for `failFast`'s `Result`. `None`
-	 * when the receiver ended as it was built, its operator having panicked.
-	 */
-	readonly [CLOSED]: Option<R>;
-	/**
-	 * Internal: the tracer its node reports to, which operators built over
-	 * it inherit; `undefined` for an untraced node.
-	 */
-	readonly [TRACER]: Tracer | undefined;
+export interface ReceiverParams {
+	/** The receiver's box, which opens for this receiver alone. */
+	readonly [sealed]: Sealed;
 }
 
 /**
@@ -109,9 +70,19 @@ interface ReceiverParams<T, R = Ending> {
  * assertEquals(heard, [42]);
  * ```
  */
-export class Receiver<out T, out R = Ending> extends Struct<
-	ReceiverParams<T, R>
-> {
+export class Receiver<out T, out R = Ending> extends Struct<ReceiverParams> {
+	/**
+	 * Internal: nun builds every receiver, from params only its own code
+	 * makes. Anything else, another receiver's params or a spread of them
+	 * included, panics with `nun/ForeignView`.
+	 *
+	 * @param params What nun built the receiver from
+	 */
+	constructor(params: ReceiverParams) {
+		super(params);
+		installReceiver({ view: this, params });
+	}
+
 	/**
 	 * Iterates the receiver's values: `for await (const value of
 	 * receiver)`. It is {@linkcode values} with the defaults: a panic
@@ -229,8 +200,8 @@ export function subscribe<T, R>(
 	self: Receiver<T, R>,
 	observer: (signal: Signal<T, R>, subscription: Subscription<R>) => void,
 ): Subscription<R> {
-	const params = getStructParams(self);
-	return attach({ observe: params[OBSERVE], observer, panics: params.panics });
+	const { observe, panics } = openReceiver(self);
+	return attach({ observe, observer, panics });
 }
 
 /**
@@ -262,7 +233,7 @@ export function subscribe<T, R>(
  * ```
  */
 export function close<T, R>(self: Receiver<T, R>): void {
-	getStructParams(self).lifetime.end();
+	openReceiver(self).lifetime.end();
 }
 
 /**
@@ -289,7 +260,7 @@ export function close<T, R>(self: Receiver<T, R>): void {
  * ```
  */
 export function lifetime<T, R>(self: Receiver<T, R>): Lifetime {
-	return getStructParams(self).lifetime;
+	return openReceiver(self).lifetime;
 }
 
 /**

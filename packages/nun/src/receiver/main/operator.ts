@@ -6,13 +6,14 @@
  * @module
  */
 
+import { sealed } from "@sekhmet/primordials/seal";
 import { mainNodeOf } from "@/src/graph/main/handle.ts";
-import { GRAPH_KEY } from "@/src/kernel/nun.ts";
+import { pendingSink } from "@/src/kernel/seal.ts";
 import type { Receiver } from "@/src/receiver/mini/core.ts";
 import {
-	miniSink,
 	operate,
 	type SinkParts,
+	sinkKernel,
 } from "@/src/receiver/mini/operate.ts";
 import type {
 	OperatorHandlers as MiniOperatorHandlers,
@@ -253,11 +254,17 @@ function mainSink<T, R>(parts: SinkParts<T, R>): OperatorSink<T, R> {
 		census: parts.census,
 		panics: parts.panics,
 	});
-	return {
-		...miniSink(parts),
-		meta: {
+	const { box, bind } = pendingSink(sinkKernel(parts));
+	const sink: OperatorSink<T, R> = Object.freeze({
+		send: parts.send,
+		end: parts.end,
+		forward: parts.forward,
+		meta: Object.freeze({
 			audience: () => audience,
-			node: () => mainNodeOf(parts.census.place(GRAPH_KEY)),
-		},
-	};
+			node: () => mainNodeOf(parts.census.place()),
+		}),
+		[sealed]: box,
+	});
+	bind(sink);
+	return sink;
 }

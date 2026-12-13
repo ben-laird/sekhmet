@@ -6,8 +6,7 @@
  */
 
 import type { Outcome } from "@sekhmet/panic/outcome/mini";
-import type { AUDIENCE, GRAPH_KEY, PLACE, Place } from "@/src/kernel/nun.ts";
-import type { Audience } from "@/src/sender/mini/sender.ts";
+import type { Sealed, sealed } from "@sekhmet/primordials/seal";
 import type { Signal } from "@/src/signal/mini/core.ts";
 import type { Receiver } from "./core.ts";
 import { miniSink, operate } from "./operate.ts";
@@ -41,17 +40,12 @@ export interface OperatorSink<in T, in R> {
 	 */
 	readonly forward: (outcome: Outcome<R>) => void;
 	/**
-	 * Internal: who's listening to the output, built once, which mini's
-	 * `audience` hands out.
+	 * The sink's box, which only nun's own code opens: who's listening to
+	 * the output, which mini's `audience` hands out, and the output's place
+	 * in the event graph, which mini's `graphNode` and main's `meta.node()`
+	 * turn into a handle (nun R32). A sink is frozen.
 	 */
-	readonly [AUDIENCE]: Audience;
-	/**
-	 * Internal: the way to the output's place in the event graph, which
-	 * mini's `graphNode` and main's `meta.node()` turn into a handle.
-	 * Neither its key nor the key that opens it is exported: any other key
-	 * panics with `nun/ForgedGraphKey`.
-	 */
-	readonly [PLACE]: (key: typeof GRAPH_KEY) => Place;
+	readonly [sealed]: Sealed;
 }
 
 /**
@@ -244,14 +238,36 @@ export function operator<A, Q, T, R>(
 ): Receiver<T, R> | Receiver<T, Q> {
 	if ("carry" in options) {
 		const { source, start, carry, label } = options;
-		return operate({ source, start, carry, sinkOf: miniSink, label });
+		return operate({
+			source,
+			start: publicStart(start),
+			carry,
+			sinkOf: miniSink,
+			label,
+		});
 	}
 	const { source, start, label } = options;
 	return operate({
 		source,
-		start,
+		start: publicStart(start),
 		carry: (end: Q) => end,
 		sinkOf: miniSink,
 		label,
 	});
+}
+
+/**
+ * A user's `start`, keeping only the handlers `OperatorHandlers` names, so
+ * nothing else on what it returns reaches `operate`.
+ */
+function publicStart<A, Q, T, R>(
+	start: OperatorStart<A, Q, T, R>,
+): OperatorStart<A, Q, T, R> {
+	return (sink) => {
+		const { observer, release } = start(sink);
+		if (release === undefined) {
+			return { observer };
+		}
+		return { observer, release };
+	};
 }
