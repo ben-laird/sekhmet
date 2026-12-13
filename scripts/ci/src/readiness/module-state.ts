@@ -23,7 +23,7 @@ const MUTABLE_CONSTRUCTORS: readonly string[] = [
  * A `new` of a {@linkcode MUTABLE_CONSTRUCTORS} constructor, bare or through
  * `globalThis`, right after an `=` that is not part of `=>`.
  */
-const MUTABLE_INITIALISER: RegExp = new RegExp(
+const MUTABLE_INITIALIZER: RegExp = new RegExp(
 	`(?<![=!<>])=(?![=>])\\s*new\\s+(?:globalThis\\s*\\.\\s*)?(?:${MUTABLE_CONSTRUCTORS.join("|")})\\b`,
 );
 
@@ -61,7 +61,7 @@ function declarations({
 const MUTABLE_BINDING: RegExp =
 	/^(?:export\s+)?(?:let|var)\s+([A-Za-z_$][\w$]*|\{[^}]*\}|\[[^\]]*\])/gm;
 
-/** A top-level `const`, whose initialiser decides whether it holds state. */
+/** A top-level `const`, whose initializer decides whether it holds state. */
 const CONSTANT: RegExp = /^(?:export\s+)?const\s+([A-Za-z_$][\w$]*)/gm;
 
 /**
@@ -77,7 +77,7 @@ const STATIC_FIELD: RegExp =
  * blanked), as Biome formats it:
  *
  * - a top-level `let` or `var`, by name or by destructuring pattern;
- * - a top-level `const` initialised with `new` of a mutable constructor
+ * - a top-level `const` initialized with `new` of a mutable constructor
  *   (`Map`, `Set`, `WeakMap`, `WeakSet`, `Array`, `WeakRef`,
  *   `FinalizationRegistry`, also through `globalThis`), whatever its type
  *   annotation (`=>` and defaulted type parameters included);
@@ -104,7 +104,7 @@ export function checkModuleState({
 			what: "a top-level let/var",
 		})),
 		...declarations({ structure, pattern: CONSTANT })
-			.filter(({ text: declared }) => MUTABLE_INITIALISER.test(declared))
+			.filter(({ text: declared }) => MUTABLE_INITIALIZER.test(declared))
 			.map((at) => ({ at, what: "a top-level mutable registry" })),
 		...declarations({ structure, pattern: STATIC_FIELD }).map((at) => ({
 			at,

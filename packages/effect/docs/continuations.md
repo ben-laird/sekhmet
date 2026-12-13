@@ -746,7 +746,7 @@ assertEquals(
 They differ in what they keep. A `Deferred` loop keeps nothing. Recursion in a
 `firstStep` keeps a waiting `nextStep` per level, so its memory grows with the
 depth. Recursion in a `nextStep`, such as a `Chained` that does some work and then
-goes round again, is a loop: the step before has finished, and it keeps nothing.
+goes around again, is a loop: the step before has finished, and it keeps nothing.
 `andThen(() => again())` is one too.
 
 A loop doesn't stop for other fibers at each step, but at each

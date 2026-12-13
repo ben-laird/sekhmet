@@ -828,7 +828,7 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     way at every level. It forwards arguments but not `this`.
 
   Parameters keep their mini types (they accept main and mini values alike),
-  except a method callback's arguments (above), as do positions the generator can't convert without changing behaviour:
+  except a method callback's arguments (above), as do positions the generator can't convert without changing behavior:
   other unions, tuples with optional elements, generators with a non-`void` return
   value, generic function types (their wrapper couldn't stay generic),
   `PromiseLike`s other than `Promise`, and other generic containers.
@@ -856,7 +856,7 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
     other prototype than mini's or main's class, panics as
     `Panic (schema/SubclassView)`, caused by an issue of that code whose
     value holds the instance (`{ schema: self }`, a module-private
-    `SubclassViewInfo`), since a subclass would lose its behaviour in the
+    `SubclassViewInfo`), since a subclass would lose its behavior in the
     copy;
   - a returned intersection naming exactly one wrap target
     (`Schema<I, O, E> & ObjectView<S>`) spells the target as main and

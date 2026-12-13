@@ -653,7 +653,7 @@ function receiverFormOf({
 }
 
 /** A signature with the tuple labels `deno doc` dropped restored from source. */
-function labelled(
+function labeled(
 	module: Module,
 	signature: FunctionDeclaration,
 ): FunctionDeclaration {
@@ -1259,7 +1259,7 @@ function methodHead({
 	receiver: Receiver;
 }): Generated<MethodHead> {
 	const { feature } = module;
-	const signature = labelled(module, declared);
+	const signature = labeled(module, declared);
 	const [self, ...rest] = signature.params;
 	const { field, argument } = receiver;
 	if (field !== undefined && rest.length > 0) {
@@ -2039,7 +2039,7 @@ function renderWrapper({
 	}[] = [];
 
 	for (const declared of signatures) {
-		const signature = labelled(module, declared);
+		const signature = labeled(module, declared);
 		const reserved = reservedParamError(signature.params);
 		if (reserved !== undefined) {
 			return failure({ feature, symbol: symbol.name, message: reserved });
@@ -2458,7 +2458,7 @@ function rebuiltFromMini({
  * built from a mini one's params, with its own properties (the view)
  * copied on. It always copies, so a main receiver's view comes along too,
  * and it panics on any other prototype than mini's or main's: a subclass
- * would lose its own behaviour in the copy. The panic carries an issue of
+ * would lose its own behavior in the copy. The panic carries an issue of
  * the views' `subclassCode`, whose value holds the instance under the
  * primary's camelCase name (`{ schema }`).
  */
@@ -2478,7 +2478,7 @@ function renderFromMiniView({
 	const factName = viewFactName(primary);
 	const doc = renderJsDoc({
 		jsDoc: {
-			doc: `Views a mini {@linkcode mini.${primary}} with a view (own properties holding the children it was built from) as a main \`${primary}\` with the same view: a new main instance over the same struct params, with \`self\`'s own properties copied on. Panics when \`self\` is an instance of any other class than mini's or main's \`${primary}\` (a subclass would lose its behaviour in the copy).`,
+			doc: `Views a mini {@linkcode mini.${primary}} with a view (own properties holding the children it was built from) as a main \`${primary}\` with the same view: a new main instance over the same struct params, with \`self\`'s own properties copied on. Panics when \`self\` is an instance of any other class than mini's or main's \`${primary}\` (a subclass would lose its behavior in the copy).`,
 			tags: [
 				{ kind: "template", name: "V", doc: "The view" },
 				{ kind: "param", name: "self", doc: `The ${primary} to convert` },

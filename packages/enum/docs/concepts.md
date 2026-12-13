@@ -170,7 +170,7 @@ Each feature ships twice:
 
 Mini is the source of truth. Main is generated from it: every mini function
 whose first parameter is the feature's type becomes a method, with the same
-behaviour. The rules that follow from that:
+behavior. The rules that follow from that:
 
 - **A main value is a mini value.** The main `Option` extends the mini `Option`,
   so every mini function accepts it.

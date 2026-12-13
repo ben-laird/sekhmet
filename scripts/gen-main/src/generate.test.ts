@@ -1711,7 +1711,7 @@ Deno.test("generateMain converts a vow from another package to its main class, v
 	);
 });
 
-Deno.test("generateMain re-exports the rest of mini and honours omit", () => {
+Deno.test("generateMain re-exports the rest of mini and honors omit", () => {
 	// Given: a type, a value and an omitted value
 	const variants: DocSymbol = {
 		name: "BoxVariants",

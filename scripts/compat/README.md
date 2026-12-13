@@ -28,7 +28,7 @@ and a verdict. Exit codes:
 1. **Bundle.** It finds every package and root integration test file
    (`src/bundle.ts`, `TEST_FILE_GLOBS`), generates a suite entry that
    lazily imports each one, and bundles it with `deno bundle --code-splitting`
-   (which honours the workspace import maps: `@/`, `@sekhmet/*`, `@std/*`) into
+   (which honors the workspace import maps: `@/`, `@sekhmet/*`, `@std/*`) into
    plain ESM: `suite.js`, one chunk per test file, and shared chunks.
 2. **Shim.** Before each file loads, a fresh harness (`src/harness.ts`) is
    installed as `globalThis.Deno = { test, noColor: true }`. Loading the file

@@ -16,7 +16,7 @@ import { Recovery } from "./core.ts";
  * panic boundary it runs under.
  *
  * @template T The value it repairs
- * @template R The residue the promise fulfils with
+ * @template R The residue the promise fulfills with
  */
 export interface FromPromiseOptions<T, R> {
 	/** Turns the value into a promise of the residue */
@@ -31,7 +31,7 @@ export interface FromPromiseOptions<T, R> {
 
 /**
  * A recovery from a promise-returning repair. A promise can fail and a vow
- * cannot, so the failure is carried in the value: fulfilment with a residue
+ * cannot, so the failure is carried in the value: fulfillment with a residue
  * is `Ok`, and a rejection is `Err` with the rejection reason, typed
  * `unknown` as a rejection always is (map it with `mapErr`). The rejection
  * is always handled, so it never surfaces as unhandled.
@@ -57,7 +57,7 @@ export interface FromPromiseOptions<T, R> {
  * the panic hook in an async one, where the run never settles.
  *
  * @template T The value it repairs
- * @template R The residue the promise fulfils with
+ * @template R The residue the promise fulfills with
  * @param options The repair, and the panic boundary that reports a panic
  *   and a dependent that throws
  * @returns A recovery that yields the fulfilled residue, fails with the

@@ -91,7 +91,7 @@ was acquired, the child may depend on what that cleanup releases, so the
 child must go first; if the cleanup came after, it may use the child, so it
 must go first. Only acquisition order gets both cases right.
 
-Ending is one-way, idempotent and memoised: the first `end(cause)` wins,
+Ending is one-way, idempotent and memoized: the first `end(cause)` wins,
 and every later call returns the same `ended` signal. While the stack
 drains, a new `defer` joins it (`DuringEnd`) and runs in the same pass. After
 the lifetime has ended, a `defer` runs at once with the cause it ended with

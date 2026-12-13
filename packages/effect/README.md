@@ -60,7 +60,7 @@ assertEquals(
 
 `effect`, `fiber` and the enums (`continuation`, `effect-error`,
 `fiber-error`, `fiber-state`, `scheduler-state`) come in two styles with the
-same behaviour: main classes with methods (`@sekhmet/effect/effect`,
+same behavior: main classes with methods (`@sekhmet/effect/effect`,
 `@sekhmet/effect/fiber-error`, …) and tree-shakable free functions
 (`@sekhmet/effect/effect/mini`, `@sekhmet/effect/fiber-error/mini`, …). Each
 enum has a constructor per variant, `is…` predicates, accessors and the

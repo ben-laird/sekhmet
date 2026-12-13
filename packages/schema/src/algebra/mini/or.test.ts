@@ -180,18 +180,18 @@ Deno.test("or keeps an annotated union whole", async () => {
 	// Given: a union with an annotation
 	const label = annotationKey<string>({ name: "label" });
 	const plain = union([text, count]);
-	const labelled = new Schema({
+	const labeled = new Schema({
 		...getStructParams(plain),
 		annotations: [label("text or count")],
 	});
 
 	// When: extending it with or
-	const extended = or({ left: labelled, right: flag });
+	const extended = or({ left: labeled, right: flag });
 
 	// Then: the annotated union is one branch, so the issue has two branches
 	assertEquals(
 		exit.union(nodeOf(extended)),
-		{ options: [labelled, flag] },
+		{ options: [labeled, flag] },
 		"or should keep an annotated union as one option, not spread it",
 	);
 
@@ -199,7 +199,7 @@ Deno.test("or keeps an annotated union whole", async () => {
 		unwrapErr(resume(await wait(parse(extended, { input: null, panics })))),
 		unwrapErr(
 			resume(
-				await wait(parse(union([labelled, flag]), { input: null, panics })),
+				await wait(parse(union([labeled, flag]), { input: null, panics })),
 			),
 		),
 		"or should fail like a two-branch union with the annotated union as one branch",

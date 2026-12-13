@@ -54,7 +54,7 @@ type Then = (
 
 /**
  * `value` as it is, unless it is a thenable: then one that fails with a
- * `Panic` of `name`, at any depth of thenables it fulfils with. Its `then` is
+ * `Panic` of `name`, at any depth of thenables it fulfills with. Its `then` is
  * read once, and called by the boundary that adopts it.
  */
 function namingRejections({
@@ -75,7 +75,7 @@ function namingRejections({
 		const reject = (thrown: unknown): unknown => {
 			return onRejected(asPanic({ thrown, name }));
 		};
-		const fulfil = (fulfilled: unknown): unknown => {
+		const fulfill = (fulfilled: unknown): unknown => {
 			let next: unknown;
 			try {
 				next = namingRejections({ value: fulfilled, name });
@@ -85,7 +85,7 @@ function namingRejections({
 			return onFulfilled(next);
 		};
 		return namingThrows({
-			work: () => Reflect.apply(then, value, [fulfil, reject]),
+			work: () => Reflect.apply(then, value, [fulfill, reject]),
 			name,
 		})();
 	};

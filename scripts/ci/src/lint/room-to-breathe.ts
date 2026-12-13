@@ -148,7 +148,7 @@ function isWithin({
 }
 
 /**
- * The space between two neighbouring statements, read around their comments:
+ * The space between two neighboring statements, read around their comments:
  * the comments leading the later one (those starting on a later line than
  * the earlier one ends), and the whitespace from the end of the earlier one,
  * or of a comment trailing it (on its line, or a `// {}` closer right under

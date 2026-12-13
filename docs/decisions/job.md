@@ -178,7 +178,7 @@ Owner, 2026-11-18.
     `outcome`, so the types guarantee it can't depend on anything that blocks.
     Under `failFast` or the run's signal, an observer always runs, with
     `t.signal` already aborted; ordinary jobs are canceled.
-  - Rejected: inferring observers from what a plan awaits first. Behaviour
+  - Rejected: inferring observers from what a plan awaits first. Behavior
     that depends on timing is the subtle kind of state the owner wants to
     avoid.
 - **An error after an abort is `Failed`** unless it is the abort itself (the

@@ -315,17 +315,17 @@ export interface ViewedOptions<I, O, E, V extends object> {
  * import { viewed } from "@sekhmet/schema/core/mini/view";
  * import { string } from "@sekhmet/schema/primitives/mini";
  *
- * const Labelled = nodeKind<{ readonly label: string }>({ name: "Labelled" });
+ * const Labeled = nodeKind<{ readonly label: string }>({ name: "Labeled" });
  * const text = string();
- * const labelled = viewed({
+ * const labeled = viewed({
  * 	init: {
  * 		run: getStructParams(text).run,
- * 		node: custom({ kind: Labelled, data: { label: "name" }, children: [text] }),
+ * 		node: custom({ kind: Labeled, data: { label: "name" }, children: [text] }),
  * 	},
  * 	view: { text },
  * });
  *
- * assertStrictEquals(labelled.text, text);
+ * assertStrictEquals(labeled.text, text);
  * ```
  */
 export function viewed<I, O, E, const V extends object>(

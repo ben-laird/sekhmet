@@ -320,7 +320,7 @@ Deno.test("a main Schema is covariant in its error, checked in both orders", () 
 	const narrowedAfter: Schema<unknown, never, "x"> = wide;
 
 	// Then: widening is accepted (orElse and mapErr only ever receive a
-	// narrower error), and narrowing is rejected either way round
+	// narrower error), and narrowing is rejected either way around
 	assertInstanceOf(
 		narrowedFirst,
 		Schema,
@@ -1075,13 +1075,13 @@ Deno.test("brand converts a mini receiver to a main Schema with its view", () =>
 	const LABEL = "text";
 
 	// Given: a mini schema with a view
-	const labelled = mini.viewed({
+	const labeled = mini.viewed({
 		init: { parse: (input: string) => Ok(input) },
 		view: { label: LABEL },
 	});
 
 	// When: branding it with the main algebra function
-	const branded = brand(labelled, "Label");
+	const branded = brand(labeled, "Label");
 
 	// Then: it is a main copy over the same params, with the view
 	assertEquals(branded.label, LABEL, "the copy should keep the mini view");

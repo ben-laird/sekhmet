@@ -2,7 +2,7 @@
  * `fromStandard` wraps any Standard Schema (Zod, Valibot, a hand-written one)
  * as a sekhmet `Schema` of `unknown`, failing with `Issues<StandardIssue>`: a
  * parse stays sync when `validate` is, each Standard issue becomes an entry
- * at its normalised path, and a round trip through `toStandard` keeps
+ * at its normalized path, and a round trip through `toStandard` keeps
  * outputs, messages and paths.
  */
 import { unionKinds } from "@sekhmet/enum/core/mini/exit";
@@ -139,7 +139,7 @@ Deno.test("fromStandard parses asynchronously when validate returns a Promise", 
 });
 
 Deno.test("fromStandard makes each Standard issue an Issues entry", async (t) => {
-	await t.step("paths are normalised to PropertyKeys", async () => {
+	await t.step("paths are normalized to PropertyKeys", async () => {
 		// Given: a Standard Schema whose issues mix { key } and plain segments
 		const schema = fromStandard(asyncUser);
 
@@ -148,7 +148,7 @@ Deno.test("fromStandard makes each Standard issue an Issues entry", async (t) =>
 			resume(await wait(parse(schema, { input: { name: 1 }, panics }))),
 		);
 
-		// Then: each issue is an entry at its normalised path, kept as the error
+		// Then: each issue is an entry at its normalized path, kept as the error
 		assertEquals(
 			entries(issues),
 			[
@@ -360,7 +360,7 @@ Deno.test("toStandard(fromStandard(standard)) round-trips with toIssue", async (
 	const valid = await standard["~standard"].validate(ADA);
 	const invalid = await standard["~standard"].validate({ name: 1 });
 
-	// Then: the output and each issue's message and normalised path survive
+	// Then: the output and each issue's message and normalized path survive
 	assertEquals(
 		valid,
 		{ value: ADA },
@@ -375,6 +375,6 @@ Deno.test("toStandard(fromStandard(standard)) round-trips with toIssue", async (
 				{ message: "Required", path: ["name", 0] },
 			],
 		},
-		"a round trip should keep each issue's message, at its normalised path",
+		"a round trip should keep each issue's message, at its normalized path",
 	);
 });
