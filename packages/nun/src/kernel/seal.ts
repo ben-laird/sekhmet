@@ -86,6 +86,11 @@ export interface SenderKernel<T> {
 	readonly audience: Audience;
 	/** The panic runtime its derived senders run their callbacks under. */
 	readonly panics: PanicBoundary;
+	/**
+	 * Ends the sender's own lifetime, which its constructor holds: how a
+	 * derived sender closes itself, never through a `close` read off it.
+	 */
+	readonly close: () => void;
 }
 
 /** An operator's sink's intrinsics: its audience, and its output's place. */
@@ -274,6 +279,20 @@ export function sealSender<T>({
 	readonly kernel: SenderKernel<T>;
 }): void {
 	sealInto({ target: view, box: senders.seal(freeze({ kernel, view })) });
+}
+
+/**
+ * Freezes a view nun built and hands it back with its own type
+ * (`Object.freeze` types its result `Readonly`, which drops a class's
+ * private brands), so no holder of a shared view plants a property that
+ * nun or another holder would call.
+ *
+ * @param view A view nun just built
+ * @returns The same view, frozen
+ */
+export function frozen<V extends object>(view: V): V {
+	freeze(view);
+	return view;
 }
 
 /**

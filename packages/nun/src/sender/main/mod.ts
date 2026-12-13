@@ -25,7 +25,7 @@ import { Ok } from "@sekhmet/panic/outcome";
 import { Done, Ending } from "@/src/ending/main/mod.ts";
 import type { Ending as MiniEnding } from "@/src/ending/mini/core.ts";
 import type { GraphNode } from "@/src/graph/main/mod.ts";
-import { openSender } from "@/src/kernel/seal.ts";
+import { frozen, openSender } from "@/src/kernel/seal.ts";
 import type { Presence } from "@/src/presence/main/mod.ts";
 import { mainAudience } from "@/src/receiver/main/forms.ts";
 import type { Receiver } from "@/src/receiver/main/receiver.ts";
@@ -216,7 +216,7 @@ export class Sender<in T> extends mini.Sender<T> {
 			panics,
 		});
 		this.#deliver = deliver;
-		this.meta = { audience: () => audience };
+		this.meta = Object.freeze({ audience: () => audience });
 	}
 
 	/**
@@ -440,7 +440,7 @@ export class Sender<in T> extends mini.Sender<T> {
 	}): Sender<U> {
 		const deliver = derivedDeliver<U, Ending>({
 			pass,
-			close: () => view.close(),
+			close: () => openSender(view).close(),
 			reach,
 		});
 		const view: Sender<U> = new Sender<U>({
@@ -448,7 +448,7 @@ export class Sender<in T> extends mini.Sender<T> {
 			audience: mainAudience({ census: reach.census, panics }),
 			panics,
 		});
-		return view;
+		return frozen(view);
 	}
 }
 

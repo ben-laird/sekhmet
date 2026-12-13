@@ -7,7 +7,7 @@
  */
 
 import type { Ending } from "@/src/ending/mini/core.ts";
-import { openSender } from "@/src/kernel/seal.ts";
+import { frozen, openSender } from "@/src/kernel/seal.ts";
 import { miniAudience } from "@/src/receiver/mini/node.ts";
 import { derivedDeliver, filtering, preprocessing } from "./derive.ts";
 import { reachOf } from "./reach.ts";
@@ -72,13 +72,13 @@ export function preprocess<T, U>(
 	const view: Sender<U> = new Sender<U>({
 		deliver: derivedDeliver<U, Ending>({
 			pass: preprocessing({ panics, f, send }),
-			close: () => view.close(),
+			close: () => openSender(view).close(),
 			reach,
 		}),
 		audience: miniAudience({ census: reach.census, panics }),
 		panics,
 	});
-	return view;
+	return frozen(view);
 }
 
 /**
@@ -129,11 +129,11 @@ export function filter<T>(
 	const view: Sender<T> = new Sender<T>({
 		deliver: derivedDeliver<T, Ending>({
 			pass: filtering({ panics, predicate, send }),
-			close: () => view.close(),
+			close: () => openSender(view).close(),
 			reach,
 		}),
 		audience: miniAudience({ census: reach.census, panics }),
 		panics,
 	});
-	return view;
+	return frozen(view);
 }

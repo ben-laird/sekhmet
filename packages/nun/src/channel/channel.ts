@@ -10,6 +10,7 @@ import { Result } from "@sekhmet/enum/result";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { Ok, Panicked } from "@sekhmet/panic/outcome/mini";
 import { Closed, type Ending } from "@/src/ending/main/mod.ts";
+import { frozen } from "@/src/kernel/seal.ts";
 import { Receiver } from "@/src/receiver/main/mod.ts";
 import { open } from "@/src/receiver/mini/node.ts";
 import { Sender } from "@/src/sender/main/mod.ts";
@@ -83,11 +84,13 @@ export function channel<T>(options: {
 	});
 	const main = Receiver.fromMini(receiver);
 	return {
-		sender: new Sender<T>({
-			deliver: (signal) => Result.fromMini(deliver(toMini(signal))),
-			audience: main.meta.audience(),
-			panics: options.panics,
-		}),
+		sender: frozen(
+			new Sender<T>({
+				deliver: (signal) => Result.fromMini(deliver(toMini(signal))),
+				audience: main.meta.audience(),
+				panics: options.panics,
+			}),
+		),
 		receiver: main,
 	};
 }

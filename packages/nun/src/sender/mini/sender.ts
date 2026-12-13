@@ -186,11 +186,19 @@ export class Sender<in T> {
 		readonly panics: PanicBoundary;
 	}) {
 		this.#deliver = deliver;
+		const lifetime = new Lifetime({ value: undefined, panics });
+		this.#lifetime = lifetime;
 		sealSender<T>({
 			view: this,
-			kernel: { send: (value) => deliver(Next(value)), audience, panics },
+			kernel: {
+				send: (value) => deliver(Next(value)),
+				audience,
+				panics,
+				close: () => {
+					lifetime.end();
+				},
+			},
 		});
-		this.#lifetime = new Lifetime({ value: undefined, panics });
 		const by: Closer = "sender";
 		// On `ending`, not `defer`: the close is delivered before every cleanup
 		this.#lifetime.ending.whenDispatched(() => {

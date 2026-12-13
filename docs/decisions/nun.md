@@ -1521,9 +1521,21 @@ is nun's phase 1 of it.
   its params.
 - **A sender seals at construction.** Its constructor stays public (R9): a
   sender over your own `deliver` grants nothing, and its kernel holds only
-  what it was given. A derived sender sends through its source's kernel,
-  and main's `fanOut` converts each target's result to a main `Result` of
-  a main `Ending`, whichever form the target is.
+  what it was given, and the way to end its own lifetime. A derived
+  sender sends through its source's kernel and closes itself through its
+  own, and main's `fanOut` converts each target's result to a main
+  `Result` of a main `Ending`, whichever form the target is.
+- **The senders nun builds are frozen,** and so is a main sender's
+  `meta` (2026-12-13). A derived sender used to close itself with
+  `view.close()`, read off a view any holder could write, so one holder's
+  `derived.close = evil` was called by nun (with `this` the view), the
+  real close never happened, and every holder's next send panicked with
+  `enum/UnexpectedVariant`; this predated the seal. Now a derived sender
+  closes through its kernel, and `channel`, `preprocess`, `filter` and
+  `fanOut` hand out frozen senders, so there is nothing to plant. A
+  sender you build with the public constructor is yours, and stays
+  unfrozen, so a subclass can still add fields.
+  `packages/nun/tests/sealed-views.test.ts` pins it (it failed before).
 - **A sink is frozen,** both forms, with its box in its `sealed` slot.
 - **The kernel hands out closures, never itself** (owner; patterns.md,
   rule 4). A node hands the node it feeds a frozen `Feed` of closures,

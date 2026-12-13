@@ -32,6 +32,12 @@ import { assert, assertEquals } from "@std/assert";
 /** The value a stolen write side would send, which nobody should hear. */
 const STOLEN = 666;
 
+/** The word a derived sender's callback throws on. */
+const BOOM = "boom";
+
+/** A word a derived sender's callback takes. */
+const OK_WORD = "fine";
+
 /** The name of the panic nun raises for a view it didn't build. */
 const FOREIGN_VIEW = "Panic (nun/ForeignView)";
 
@@ -453,4 +459,45 @@ Deno.test("a forged arm or inner fails the operator that follows it, as a foreig
 	assertEquals(ends.length, 2, "both outputs should have ended");
 
 	assertEquals(calls, [], "no probe on a forged arm or inner should be called");
+});
+
+Deno.test("a holder can't plant a close that nun calls on a shared derived sender", () => {
+	// Given: a derived sender whose callback throws on one word, shared by two holders, in each form
+	const { panics } = quietRuntime();
+	const { probe, calls } = recorder();
+	const throwing = (word: string): number => {
+		if (word === BOOM) throw new Error(BOOM);
+		return word.length;
+	};
+	const mainDerived = channel<number>({ panics }).sender.preprocess(throwing);
+	const miniDerived = miniSender.preprocess(
+		mini.channel<number>({ panics }).sender,
+		throwing,
+	);
+
+	// When: one holder plants a close on each, and the other's send throws in the callback
+	const planted = [mainDerived, miniDerived].map((view) => {
+		return Reflect.set(view, "close", probe);
+	});
+	const refused = [
+		mainDerived.send(BOOM).isErr(),
+		attempt(() => miniDerived.send(BOOM)),
+	];
+
+	// Then: nothing was planted, nun closed each view through its own lifetime, and later sends are refused
+	assertEquals(planted, [false, false], "a derived sender should be frozen");
+
+	assertEquals(calls, [], "nun should never call a close read off the view");
+
+	assertEquals(
+		refused,
+		[true, undefined],
+		"the throwing send should be refused, not panic",
+	);
+
+	assertEquals(
+		mainDerived.send(OK_WORD).isErr(),
+		true,
+		"a closed view should refuse later sends",
+	);
 });

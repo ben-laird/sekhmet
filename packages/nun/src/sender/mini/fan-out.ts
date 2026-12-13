@@ -5,7 +5,7 @@
  */
 
 import type { Ending } from "@/src/ending/mini/core.ts";
-import { openSender } from "@/src/kernel/seal.ts";
+import { frozen, openSender } from "@/src/kernel/seal.ts";
 import { miniAudience } from "@/src/receiver/mini/node.ts";
 import { derivedDeliver, fanningOut } from "./derive.ts";
 import { reachOf } from "./reach.ts";
@@ -74,11 +74,11 @@ export function fanOut<T>(
 				sends: all.map((target) => target.send),
 				reach,
 			}),
-			close: () => view.close(),
+			close: () => openSender(view).close(),
 			reach,
 		}),
 		audience: miniAudience({ census: reach.census, panics }),
 		panics,
 	});
-	return view;
+	return frozen(view);
 }
