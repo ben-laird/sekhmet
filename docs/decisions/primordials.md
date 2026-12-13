@@ -137,7 +137,8 @@ nothing exported from a published path does. Importing a file a package
 doesn't export, by URL or file path, or patching JavaScript's built-ins before
 `@sekhmet/primordials/seal` evaluates, is outside every guarantee.
 
-- **Patches made after the seal module evaluates (for the owner to confirm).**
+- **Patches made after the seal module evaluates (confirmed by the owner,
+  2026-12-13).**
   The owner's wording put patching built-ins "before sekhmet loads" outside the
   guarantee; a review found that a patch made later, after primordials loads
   but before a package makes its sealer or seals a value, could watch
