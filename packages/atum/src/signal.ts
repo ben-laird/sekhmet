@@ -53,8 +53,9 @@ export interface SignalWriter<in T, out P = T> {
 	/**
 	 * Writes the value. An equal value (by the signal's `equals`) changes
 	 * nothing. Otherwise every computation that read it is marked, and once
-	 * the outermost write or `batch` returns, the effects that depend on it
-	 * run, each once.
+	 * the write returns (inside a transaction, once the outermost commits),
+	 * the effects that depend on it run, each once. Inside a transaction the
+	 * write is tentative, and a rollback puts the value back.
 	 *
 	 * @param value The new value
 	 * @throws {Panic} `atum/WriteInMemo` inside a memo's compute

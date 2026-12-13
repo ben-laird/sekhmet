@@ -10,13 +10,14 @@ import { expectReady } from "@sekhmet/enum/poll/mini";
 import type { Lifetime } from "@sekhmet/lifetime";
 import * as outcome from "@sekhmet/panic/outcome/mini";
 import { poll } from "@sekhmet/vow/mini";
-import type { Computation } from "./cell.ts";
+import type { Colour, Computation } from "./cell.ts";
 import { abandonRun, beginRun, detach, endRun } from "./edges.ts";
 import { Disposed, type EffectEnd, Panicked } from "./effect-end/main/mod.ts";
+import { enqueue, type QueuedWork } from "./flush.ts";
 import { rearm, sourcesChanged } from "./graph.ts";
 import { unowned } from "./issues.ts";
 import { type Realm, stateOf, within } from "./realm.ts";
-import { enqueue, type QueuedWork, transact } from "./transaction.ts";
+import { hold, joinGraph, whenSettled } from "./transaction.ts";
 
 /** What an effect's body is handed on each run. */
 export interface EffectRun {
@@ -60,11 +61,14 @@ export interface Effect {
  * effect's run), and runs it at once.
  *
  * - **Once per change.** However many of its sources a write reaches, the
- *   effect is queued once, and runs once the outermost write or `batch`
- *   returns, after every memo it reads is consistent: it never sees half
- *   of a change. The exception is an effect made in another's run: queued
- *   in the same pass as its parent, it may run once before the parent's
- *   re-run disposes it.
+ *   effect is queued once, and runs once the write returns (or, inside a
+ *   transaction such as a `batch`, once the outermost commits), after every
+ *   memo it reads is consistent: it never sees half of a change. The
+ *   exception is an effect made in another's run: queued in the same pass
+ *   as its parent, it may run once before the parent's re-run disposes it.
+ * - **Its first run holds the flush.** Writes it makes flush once, when
+ *   `effect` returns. Made inside an open transaction, it runs at once as
+ *   part of it, seeing its tentative values, and a rollback disposes it.
  * - **Panics are isolated.** A body that panics ends the effect
  *   `Panicked`, reported once by the realm's boundary; its siblings run.
  * - **Owned.** Each run gets a child lifetime that the next run ends
@@ -112,19 +116,33 @@ export function effect({ realm, run }: EffectOptions): Effect {
 		// Queued once until it runs; a later mark only strengthens
 		mark: (mark) => {
 			if (!alive) return;
+			joinGraph(state)?.enlist({ key: computation, participant: marked });
 			if (mark === "Dirty" || computation.colour === "Clean") {
 				computation.colour = mark;
 			}
 			if (queued) return;
 			queued = true;
-			enqueue({ transaction: state.transaction, work });
+			enqueue({ flush: state.flush, work });
 		},
 	};
 
+	// Its participant in a transaction that marks it: puts back its colour and queued flag
+	const marked = (): { readonly rollback: () => void } => {
+		const colour: Colour = computation.colour;
+		const wasQueued = queued;
+		return {
+			rollback: () => {
+				computation.colour = colour;
+				queued = wasQueued;
+			},
+		};
+	};
+
+	// Inside a transaction its edges close once the outermost settles: those closes can't be undone
 	const finish = (end: EffectEnd): void => {
 		if (!alive) return;
 		alive = false;
-		detach(computation);
+		whenSettled({ state, run: () => detach(computation) });
 		ended.dispatch(end);
 	};
 
@@ -178,6 +196,9 @@ export function effect({ realm, run }: EffectOptions): Effect {
 	};
 
 	lifetime.ending.whenDispatched(() => void finish(Disposed()));
-	transact({ transaction: state.transaction, run: step });
+	// Made inside a transaction that rolls back, it was never made
+	joinGraph(state)?.onRollback(() => void lifetime.end());
+	// The first run's writes flush when it returns, or join the open transaction
+	hold({ state, run: step });
 	return { lifetime: () => lifetime, ended: ended.signal };
 }

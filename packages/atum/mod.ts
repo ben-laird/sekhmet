@@ -18,8 +18,12 @@
  *   order, whether they changed, and recomputes only if one did.
  * - **The realm.** Every cell belongs to a `realm`, which knows who is
  *   reading now, so `a.get()` tracks with no module-level state, and
- *   decides when effects flush: synchronously when the outermost write or
- *   `batch` returns, or when its `scheduleFlush` says.
+ *   decides when effects flush: synchronously when a write returns or the
+ *   outermost transaction commits, or when its `scheduleFlush` says.
+ * - **Transactions.** Writes join the realm's `@sekhmet/seshat` context
+ *   (`realm({ transactions? })`): inside a `batch` or a `transact` they are
+ *   tentative, and a rollback puts every signal and memo back, running no
+ *   effect.
  *
  * The root exports classes, functions and types, but not `EffectEnd`'s
  * variant constructors: import `Disposed` and `Panicked` from

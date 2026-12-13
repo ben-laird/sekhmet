@@ -2,7 +2,9 @@
 
 > **Prototype.** Unpublished (`"publish": false`) while its design settles in
 > [#342](https://github.com/ben-laird/sekhmet/issues/342). Phases 1 and 2 are
-> built: the realm, signals, lazy memos, effects, `batch` and owners.
+> built: the realm, signals, lazy memos, effects, `batch` and owners, and
+> writes take part in `@sekhmet/seshat` transactions
+> ([#345](https://github.com/ben-laird/sekhmet/issues/345)).
 
 Fine-grained reactivity, in the style of SolidJS, built from a graph of
 [`@sekhmet/nun`](https://github.com/ben-laird/sekhmet/blob/main/packages/nun/README.md) nodes. In Egyptian myth Atum rises out of
@@ -22,6 +24,8 @@ needs.
   nested in another effect's run is the one exception; see "Not yet").
 - A **realm** is one reactive world. It knows which computation is reading
   now, so `a.get()` subscribes with no module-level state.
+- A **transaction** makes writes tentative: reads see them, effects wait,
+  and a rollback puts every signal and memo back as if nothing happened.
 
 ## Example
 
@@ -75,7 +79,7 @@ values back up:
    mark on `s`'s nun channel. Its readers `a` and `b` become _Dirty_. Each forwards
    one mark, so the effect becomes _Check_ (once: a marked node forwards
    nothing) and is queued.
-2. When the outermost write returns, the realm **flushes**: the effect asks
+2. When the write returns (or its transaction commits), the realm **flushes**: the effect asks
    its sources, in the order it last read them, whether they changed. `a`
    recomputes to 20, a new version, so the effect runs, and reads `b`,
    which recomputes to 200 first.
@@ -87,6 +91,55 @@ through nun. The explanation
 it, and the tutorial [Your first reactive graph](./docs/first-reactive-graph.md)
 builds one step by step.
 
+## Transactions
+
+atum's writes take part in
+[`@sekhmet/seshat`](https://github.com/ben-laird/sekhmet/blob/main/packages/seshat/README.md)
+transactions, and atum hosts its own adapter (seshat never imports atum). A
+realm joins the transaction context passed as `realm({ transactions })`, or
+a private one it makes. Inside a transaction:
+
+- a write is tentative: reads see it at once, but effects wait for the
+  outermost commit, which flushes once;
+- an `Err` (from seshat's `transact`) or a throw (from `transact` or
+  `batch`) rolls back: every signal's value and version, every memo's
+  cache and sources, and the queue of waiting effects are put back exactly,
+  and no effect runs for the change;
+- a nested `transact` or `batch` on the same context is a savepoint whose
+  abort undoes only its own writes.
+
+`batch({ realm, run })` is a transaction on the realm's context that
+returns its body's value and aborts only by throwing. To abort with an
+`Err`, call seshat's `transact` on `world.transactions()`, the realm's
+context; to roll back together with other participants, make the context
+yourself and pass it to the realm. The how-to
+[Undo a change with a transaction](./docs/transactions.md) shows each.
+
+```ts
+import { realm, signal } from "@sekhmet/atum";
+import { Err } from "@sekhmet/enum/result";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { transact, transactionContext } from "@sekhmet/seshat";
+import { assertEquals } from "@std/assert";
+
+const transactions = transactionContext();
+const world = realm({ panics: definePanicRuntime(), transactions });
+const a = signal({ realm: world, initial: 1 });
+const b = signal({ realm: world, initial: 2 });
+
+const out = transact({
+	context: transactions,
+	run: () => {
+		a.writer.set(10);
+		b.writer.set(20);
+		return Err("too big"); // reads in here see 10 and 20
+	},
+});
+
+assertEquals(out, Err("too big"));
+assertEquals([a.reader.peek(), b.reader.peek()], [1, 2]);
+```
+
 ## Ubiquitous language
 
 The package's terms, from _realm_ and _mark_ to _colour_ and _flush_, are
@@ -96,12 +149,12 @@ defined in its [glossary](./docs/glossary.md).
 
 | Export                                             | Does                                                                                                                                                                                                                                          |
 | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `realm({ panics, scheduleFlush? })`                | a new reactive world; effect bodies run under `panics`; `scheduleFlush(flush)` defers each flush (synchronous when absent)                                                                                                                    |
+| `realm({ panics, scheduleFlush?, transactions? })` | a new reactive world; effect bodies run under `panics`; `scheduleFlush(flush)` defers each flush (synchronous when absent); its writes join the seshat `transactions` context, a private one when absent; `transactions()` returns it         |
 | `signal({ realm, initial, equals? })`              | a `SignalPair<T>`, `{ reader, writer }`: a `SignalReader<T>` (`get()` tracked, `peek()` untracked) and a `SignalWriter<T>` (`set(value)`, `update(step)`); an `equals` value (`Object.is` by default) changes nothing                         |
 | `memo({ realm, compute, equals? })`                | a lazy `SignalReader<T>`; `compute(previous)` gets an `Option` of its last value; a recompute to an equal value keeps the version, so its readers don't run; it subscribes to its sources only while something tracks it, and keeps its cache |
 | `effect({ realm, run })`                           | an `Effect` owned by the owner now; `run({ onCleanup })` runs at once, then once per change; `lifetime()` disposes it; `ended` dispatches `Disposed()` or `Panicked(payload)`                                                                 |
 | `root({ realm, run })`                             | runs `run(lifetime)` untracked, as the owner of the effects it makes; returns `{ value, lifetime }`                                                                                                                                           |
-| `batch({ realm, run })`                            | one transaction: writes mark at once, effects wait for the outermost `batch` or write to return                                                                                                                                               |
+| `batch({ realm, run })`                            | one transaction on the realm's context: writes mark at once, effects wait for the outermost commit; returns `run`'s value; a throw rolls the writes back and rethrows                                                                         |
 | `untrack({ realm, read })`                         | reads that make no source of the computation running now                                                                                                                                                                                      |
 | `EffectEnd` (`@sekhmet/atum/effect-end`, and mini) | how an effect ended: `Disposed()` or `Panicked(payload)`, structured like `Option`                                                                                                                                                            |
 
@@ -128,8 +181,6 @@ benchmark. Until then:
   realm.
 - **A memo that throws** runs its compute again on the next read; one that
   throws while a reader checks it runs again when that reader reruns.
-- **A `batch` whose body throws** still runs its effects, then rethrows.
-  This will become a rollback of its writes.
 
 ## Design record
 

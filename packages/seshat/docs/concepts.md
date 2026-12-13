@@ -162,6 +162,12 @@ reads**:
   once.
 - A rollback drops the hooks it covers. No entry ever both rolls back and
   commits.
+- **Settle hooks** (`tx.onSettle`) are the exception: they run whichever way
+  the outermost transaction ends, after its commit hooks or its undo log,
+  with the stack empty. A savepoint hands its settle hooks up when it rolls
+  back as well as when it commits, and one may be registered while a
+  transaction rolls back, so an undo entry can defer cleanup it can't do
+  yet, such as releasing something whose loss no rollback can undo.
 
 ```ts
 import { assert, assertEquals } from "@std/assert";
@@ -197,6 +203,27 @@ assertEquals(heard, ["outer", "inner"]);
 Observers that aren't participants, such as a plain callback a resource
 calls directly, fire whenever the resource calls them; holding them back is
 the participant's job.
+
+## A participant in another package: atum
+
+The adapter for a resource lives with the resource, so seshat never imports
+it. `@sekhmet/atum`'s realm is one such participant, hosted in atum: given a
+context (`realm({ panics, transactions })`), it finds the innermost open
+transaction with `current(context)` beside each write, and uses every part
+of the protocol:
+
+- **One keyed participant for the realm**, enlisted first, whose commit hook
+  runs atum's one flush of effects, and whose rollback drops the effects
+  queued since.
+- **A keyed snapshot per cell** it changes (a signal's value and version, a
+  memo's cache and sources), so a thousand writes to one signal take one
+  snapshot.
+- **An undo-log entry per subscription** a tentative recompute opened,
+  which closes it again: an inverse operation no snapshot could express.
+
+Its undo entries restore directly, as a rollback requires. atum's
+[how-to](https://github.com/ben-laird/sekhmet/blob/main/packages/atum/docs/transactions.md)
+shows it from the user's side.
 
 ## Panics propagate
 

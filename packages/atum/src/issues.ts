@@ -1,6 +1,6 @@
 /**
  * Internal: the misuse panics atum raises, each caused by an issue.
- * `atum/RunawayFlush` lives with the flush, in `transaction.ts`.
+ * `atum/RunawayFlush` lives with the flush, in `flush.ts`.
  *
  * @module
  */

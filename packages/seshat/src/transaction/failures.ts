@@ -1,7 +1,8 @@
 /**
  * The panics a transaction raises, each caused by a `seshat/…` issue: a
  * rollback whose entries threw (`seshat/RollbackFailed`), several commit
- * hooks that threw (`seshat/CommitHooksThrew`), a body that returned a
+ * hooks that threw (`seshat/CommitHooksThrew`), settle hooks that threw
+ * (`seshat/SettleHooksThrew`), a body that returned a
  * thenable (`seshat/AsyncBody`) or something else that isn't a `Result`
  * (`seshat/NotAResult`), and the misuses `seshat/TransactionSettled`,
  * `seshat/NotInnermost` and `seshat/WriteDuringRollback`.
@@ -9,8 +10,9 @@
  * @module
  */
 
+import { None, Option, Some } from "@sekhmet/enum/option";
 import { code, value as issueValue } from "@sekhmet/issue/issue/mini/accessors";
-import { type Issue, issue } from "@sekhmet/issue/issue/mini/core";
+import { issue } from "@sekhmet/issue/issue/mini/core";
 import { raiseToPanic, toPanic } from "@sekhmet/issue/issue/mini/raise";
 import { readIssue } from "@sekhmet/issue/issue/mini/read";
 import { Panic } from "@sekhmet/panic";
@@ -23,6 +25,9 @@ const ROLLBACK_FAILED = "seshat/RollbackFailed";
 /** The code of the issue several throwing commit hooks' panic carries. */
 const COMMIT_HOOKS_THREW = "seshat/CommitHooksThrew";
 
+/** The code of the issue throwing settle hooks' panic carries. */
+const SETTLE_HOOKS_THREW = "seshat/SettleHooksThrew";
+
 /**
  * The facts of a `seshat/RollbackFailed` issue, the cause of the panic a
  * transaction raises when one or more of its undo-log entries threw. Every
@@ -30,11 +35,9 @@ const COMMIT_HOOKS_THREW = "seshat/CommitHooksThrew";
  *
  * @example
  * ```ts
- * import { assert, assertEquals, assertInstanceOf, assertThrows } from "@std/assert";
+ * import { assert, assertEquals, assertThrows } from "@std/assert";
  * import { Err } from "@sekhmet/enum/result";
- * import { Issue } from "@sekhmet/issue/issue";
- * import { Panic } from "@sekhmet/panic";
- * import { isRollbackFailedPanic, transact, transactionContext } from "@sekhmet/seshat";
+ * import { rollbackFailedInfo, transact, transactionContext } from "@sekhmet/seshat";
  *
  * const broken = new Error("restore failed");
  * const thrown = assertThrows(() => {
@@ -48,11 +51,8 @@ const COMMIT_HOOKS_THREW = "seshat/CommitHooksThrew";
  * 		},
  * 	});
  * });
- * assertInstanceOf(thrown, Panic);
  *
- * assert(isRollbackFailedPanic(thrown));
- *
- * const info = Issue.fromMini(thrown.cause).value();
+ * const info = rollbackFailedInfo(thrown).expect("a failed rollback");
  * assert(info.reason.isAbortedAnd((err) => err === "abandoned"));
  * assertEquals(info.failures, [broken]);
  * ```
@@ -72,11 +72,15 @@ export interface RollbackFailedInfo {
  *
  * @example
  * ```ts
- * import { assertEquals, assertInstanceOf, assertThrows } from "@std/assert";
+ * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Some } from "@sekhmet/enum/option";
  * import { Ok } from "@sekhmet/enum/result";
- * import { readIssue } from "@sekhmet/issue/issue";
- * import { Panic } from "@sekhmet/panic";
- * import { type CommitHooksThrewInfo, transact, transactionContext } from "@sekhmet/seshat";
+ * import {
+ * 	type CommitHooksThrewInfo,
+ * 	commitHooksThrewInfo,
+ * 	transact,
+ * 	transactionContext,
+ * } from "@sekhmet/seshat";
  *
  * const [first, second] = [new Error("first"), new Error("second")];
  * const thrown = assertThrows(() => {
@@ -93,15 +97,51 @@ export interface RollbackFailedInfo {
  * 		},
  * 	});
  * });
- * assertInstanceOf(thrown, Panic);
  *
  * const info: CommitHooksThrewInfo = { thrown: [first, second] };
- * assertEquals(readIssue(thrown.cause)?.value(), info);
+ * assertEquals(commitHooksThrewInfo(thrown), Some(info));
  * ```
  */
 export interface CommitHooksThrewInfo {
 	/** Every throw, unchanged, in the order the hooks ran */
 	readonly thrown: readonly unknown[];
+}
+
+/**
+ * The facts of a `seshat/SettleHooksThrew` issue, the cause of the panic an
+ * outermost transaction raises when its settle hooks threw: two or more of
+ * them, or any while the transaction was already throwing. Every hook still
+ * ran; a single throw with nothing else thrown is rethrown unchanged
+ * instead.
+ *
+ * @example
+ * ```ts
+ * import { assert, assertEquals, assertThrows } from "@std/assert";
+ * import { settleHooksThrewInfo, transact, transactionContext } from "@sekhmet/seshat";
+ *
+ * const [body, hook] = [new Error("body"), new Error("hook")];
+ * const thrown = assertThrows(() => {
+ * 	return transact({
+ * 		context: transactionContext(),
+ * 		run: (tx) => {
+ * 			tx.onSettle(() => {
+ * 				throw hook;
+ * 			});
+ * 			throw body;
+ * 		},
+ * 	});
+ * });
+ *
+ * const info = settleHooksThrewInfo(thrown).unwrap();
+ * assertEquals(info.thrown, [hook]);
+ * assert(info.replaced.isSomeAnd((replaced) => replaced === body));
+ * ```
+ */
+export interface SettleHooksThrewInfo {
+	/** Every throw, unchanged, in the order the hooks ran */
+	readonly thrown: readonly unknown[];
+	/** What the transaction was already throwing, which this panic replaces */
+	readonly replaced: Option<unknown>;
 }
 
 /**
@@ -149,6 +189,25 @@ export function raiseCommitHooksThrew(thrown: readonly unknown[]): never {
 		}),
 		{
 			message: `${thrown.length} commit hooks threw after a transaction committed.`,
+		},
+	);
+}
+
+/**
+ * Panics with every throw of one transaction's settle hooks, in the order
+ * they ran, and what it was already throwing, as the value of a
+ * `seshat/SettleHooksThrew` issue. Only the count goes in the panic's
+ * message, so building it never reads a thrown value.
+ */
+export function raiseSettleHooksThrew(info: SettleHooksThrewInfo): never {
+	return raiseToPanic(
+		issue({
+			code: SETTLE_HOOKS_THREW,
+			message: "Settle hooks threw after a transaction settled.",
+			value: info,
+		}),
+		{
+			message: `${info.thrown.length} settle hook(s) threw after a transaction settled.`,
 		},
 	);
 }
@@ -249,20 +308,21 @@ export function raiseNotInnermost(
 }
 
 /**
- * Recognizes the panic of a failed rollback by its issue, from any copy of
- * seshat that shares this one's `RollbackReason`: a `Panic` whose cause is
- * an issue coded `seshat/RollbackFailed` with a reason and an array of
- * failures. It never throws.
+ * The {@linkcode RollbackFailedInfo} of a failed rollback's panic, read by
+ * its issue, from any copy of seshat that shares this one's
+ * `RollbackReason`: `Some` of it when `thrown` is a `Panic` whose cause is an
+ * issue coded `seshat/RollbackFailed` with a reason and an array of
+ * failures, and `None` for anything else. It never throws.
  *
- * @param value Anything caught
- * @returns Whether it is a failed rollback's panic, narrowing it to one
+ * @param thrown Anything caught
+ * @returns `Some` of the failed rollback's info, or `None`
  *
  * @example
  * ```ts
- * import { assert, assertFalse, assertThrows } from "@std/assert";
+ * import { assert, assertThrows } from "@std/assert";
  * import { Err } from "@sekhmet/enum/result";
  * import { Panic } from "@sekhmet/panic";
- * import { isRollbackFailedPanic, transact, transactionContext } from "@sekhmet/seshat";
+ * import { rollbackFailedInfo, transact, transactionContext } from "@sekhmet/seshat";
  *
  * const thrown = assertThrows(() => {
  * 	return transact({
@@ -276,38 +336,34 @@ export function raiseNotInnermost(
  * 	});
  * });
  *
- * assert(isRollbackFailedPanic(thrown));
- * assertFalse(isRollbackFailedPanic(new Panic({ message: "other", cause: null })));
+ * assert(rollbackFailedInfo(thrown).isSome());
+ * assert(rollbackFailedInfo(new Panic({ message: "other", cause: null })).isNone());
  * ```
  */
-export function isRollbackFailedPanic(
-	value: unknown,
-): value is Panic<Issue<RollbackFailedInfo>> {
-	return carries({
-		value,
+export function rollbackFailedInfo(
+	thrown: unknown,
+): Option<RollbackFailedInfo> {
+	return carried({
+		thrown,
 		code: ROLLBACK_FAILED,
-		facts: (info) => {
-			return (
-				Reflect.get(info, "reason") instanceof RollbackReason &&
-				Array.isArray(Reflect.get(info, "failures"))
-			);
-		},
+		isInfo: isRollbackFailedInfo,
 	});
 }
 
 /**
- * Recognizes the panic of several throwing commit hooks by its issue: a
- * `Panic` whose cause is an issue coded `seshat/CommitHooksThrew` with an
- * array of throws. It never throws.
+ * The {@linkcode CommitHooksThrewInfo} of the panic of several throwing
+ * commit hooks, read by its issue: `Some` of it when `thrown` is a `Panic`
+ * whose cause is an issue coded `seshat/CommitHooksThrew` with an array of
+ * throws, and `None` for anything else. It never throws.
  *
- * @param value Anything caught
- * @returns Whether it is that panic, narrowing it to one
+ * @param thrown Anything caught
+ * @returns `Some` of the panic's info, or `None`
  *
  * @example
  * ```ts
- * import { assert, assertThrows } from "@std/assert";
+ * import { assertEquals, assertThrows } from "@std/assert";
  * import { Ok } from "@sekhmet/enum/result";
- * import { isCommitHooksThrewPanic, transact, transactionContext } from "@sekhmet/seshat";
+ * import { commitHooksThrewInfo, transact, transactionContext } from "@sekhmet/seshat";
  *
  * const thrown = assertThrows(() => {
  * 	return transact({
@@ -324,42 +380,115 @@ export function isRollbackFailedPanic(
  * 	});
  * });
  *
- * assert(isCommitHooksThrewPanic(thrown));
+ * assertEquals(commitHooksThrewInfo(thrown).map((info) => info.thrown.length).unwrap(), 2);
  * ```
  */
-export function isCommitHooksThrewPanic(
-	value: unknown,
-): value is Panic<Issue<CommitHooksThrewInfo>> {
-	return carries({
-		value,
+export function commitHooksThrewInfo(
+	thrown: unknown,
+): Option<CommitHooksThrewInfo> {
+	return carried({
+		thrown,
 		code: COMMIT_HOOKS_THREW,
-		facts: (info) => Array.isArray(Reflect.get(info, "thrown")),
+		isInfo: isCommitHooksThrewInfo,
 	});
 }
 
+/** Whether `info` has a reason and an array of failures; a trap may throw. */
+function isRollbackFailedInfo(info: unknown): info is RollbackFailedInfo {
+	return (
+		isObject(info) &&
+		Reflect.get(info, "reason") instanceof RollbackReason &&
+		Array.isArray(Reflect.get(info, "failures"))
+	);
+}
+
+/** Whether `info` has an array of throws; a trap may throw. */
+function isCommitHooksThrewInfo(info: unknown): info is CommitHooksThrewInfo {
+	return isObject(info) && Array.isArray(Reflect.get(info, "thrown"));
+}
+
+/** Whether `value` is a non-null object, so its fields can be read. */
+function isObject(value: unknown): value is object {
+	return typeof value === "object" && value !== null;
+}
+
 /**
- * Whether `value` is a `Panic` caused by an issue coded `code` whose value
- * is an object `facts` accepts. Reads the cause once, and never throws.
+ * The {@linkcode SettleHooksThrewInfo} of the panic of throwing settle hooks,
+ * read by its issue, from any copy of seshat that shares this one's
+ * `Option`: `Some` of it when `thrown` is a `Panic` whose cause is an issue
+ * coded `seshat/SettleHooksThrew` with an array of throws and the throw it
+ * replaced, and `None` for anything else. It never throws.
+ *
+ * @param thrown Anything caught
+ * @returns `Some` of the panic's info, or `None`
+ *
+ * @example
+ * ```ts
+ * import { assertEquals, assertThrows } from "@std/assert";
+ * import { Ok } from "@sekhmet/enum/result";
+ * import { settleHooksThrewInfo, transact, transactionContext } from "@sekhmet/seshat";
+ *
+ * const thrown = assertThrows(() => {
+ * 	return transact({
+ * 		context: transactionContext(),
+ * 		run: (tx) => {
+ * 			tx.onSettle(() => {
+ * 				throw new Error("first");
+ * 			});
+ * 			tx.onSettle(() => {
+ * 				throw new Error("second");
+ * 			});
+ * 			return Ok(undefined);
+ * 		},
+ * 	});
+ * });
+ *
+ * assertEquals(settleHooksThrewInfo(thrown).map((info) => info.thrown.length).unwrap(), 2);
+ * ```
  */
-function carries({
-	value,
+export function settleHooksThrewInfo(
+	thrown: unknown,
+): Option<SettleHooksThrewInfo> {
+	return carried({
+		thrown,
+		code: SETTLE_HOOKS_THREW,
+		isInfo: isSettleHooksThrewInfo,
+	});
+}
+
+/** Whether `info` has an array of throws and the throw it replaced. */
+function isSettleHooksThrewInfo(info: unknown): info is SettleHooksThrewInfo {
+	return (
+		isObject(info) &&
+		Array.isArray(Reflect.get(info, "thrown")) &&
+		Reflect.get(info, "replaced") instanceof Option
+	);
+}
+
+/**
+ * The value of the issue coded `code` that causes `thrown`, if `thrown` is a
+ * `Panic` and the value passes `isInfo`. Reads the cause once, and never
+ * throws.
+ */
+function carried<T>({
+	thrown,
 	code: expected,
-	facts,
+	isInfo,
 }: {
-	readonly value: unknown;
+	readonly thrown: unknown;
 	readonly code: string;
-	readonly facts: (info: object) => boolean;
-}): boolean {
-	if (!(value instanceof Panic)) return false;
+	readonly isInfo: (info: unknown) => info is T;
+}): Option<T> {
+	if (!(thrown instanceof Panic)) return None();
 
 	try {
-		const cause = readIssue(value.cause);
-		if (cause === undefined || code(cause) !== expected) return false;
+		const cause = readIssue(thrown.cause);
+		if (cause === undefined || code(cause) !== expected) return None();
 
 		const info = issueValue(cause);
-		return typeof info === "object" && info !== null && facts(info);
+		return isInfo(info) ? Some(info) : None();
 	} catch {
 		// The `cause` getter, or a getter or Proxy trap of the value, threw
-		return false;
+		return None();
 	}
 }

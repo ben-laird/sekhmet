@@ -115,9 +115,11 @@ how it works.
 
 ## 4. Several writes, one update
 
-Each `set` is its own transaction, so two writes update the screen twice.
-Wrap them in `batch`, and the effect waits until the batch returns, then
-runs once.
+Each `set` flushes on its own, so two writes update the screen twice.
+Wrap them in `batch`, a transaction, and the effect waits until the batch
+returns, then runs once. (If the batch's body throws, its writes are rolled
+back instead; [Undo a change with a transaction](./transactions.md) shows
+how.)
 
 ```ts
 import { batch, effect, realm, root, signal } from "@sekhmet/atum";

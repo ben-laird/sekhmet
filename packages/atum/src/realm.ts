@@ -1,7 +1,8 @@
 /**
  * The realm: one reactive world, holding what Solid keeps in module
  * globals (the computation now reading, the owner now creating, the
- * transaction) as a value instead.
+ * queue of effects to flush) as a value instead, with the transaction
+ * context its writes join.
  *
  * @module
  */
@@ -9,8 +10,10 @@
 import type { Lifetime } from "@sekhmet/lifetime";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { getStructParams, Struct } from "@sekhmet/primordials/struct";
+import { type TransactionContext, transactionContext } from "@sekhmet/seshat";
 import type { Run } from "./edges.ts";
-import { type Transaction, transaction } from "./transaction.ts";
+import { type Flush, flushState } from "./flush.ts";
+import { type Journal, journal } from "./transaction.ts";
 
 /** What a realm is made of when it is built. */
 export interface RealmOptions {
@@ -20,9 +23,10 @@ export interface RealmOptions {
 	 */
 	readonly panics: PanicBoundary;
 	/**
-	 * Defers each flush: called with the flush once the outermost write or
-	 * `batch` returns with effects queued, at most once until it runs. When
-	 * absent, effects flush synchronously, before that write returns.
+	 * Defers each flush: called with the flush once a write outside any
+	 * transaction returns, or the outermost transaction commits, with
+	 * effects queued, at most once until it runs. When absent, effects
+	 * flush synchronously, before that write or commit returns.
 	 *
 	 * @example
 	 * ```ts
@@ -37,6 +41,36 @@ export interface RealmOptions {
 	 * ```
 	 */
 	readonly scheduleFlush?: (flush: () => void) => void;
+	/**
+	 * The `@sekhmet/seshat` context its writes join. Share one with other
+	 * participants to make atum commit and roll back together with them; a
+	 * `transact` on it makes its writes tentative, and an `Err` or a panic
+	 * puts every signal and memo back and runs no effect. When absent, the
+	 * realm makes a private one; `realm.transactions()` returns either.
+	 *
+	 * @example
+	 * ```ts
+	 * import { realm, signal } from "@sekhmet/atum";
+	 * import { Err } from "@sekhmet/enum/result";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { transact, transactionContext } from "@sekhmet/seshat";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const transactions = transactionContext();
+	 * const world = realm({ panics: definePanicRuntime(), transactions });
+	 * const { reader, writer } = signal({ realm: world, initial: 1 });
+	 *
+	 * transact({
+	 * 	context: transactions,
+	 * 	run: () => {
+	 * 		writer.set(2);
+	 * 		return Err("changed my mind");
+	 * 	},
+	 * });
+	 * assertEquals(reader.peek(), 1);
+	 * ```
+	 */
+	readonly transactions?: TransactionContext;
 }
 
 /**
@@ -57,8 +91,17 @@ export interface Frame {
 export interface RealmState {
 	/** The boundary effect bodies run under. */
 	readonly panics: PanicBoundary;
-	/** The batch depth, the queue of marked effects, and the flush. */
-	readonly transaction: Transaction;
+	/** The context its writes join. */
+	readonly transactions: TransactionContext;
+	/** The queue of marked effects, and the flush. */
+	readonly flush: Flush;
+	/** What it defers for its open transactions. */
+	readonly journal: Journal;
+	/**
+	 * Counts every write that changed a signal: the clock a detached memo
+	 * validates by. A rollback never turns it back.
+	 */
+	writes: number;
 	/** The reader and owner now; swapped by {@linkcode within}. */
 	frame: Frame;
 }
@@ -67,7 +110,7 @@ export interface RealmState {
  * One reactive world. Every signal, memo and effect belongs to the realm
  * it was made with: the realm knows which computation is reading now, so
  * `a.get()` subscribes to `a` with no module-level state, and it holds the
- * transaction that decides when effects run.
+ * queue of effects and the transaction context that decide when they run.
  *
  * @example
  * ```ts
@@ -80,12 +123,46 @@ export interface RealmState {
  * assertEquals(count.reader.get(), 1);
  * ```
  */
-export class Realm extends Struct<RealmState> {}
+export class Realm extends Struct<RealmState> {
+	/**
+	 * The `@sekhmet/seshat` context the realm's writes join: the one passed
+	 * as `realm({ transactions })`, or the private one it made. Open a
+	 * `transact` on it to make writes tentative and roll them back with an
+	 * `Err`.
+	 *
+	 * @returns The realm's transaction context
+	 *
+	 * @example
+	 * ```ts
+	 * import { realm, signal } from "@sekhmet/atum";
+	 * import { Err } from "@sekhmet/enum/result";
+	 * import { definePanicRuntime } from "@sekhmet/panic";
+	 * import { transact } from "@sekhmet/seshat";
+	 * import { assertEquals } from "@std/assert";
+	 *
+	 * const world = realm({ panics: definePanicRuntime() });
+	 * const { reader, writer } = signal({ realm: world, initial: 1 });
+	 *
+	 * transact({
+	 * 	context: world.transactions(),
+	 * 	run: () => {
+	 * 		writer.set(2);
+	 * 		return Err("changed my mind");
+	 * 	},
+	 * });
+	 * assertEquals(reader.peek(), 1);
+	 * ```
+	 */
+	transactions(): TransactionContext {
+		return getStructParams(this).transactions;
+	}
+}
 
 /**
  * Makes a realm: a new, empty reactive world.
  *
- * @param options The panic boundary, and how to schedule a flush
+ * @param options The panic boundary, how to schedule a flush, and the
+ *   transaction context
  * @returns The realm
  *
  * @example
@@ -99,7 +176,10 @@ export class Realm extends Struct<RealmState> {}
 export function realm(options: RealmOptions): Realm {
 	return new Realm({
 		panics: options.panics,
-		transaction: transaction(options.scheduleFlush),
+		transactions: options.transactions ?? transactionContext(),
+		flush: flushState(options.scheduleFlush),
+		journal: journal(),
+		writes: 0,
 		frame: { run: undefined, owner: undefined, inMemo: false },
 	});
 }

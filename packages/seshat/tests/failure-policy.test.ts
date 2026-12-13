@@ -7,17 +7,22 @@
  */
 
 import { Err, Ok } from "@sekhmet/enum/result";
-import { Issue, readIssue } from "@sekhmet/issue/issue";
+import { readIssue } from "@sekhmet/issue/issue";
 import { Panic, panic } from "@sekhmet/panic";
 import {
+	commitHooksThrewInfo,
 	current,
-	isCommitHooksThrewPanic,
-	isRollbackFailedPanic,
+	rollbackFailedInfo,
 	type Transaction,
 	transact,
 	transactionContext,
 } from "@sekhmet/seshat";
-import { assert, assertEquals, assertStrictEquals } from "@std/assert";
+import {
+	assert,
+	assertEquals,
+	assertInstanceOf,
+	assertStrictEquals,
+} from "@std/assert";
 
 /** Runs `work` and hands back what it threw, or `undefined` if it returned. */
 function thrownBy(work: () => unknown): unknown {
@@ -68,9 +73,9 @@ Deno.test("a throwing undo entry lets the rest run, then panics with the body's 
 	);
 
 	// Then: one RollbackFailed panic holds the body's Err and the failure
-	assert(isRollbackFailedPanic(thrown), "it should be a RollbackFailed panic");
-
-	const { reason, failures } = Issue.fromMini(thrown.cause).value();
+	const { reason, failures } = rollbackFailedInfo(thrown).expect(
+		"it should be a RollbackFailed panic",
+	);
 
 	assert(
 		reason.isAbortedAnd((err) => err === REASON),
@@ -78,6 +83,8 @@ Deno.test("a throwing undo entry lets the rest run, then panics with the body's 
 	);
 
 	assertEquals(failures, [broken], "it should hold the failure");
+
+	assertInstanceOf(thrown, Panic, "it should be a Panic");
 
 	assertEquals(
 		thrown.message,
@@ -111,9 +118,9 @@ Deno.test("a throwing undo entry under a panicking body names the panic as its r
 	});
 
 	// Then: the RollbackFailed panic holds the body's panic as its reason
-	assert(isRollbackFailedPanic(thrown), "it should be a RollbackFailed panic");
-
-	const { reason } = Issue.fromMini(thrown.cause).value();
+	const { reason } = rollbackFailedInfo(thrown).expect(
+		"it should be a RollbackFailed panic",
+	);
 
 	assert(
 		reason.isPanickedAnd((payload) => payload === bodyPanic),
@@ -175,10 +182,12 @@ Deno.test("throwing commit hooks leave the state committed and the rest run", as
 		});
 
 		// Then: one panic holds both throws, in the order the hooks ran
-		assert(isCommitHooksThrewPanic(thrown), "it should be CommitHooksThrew");
+		const info = commitHooksThrewInfo(thrown).expect(
+			"it should be CommitHooksThrew",
+		);
 
 		assertEquals(
-			Issue.fromMini(thrown.cause).value().thrown,
+			info.thrown,
 			[first, second],
 			"it should hold every throw in order",
 		);
@@ -398,9 +407,9 @@ Deno.test("an undo entry that registers panics with WriteDuringRollback", async 
 		// with WriteDuringRollback, and the rollback reported it
 		assertEquals(found, 0, "current should find the transaction rolling back");
 
-		assert(isRollbackFailedPanic(thrown), "the rollback should fail");
-
-		const [failure] = Issue.fromMini(thrown.cause).value().failures;
+		const [failure] = rollbackFailedInfo(thrown).expect(
+			"the rollback should fail",
+		).failures;
 
 		assertEquals(
 			issueCode(failure),
@@ -453,12 +462,9 @@ Deno.test("an undo entry that registers panics with WriteDuringRollback", async 
 
 		// Then: the savepoint's rollback failed with WriteDuringRollback, and the
 		// outer accepted the later hook and committed both
-		assert(
-			isRollbackFailedPanic(inner),
+		const [failure] = rollbackFailedInfo(inner).expect(
 			"the savepoint's rollback should fail",
-		);
-
-		const [failure] = Issue.fromMini(inner.cause).value().failures;
+		).failures;
 
 		assertEquals(
 			issueCode(failure),
@@ -501,9 +507,9 @@ Deno.test("a transact inside an undo entry panics with WriteDuringRollback", () 
 	// Then: the nested body never ran, and the rollback reported the panic
 	assert(!opened, "no transaction should open during a rollback");
 
-	assert(isRollbackFailedPanic(thrown), "the rollback should fail");
-
-	const [failure] = Issue.fromMini(thrown.cause).value().failures;
+	const [failure] = rollbackFailedInfo(thrown).expect(
+		"the rollback should fail",
+	).failures;
 
 	assertEquals(
 		issueCode(failure),

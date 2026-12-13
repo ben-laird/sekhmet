@@ -10,15 +10,17 @@
 
 import { None, Some } from "@sekhmet/enum/option";
 import type { Cell, Computation, MemoCell, SignalCell } from "./cell.ts";
-import { abandonRun, beginRun, endRun, track } from "./edges.ts";
+import { abandonRun, beginRun, endRun, journalMemo, track } from "./edges.ts";
 import { circularMemo, writeInMemo } from "./issues.ts";
 import { within } from "./realm.ts";
-import { recordWrite, transact } from "./transaction.ts";
+import { join, settleRealm } from "./transaction.ts";
 
 /**
- * The one way a cell's value changes: in a transaction, ticking its version
- * and recording the write, which marks its readers. An equal value changes
- * nothing and marks no one.
+ * The one way a cell's value changes: ticks its version and the realm's
+ * write clock, and sends one mark to its readers. Inside a transaction the
+ * cell enlists first, with its value and version, and the flush waits for
+ * the commit; outside one, the realm settles before the write returns. An
+ * equal value changes nothing and marks no one.
  *
  * @template T The type of the value
  * @param options The cell, and its next value
@@ -33,17 +35,26 @@ export function write<T>({
 	const { realm } = cell;
 	if (realm.frame.inMemo) writeInMemo();
 	if (cell.equals(cell.value, value)) return;
-	transact({
-		transaction: realm.transaction,
-		run: () => {
+	const tx = join(realm);
+	tx?.enlist({ key: cell, participant: () => signalSnapshot(cell) });
+	cell.value = value;
+	cell.version++;
+	realm.writes++;
+	cell.marks.sender.send();
+	if (tx === undefined) settleRealm(realm);
+}
+
+/** A signal's participant: puts back its value and version. */
+function signalSnapshot<T>(cell: SignalCell<T>): {
+	readonly rollback: () => void;
+} {
+	const { value, version } = cell;
+	return {
+		rollback: () => {
 			cell.value = value;
-			cell.version++;
-			recordWrite({
-				transaction: realm.transaction,
-				notify: () => void cell.marks.sender.send(),
-			});
+			cell.version = version;
 		},
-	});
+	};
 }
 
 /**
@@ -124,11 +135,19 @@ function refresh<T>(cell: MemoCell<T>): { readonly value: T } {
 	if (cell.computing) circularMemo();
 	const { computation, realm } = cell;
 	const { cache } = cell;
+	if (cache !== undefined && !cell.forwarded) {
+		if (computation.attached && computation.colour === "Clean") return cache;
+		if (!computation.attached && cell.validatedAt === realm.writes) {
+			return cache;
+		}
+	}
+	// What follows may change the memo, so a transaction must be able to put it back
+	journalMemo(cell);
 	// Its readers are pulling now, so its next mark must reach them
 	cell.forwarded = false;
 	if (cache === undefined) {
 		const fresh = recompute(cell);
-		if (!computation.attached) cell.validatedAt = realm.transaction.writes;
+		if (!computation.attached) cell.validatedAt = realm.writes;
 		return fresh;
 	}
 	if (computation.attached) {
@@ -139,9 +158,9 @@ function refresh<T>(cell: MemoCell<T>): { readonly value: T } {
 		}
 		return recompute(cell);
 	}
-	if (cell.validatedAt === realm.transaction.writes) return cache;
+	if (cell.validatedAt === realm.writes) return cache;
 	const fresh = sourcesChanged(computation) ? recompute(cell) : cache;
-	cell.validatedAt = realm.transaction.writes;
+	cell.validatedAt = realm.writes;
 	return fresh;
 }
 

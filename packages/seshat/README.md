@@ -64,16 +64,28 @@ assertEquals(notified, []); // and nobody heard about them
 - **A keyed participant snapshots once.** `tx.enlist({ key, participant })`
   calls its factory the first time a key enlists in a transaction, so a
   resource written a thousand times takes one snapshot, and announces once.
+- **A settle hook runs either way.** `tx.onSettle(hook)` runs once the
+  outermost transaction has settled, committed or rolled back, after its
+  commit hooks, with the stack empty; a savepoint's settle hooks move to its
+  parent even when it rolls back. It is cleanup that holds whichever way the
+  transaction ends, and the one registration allowed while a transaction
+  rolls back. `isRollingBack(context)` says whether one is.
 
 ## When participants fail
+
+- **Settle hooks throw:** the rest still run. With nothing else thrown, one
+  throw is rethrown unchanged and several become one
+  `seshat/SettleHooksThrew`; if `transact` was already throwing, any settle
+  hook's throw becomes a `seshat/SettleHooksThrew` that keeps, as
+  `replaced`, the throw it replaced (`settleHooksThrewInfo` reads its info).
 
 - **An undo-log entry throws:** the rest still run, then `transact` panics
   with one `seshat/RollbackFailed`, whose info holds why it was rolling back
   (a `RollbackReason`: `Aborted(err)` or `Panicked(payload)`) and every
-  failure in run order. `isRollbackFailedPanic` recognizes it.
+  failure in run order. `rollbackFailedInfo` reads that info as an `Option`.
 - **A commit hook throws:** the state stays committed and the other hooks
   still run; one throw comes out unchanged, several as one
-  `seshat/CommitHooksThrew` (`isCommitHooksThrewPanic`).
+  `seshat/CommitHooksThrew` (`commitHooksThrewInfo` reads its info).
 - **Misuse panics:** a body that returns a promise (`seshat/AsyncBody`) or
   anything else but a `Result` (`seshat/NotAResult`), each after rolling
   back, a handle used after its transaction settled
@@ -89,6 +101,15 @@ not a global: make one with `transactionContext()` and hand it to every
 participant that should commit and roll back together. A participant finds
 the innermost open transaction with `current(context)`, and the body is
 handed it as `tx`.
+
+## Participants in other packages
+
+seshat imports no resource it can roll back. Packages above it host their
+own adapters and depend on seshat, never the reverse. The first is
+[`@sekhmet/atum`](https://github.com/ben-laird/sekhmet/blob/main/packages/atum/README.md)
+(a prototype): give a realm your context, `realm({ panics, transactions })`,
+and its signals and memos roll back with everything else on the context,
+its effects running once, at the outermost commit.
 
 ## Learn more
 
