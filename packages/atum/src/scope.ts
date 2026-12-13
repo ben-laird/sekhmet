@@ -67,7 +67,9 @@ export function root<T>({
 /**
  * Runs `run` as one transaction: the writes inside it mark their readers at
  * once, so a read inside sees them, but effects wait until the outermost
- * `batch` (or write) returns, and each runs once.
+ * `batch` (or write) returns, and each runs once. If `run` throws, the
+ * batch's effects still run, then the throw reaches the caller; this will
+ * become a rollback of the batch's writes.
  *
  * @template T What `run` returns
  * @param options The realm, and the work to run

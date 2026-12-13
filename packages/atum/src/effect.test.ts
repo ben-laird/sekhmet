@@ -424,3 +424,33 @@ Deno.test("an effect that catches a memo's throw hears the memo recover", () => 
 		"a caught throw should keep the memo as a source, and its recovery should reach the effect",
 	);
 });
+
+Deno.test("a batch whose body throws still runs its effects, then rethrows", () => {
+	// Given: an effect reading a signal
+	const { world } = watchedRealm();
+	const s = signal({ realm: world, initial: 0 });
+	const seen: number[] = [];
+	root({
+		realm: world,
+		run: () => effect({ realm: world, run: () => void seen.push(s.get()) }),
+	});
+
+	// When: a batch writes the signal, then throws
+	assertThrows(
+		() => {
+			batch({
+				realm: world,
+				run: () => {
+					s.set(1);
+					throw new Error("bail");
+				},
+			});
+		},
+		Error,
+		"bail",
+		"the body's throw should reach the caller",
+	);
+
+	// Then: the effect ran for the write anyway
+	assertEquals(seen, [0, 1], "the batch's effect should still run");
+});

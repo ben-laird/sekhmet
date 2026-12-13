@@ -84,7 +84,7 @@ export function begin(transaction: Transaction): void {
 }
 
 /**
- * Closes a level that returned, flushing if it was the outermost.
+ * Closes a level, flushing if it was the outermost.
  *
  * @param transaction The transaction
  */
@@ -94,9 +94,10 @@ export function end(transaction: Transaction): void {
 }
 
 /**
- * Runs `run` one level deeper: {@linkcode begin}, then {@linkcode end} if
- * it returned. A `run` that throws closes its level without flushing, and
- * leaves what it queued for the next flush.
+ * Runs `run` one level deeper: {@linkcode begin}, then {@linkcode end},
+ * whether `run` returned or threw. A throwing `run` still flushes what it
+ * queued when it was the outermost level, then its throw propagates (an
+ * interim rule: a throwing transaction will roll its writes back, #345).
  *
  * @template T What `run` returns
  * @param options The transaction, and the work to run inside it
@@ -110,14 +111,10 @@ export function transact<T>({
 	readonly run: () => T;
 }): T {
 	begin(transaction);
-	let returned = false;
 	try {
-		const value = run();
-		returned = true;
-		return value;
+		return run();
 	} finally {
-		if (returned) end(transaction);
-		else transaction.depth--;
+		end(transaction);
 	}
 }
 

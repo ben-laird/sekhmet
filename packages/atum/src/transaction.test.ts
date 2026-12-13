@@ -154,12 +154,12 @@ Deno.test("a flush past its pass limit drops its queue and panics", () => {
 	);
 });
 
-Deno.test("a level that throws doesn't flush, and leaves its work queued", () => {
+Deno.test("a level that throws still flushes its work, then rethrows", () => {
 	// Given: a level that queues work, then throws
 	const t = transaction(undefined);
 	const log: string[] = [];
 
-	// When: it runs, then a later level returns
+	// When: it runs
 	assertThrows(
 		() => {
 			transact({
@@ -174,11 +174,13 @@ Deno.test("a level that throws doesn't flush, and leaves its work queued", () =>
 		"bail",
 		"the level's throw should propagate",
 	);
-	const afterThrow = [...log];
-	transact({ transaction: t, run: () => {} });
 
-	// Then: the work waited for the next level that returned
-	assertEquals(afterThrow, [], "a level that threw should not flush");
+	// Then: the work ran before the throw reached the caller, and the transaction is idle
+	assertEquals(log, ["a"], "a level that threw should still flush");
 
-	assertEquals(log, ["a"], "the next level should flush the queued work");
+	assertEquals(
+		[t.depth, t.queue.length],
+		[0, 0],
+		"the transaction should be idle after the throw",
+	);
 });
