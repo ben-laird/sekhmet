@@ -17,8 +17,11 @@ VitePress hot-updates the changed pages. Changes settle for 300 ms first, so
 a branch switch or merge assembles once, and changes during an assembly
 queue at most one more (`src/rerun.ts`). Each re-assembly logs one line
 naming what triggered it; a failed one, such as a dead link, logs its errors
-and the server keeps running. Ctrl-C stops VitePress and the watcher, with
-VitePress's exit code.
+and the server keeps running. VitePress reads the sidebar and nav
+(`content/site.json`) only when it starts, so a re-assembly that changes them,
+such as a new page or a new `#` title, restarts VitePress on the same port
+(`src/supervise.ts`). Ctrl-C stops VitePress and the watcher, with
+VitePress's exit code, even mid-restart.
 
 `deno task docs:assemble --check` plans the deployed site and the preview
 without writing either, and `deno task ci` runs it (the Docs Site step). It

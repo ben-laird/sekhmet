@@ -31,6 +31,7 @@ import {
 	COMPOSITIONS_DIR,
 	type ContentChanges,
 	type ContentTree,
+	changesNavigation,
 	DOC_SUFFIX,
 	type DocFile,
 	describePageError,
@@ -207,6 +208,8 @@ export interface Assembly {
 	readonly written: number;
 	/** How many stale files it removed. */
 	readonly removed: number;
+	/** Whether it wrote or removed the navigation, which a running VitePress reads only at startup. */
+	readonly navigationChanged: boolean;
 }
 
 /**
@@ -244,6 +247,7 @@ export async function assemble({
 		pages: site.pages.length,
 		written: changes.write.length,
 		removed: changes.remove.length,
+		navigationChanged: changesNavigation(changes),
 	});
 }
 
