@@ -251,7 +251,12 @@ export function openView(view: unknown): ViewKernel {
   root's factory, and reports what it reached and what was handed to a
   probe. Assert
   `walk.exhausted` is false and that no intrinsic is in `walk.reached` or
-  `walk.handed`.
+  `walk.handed`. It also takes the items of Maps, Sets and other iterables,
+  and `reachSettled` follows promises to what they settle with. Its blind
+  spots: a function that leaks only for particular arguments
+  (`get("kernel")`), anything more than `calls` deep, async iterables, and
+  weak collections; cover those with a forgery test. A package's own test
+  imports it as `@~/tests/support/reach.ts`, not through `mod.ts`.
 - **Forgery:** hand every public function a forged value (a reflected key
   with a probe, spread params, a Proxy). It panics with the package's foreign
   issue, and no probe is called.

@@ -277,3 +277,46 @@ Deno.test("a reach walk calls a method once per argument list, never bare", () =
 		"a method should be called once per argument list, and not again bare",
 	);
 });
+
+Deno.test("a reach walk finds what a Map, a Set or an iterable holds", () => {
+	// Given: capabilities held as a Map's value, a Set's member and an item a
+	// generator yields
+	const inMap = plantedCapability();
+	const inSet = plantedCapability();
+	const yielded = plantedCapability();
+
+	const roots = {
+		map: () => new Map([["kernel", inMap]]),
+		set: () => new Set([inSet]),
+		iterable: () => ({
+			*[Symbol.iterator](): Generator<unknown> {
+				yield yielded;
+			},
+		}),
+	};
+
+	// When: the walk starts from them
+	const walk = reach({ roots });
+
+	// Then: each is reached through the iteration
+	assert(walk.reached.has(inMap), "a Map's values should be reached");
+
+	assert(walk.reached.has(inSet), "a Set's members should be reached");
+
+	assertEquals(
+		walk.reached.get(yielded),
+		"iterable<item 0>",
+		"an iterable's items should be reached, each by its position",
+	);
+});
+
+Deno.test("a finished reach walk is not exhausted", () => {
+	// Given: one small value
+	const roots = { value: () => ({ nested: {} }) };
+
+	// When: the walk runs with room to spare
+	const walk = reach({ roots });
+
+	// Then: it reports that it finished
+	assertFalse(walk.exhausted, "a walk that visited everything should say so");
+});
