@@ -125,3 +125,46 @@ says why each term is shaped the way it is.
   `scheduleFlush` calls it. An effect that writes queues another pass.
 - **Pass limit** (100): how many passes one flush may take. Past it, the
   flush drops its queue and panics with `atum/RunawayFlush`.
+
+## Stores
+
+- **Store** (`store({ realm, initial, label? })`, which returns a
+  `StorePair<T>`, `{ reader, writer }`): a tree of plain data read field
+  by field. A computation reruns only when a field it read changed.
+- **Store reader** (`StoreReader<out T>`, a `SignalReader<StoreView<T>>`):
+  the half that reads a store: `get()` the _view_, `peek()` the
+  _snapshot_, `meta.node()` the store's commit channel.
+- **View** (`StoreView<T>`): the read-only Proxy `reader.get()` returns.
+  Each property read through it inside a computation tracks that (node,
+  key). The view of a node is the same object for the node's whole
+  _lineage_; it is never `===` the node. A write through it panics with
+  `atum/ReaderWrite`.
+- **Snapshot**: the frozen plain data `reader.peek()` returns, the tree as
+  it is now. It never changes, and shares every node an update didn't
+  touch with the snapshot before it.
+- **Node**: one frozen object or array in a store's tree.
+- **Plain data**: what a store holds: primitives, plain objects and dense
+  arrays of own enumerable data properties. Anything else panics with
+  `atum/NotPlainData`.
+- **Clone on entry**: everything given to a store, `initial` and each value
+  assigned into a draft, is validated and copied, so the store shares
+  nothing with the caller.
+- **Store writer** (`StoreWriter<in out T>`): the half that writes a store,
+  with `update(recipe)`. Invariant, since a draft is read and written.
+- **Draft** (`Draft<T>`): the mutable Proxy an update's recipe is handed,
+  live only while the recipe runs (after, `atum/DraftEscaped`). Its first
+  write copies the node, **copy-on-write**, with its ancestors.
+- **Update**: one call of `writer.update(recipe)`, committed as one write:
+  each changed field's readers are marked, and the effects flush once.
+- **Lineage**: a node and the copies updates made of it. A copy keeps its
+  base's _record_: the cells made for its keys and its view. A draft moved
+  within its own container keeps its lineage; placed anywhere else, it is
+  copied, a new lineage.
+- **Field cell**: a value-less cell per (lineage, key), made on the first
+  tracked read and kept while the lineage lives; an update writes it when
+  that key's value changed (a leaf by `Object.is`, a child node by
+  lineage). An object's **keys cell** tracks its set of keys; an array's
+  `length` cell does that job.
+- **Path**: where a value sits, from the root `$`: `$.cart.items[2].qty`.
+  Issue values name paths; a field cell's label is the store's label and
+  the path its node was first read through (`shop.cart.items[2].qty`).

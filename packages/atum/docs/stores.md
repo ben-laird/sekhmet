@@ -1,0 +1,143 @@
+---
+kind: how-to
+---
+
+# Keep nested state in a store
+
+A signal holding an object reruns every reader whenever any part of it
+changes. A store holds the same tree of plain data, but reruns only what
+read a field that changed: the row whose quantity went up, the list whose
+length grew, the total that sums them.
+
+## Read through the view
+
+`store` returns a reader and a writer. `reader.get()` is the **view**, a
+read-only Proxy over the tree. Inside a memo's compute or an effect's run,
+each property read through it tracks just that field.
+
+```ts
+import { effect, realm, root, store } from "@sekhmet/atum";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { assertEquals } from "@std/assert";
+
+const world = realm({ panics: definePanicRuntime() });
+const shop = store({
+	realm: world,
+	initial: { user: { name: "Ada" }, theme: "dark" },
+});
+
+const greetings: string[] = [];
+root({
+	realm: world,
+	run: () => {
+		effect({
+			realm: world,
+			run: () => void greetings.push(`Hi, ${shop.reader.get().user.name}`),
+		});
+	},
+});
+
+shop.writer.update((draft) => {
+	draft.theme = "light"; // nothing read the theme
+});
+shop.writer.update((draft) => {
+	draft.user.name = "Grace";
+});
+
+assertEquals(greetings, ["Hi, Ada", "Hi, Grace"]);
+```
+
+What counts as a read:
+
+- a property, `view.user.name`, tracks that key;
+- `in` tracks the key, even one that isn't there yet, so adding it reruns
+  the reader;
+- `Object.keys`, spread and `for…in` track the object's set of keys; on an
+  array, they and `length` track its length;
+- array methods (`map`, `reduce`, `find`) read through the view, so they
+  track each index and the length they touch;
+- a prototype's key (`map`, `toString`) tracks nothing.
+
+`get()` itself tracks nothing, and a read outside any computation makes
+nothing at all.
+
+## Hand out the snapshot
+
+`reader.peek()` returns the **snapshot**: the tree as plain, frozen data,
+untracked. It never changes, and an update shares every node it didn't
+touch with the snapshot before it, so comparing two snapshots by identity
+tells you what changed. Hand out the snapshot, not the view, to code
+outside the reactive graph: `structuredClone`, a worker, a log.
+
+A view is never `===` its node in the snapshot, and the view of a node is
+the same object on every read, across edits, and when its row moves within
+its list. So a memo returning a row's view, or an effect keyed by one, stays
+put while the row moves.
+
+## Change it through a draft
+
+`writer.update(recipe)` hands the recipe a **draft**: mutate it as if it
+were the value.
+
+```ts
+import { realm, store } from "@sekhmet/atum";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { assertEquals } from "@std/assert";
+
+const world = realm({ panics: definePanicRuntime() });
+const todos = store({
+	realm: world,
+	initial: {
+		list: [
+			{ title: "write", done: false },
+			{ title: "test", done: false },
+		],
+	},
+});
+const before = todos.reader.peek();
+
+todos.writer.update((draft) => {
+	const first = draft.list[0];
+	if (first !== undefined) first.done = true;
+	draft.list.push({ title: "ship", done: false });
+	draft.list.sort((a, b) => Number(a.done) - Number(b.done));
+});
+
+assertEquals(
+	todos.reader.peek().list.map((t) => t.title),
+	["test", "ship", "write"],
+);
+assertEquals(before.list.length, 2, "the old snapshot never changes");
+```
+
+- **Copy-on-write.** The first write to a node copies it, shallowly, with
+  its ancestors; everything else is shared.
+- **One write.** When the recipe returns, the update commits as one change:
+  each field whose value changed marks its readers, and the effects run
+  once, after the whole update. Writing a field and writing it back marks
+  nothing.
+- **Clone on entry.** A value assigned into the draft is validated and
+  cloned, so the store shares nothing with your objects.
+- **Moves.** A row moved within its own list (a reorder, a `splice`) keeps
+  its view. One placed in another list, or a second time in the same one,
+  is copied: its view there is a new object.
+- **The recipe returns nothing**; its return value is ignored. A recipe
+  that throws commits nothing.
+
+## What a store holds
+
+Primitives, plain objects and dense arrays, with own enumerable data
+properties. Anything else panics with `atum/NotPlainData`, whose value
+says where and what: `{ path: "$.cart.at", found: "a Map" }`. That covers
+`Map`, `Set`, `Date`, class instances, functions, symbols, accessors, holes
+in an array and cycles. Parse outside data with a schema first.
+
+## What panics
+
+- `atum/ReaderWrite`: a write through the view (`{ path }`). Write through
+  the writer.
+- `atum/DraftEscaped`: a draft kept and used after its recipe returned,
+  including after an `await`; a recipe is synchronous.
+- `atum/NestedUpdate`: an update of the same store from inside its recipe.
+  Make every change in the one draft.
+- `atum/WriteInMemo`: an update inside a memo's compute, as for a signal.

@@ -288,7 +288,7 @@ each coded `<package>/<Name>`:
 | `schema`   | `schema/UncopyableSubclass`, `schema/SubclassView`, `schema/AsyncGuard`, `schema/InvalidViewKey`, `schema/MissingToIssue`, `schema/InvalidDivisor`, `schema/AmbiguousWords`, `schema/InvalidWord` |
 | `job`      | `job/NonPlainPlan`, `job/UndeclaredGuardRead`, `job/StepAfterFinish`, `job/CleanupAfterDispose`, `job/NotDisposable`                                                                              |
 | `breaker`  | `breaker/InvalidRetryTimes`, `breaker/MissingRecovery`                                                                                                                                            |
-| `atum`     | `atum/RunawayFlush`, `atum/WriteInMemo`, `atum/CircularMemo`, `atum/Unowned`                                                                                                                      |
+| `atum`     | `atum/RunawayFlush`, `atum/WriteInMemo`, `atum/CircularMemo`, `atum/Unowned`, `atum/NotPlainData`, `atum/ReaderWrite`, `atum/DraftEscaped`, `atum/NestedUpdate`                                   |
 | `nun`      | `nun/InvalidDelay`, `nun/InvalidAdvance`, `nun/RunawayTimeline`, `nun/InvalidBatchSize`, `nun/InvalidBatchWait`, `nun/InvalidSnapshotDepth`, `nun/ForgedGraphKey`, `nun/TracerThrew`              |
 | `seshat`   | `seshat/RollbackFailed`, `seshat/CommitHooksThrew`, `seshat/AsyncBody`, `seshat/NotAResult`, `seshat/TransactionSettled`, `seshat/NotInnermost`, `seshat/WriteDuringRollback`                     |
 | `thoth`    | `thoth/InvalidKeep`, `thoth/NotInnermostSpan`                                                                                                                                                     |

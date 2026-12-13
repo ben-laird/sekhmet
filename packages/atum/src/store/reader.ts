@@ -1,0 +1,143 @@
+/**
+ * Internal: a store's read-only views. A view is a Proxy over one record,
+ * the same object for the record's whole life, and each property read
+ * through it inside a computation tracks just that (node, key).
+ *
+ * Its target is a mutable empty shell (`{}` or `[]`), never the frozen
+ * node: Proxy invariants forbid a frozen target's properties from
+ * reading as anything but their own values, and a view hands out child
+ * views. An array's shell keeps `Array.isArray` true, and its one
+ * non-configurable property, `length`, is reported as the shell has it.
+ * Every write panics with `atum/ReaderWrite`, rather than returning
+ * `false`, which would throw an uncoded `TypeError`.
+ *
+ * @module
+ */
+
+import { readerWrite } from "../issues.ts";
+import { childPath, emptyLike, isNode } from "./plain.ts";
+import {
+	recordOf,
+	type StoreKernel,
+	type StoreRecord,
+	trackKey,
+	trackKeys,
+} from "./record.ts";
+
+const { freeze, hasOwn } = Object;
+const { isArray } = Array;
+const { get: reflectGet, has: reflectHas, ownKeys } = Reflect;
+const ProxyConstructor = Proxy;
+
+/**
+ * A record's view, made on first ask.
+ *
+ * @param options The kernel, and the record
+ * @returns Its read-only view
+ */
+export function viewOf({
+	kernel,
+	record,
+}: {
+	readonly kernel: StoreKernel;
+	readonly record: StoreRecord;
+}): object {
+	if (record.view !== undefined) return record.view;
+	const view = new ProxyConstructor(
+		emptyLike(record.current),
+		viewHandler({ kernel, record }),
+	);
+	record.view = view;
+	kernel.views.set(view, record);
+	return view;
+}
+
+/** The traps of one record's view. */
+function viewHandler({
+	kernel,
+	record,
+}: {
+	readonly kernel: StoreKernel;
+	readonly record: StoreRecord;
+}): ProxyHandler<object> {
+	/** What an own key of the node reads as: a leaf, or a child's view. */
+	const child = (key: string): unknown => {
+		const node = record.current;
+		const value: unknown = reflectGet(node, key);
+		if (!isNode(value)) return value;
+		const path = childPath({ path: record.path, key, inArray: isArray(node) });
+		return viewOf({ kernel, record: recordOf({ kernel, node: value, path }) });
+	};
+	/** Panics for a write aimed at `key`, or at the node itself. */
+	const refuse = (key?: string | symbol): never => {
+		if (key === undefined) return readerWrite({ path: record.path });
+		const path = childPath({
+			path: record.path,
+			key,
+			inArray: isArray(record.current),
+		});
+		return readerWrite({ path });
+	};
+	return freeze({
+		get: (_shell: object, key: string | symbol): unknown => {
+			const node = record.current;
+			if (typeof key === "symbol") return reflectGet(node, key);
+			if (hasOwn(node, key)) {
+				trackKey({ kernel, record, key });
+				return child(key);
+			}
+			// A prototype's key (map, toString) is the same for every version
+			if (reflectHas(node, key)) return reflectGet(node, key);
+			trackKey({ kernel, record, key });
+			return undefined;
+		},
+		has: (_shell: object, key: string | symbol): boolean => {
+			const node = record.current;
+			if (typeof key === "symbol") return reflectHas(node, key);
+			if (hasOwn(node, key)) {
+				trackKey({ kernel, record, key });
+				return true;
+			}
+			if (reflectHas(node, key)) return true;
+			trackKey({ kernel, record, key });
+			return false;
+		},
+		ownKeys: (): (string | symbol)[] => {
+			trackKeys({ kernel, record });
+			return ownKeys(record.current);
+		},
+		getOwnPropertyDescriptor: (
+			_shell: object,
+			key: string | symbol,
+		): PropertyDescriptor | undefined => {
+			const node = record.current;
+			if (typeof key === "symbol") return undefined;
+			trackKey({ kernel, record, key });
+			if (key === "length" && isArray(node)) {
+				// As the shell has it: non-configurable, so reported so
+				return {
+					value: node.length,
+					writable: true,
+					enumerable: false,
+					configurable: false,
+				};
+			}
+			if (!hasOwn(node, key)) return undefined;
+			return {
+				value: child(key),
+				writable: false,
+				enumerable: true,
+				configurable: true,
+			};
+		},
+		set: (_shell: object, key: string | symbol): never => refuse(key),
+		defineProperty: (_shell: object, key: string | symbol): never => {
+			return refuse(key);
+		},
+		deleteProperty: (_shell: object, key: string | symbol): never => {
+			return refuse(key);
+		},
+		setPrototypeOf: (): never => refuse(),
+		preventExtensions: (): never => refuse(),
+	});
+}

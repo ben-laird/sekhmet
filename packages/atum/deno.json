@@ -12,7 +12,10 @@
 		"./effect-end/mini/accessors": "./src/effect-end/mini/accessors.ts",
 		"./effect-end/mini/core": "./src/effect-end/mini/core.ts",
 		"./effect-end/mini/predicates": "./src/effect-end/mini/predicates.ts",
-		"./effect-end/mini/unwrap": "./src/effect-end/mini/unwrap.ts"
+		"./effect-end/mini/unwrap": "./src/effect-end/mini/unwrap.ts",
+
+		"./store": "./src/store/mod.ts",
+		"./store/store": "./src/store/store.ts"
 	},
 
 	"imports": {

@@ -561,6 +561,77 @@ per update that changed the tree. No computation reads it in phase 1, so
 it has no listeners; the per-path `meta.nodeAt(select)`, a main
 `Option<GraphNode>`, waits for phase 5.
 
+### Made while building phase 1 (2026-12-13, for the owner to confirm)
+
+Each of S10 to S17 is a first choice made while building, flagged for the
+owner to accept or replace.
+
+#### S10. One overload asserts a node's static type
+
+A view is a Proxy and a node a runtime clone of a `T`, which TypeScript
+can't follow, so something must say "this is a `StoreView<T>`". With no
+`as` cast allowed, one private overload in `src/store/store.ts`,
+`described<T>(value: object): T`, implemented as `(value) => value`
+returning `unknown`, is the one place a store asserts a type, with a
+comment saying why. The alternative, a lying type guard, hides the same
+assertion in a condition.
+
+#### S11. Paths start at `$`
+
+An issue's path reads like JSONPath, from `$`: `$.cart.items[2].qty`,
+`$["odd key"]`, `$[Symbol(s)]`. A cell's label (S8) replaces the `$`
+with the store's label.
+
+#### S12. The comparison walks a written node's cells
+
+The design compares only assigned keys that have a cell. Prepare instead
+compares every cell of each node the recipe wrote (a modified draft),
+which gives the same marks with no per-key bookkeeping in the traps; its
+cost is the written nodes' cell counts, below the copy cost of the same
+nodes for arrays. Unwritten nodes are never compared.
+
+#### S13. A view isn't frozen, and refuses `Object.freeze`
+
+A view's target must stay extensible to report the node's keys (Proxy
+invariants), so `Object.isFrozen(view)` is `false`, and `Object.freeze`,
+`Object.preventExtensions` and `Object.setPrototypeOf` on a view panic
+with `atum/ReaderWrite`, as every write does. Its properties report
+`writable: false, configurable: true`; an array view's `length` reports
+`writable: true, configurable: false`, as its shell has it.
+`structuredClone` can't copy a Proxy: copy the snapshot.
+
+#### S14. A draft refuses what would make a node not plain, at the trap or the commit
+
+At the trap: a symbol key, a non-index key or an invalid length on an
+array, an accessor or a non-enumerable, read-only or non-configurable
+property through `defineProperty`, `Object.freeze` (preventing
+extensions) and a prototype change, each `atum/NotPlainData`. At the
+commit: a hole in an array (a recipe may leave one while it works, as
+long as it is filled by the end) and a draft placed inside itself, also
+`atum/NotPlainData`. Either way nothing commits.
+
+#### S15. A view assigned into a draft copies its node
+
+A store's own view assigned into a draft is copied from its node,
+untracked, rather than through its traps (which would track inside an
+effect); a view of another store goes through the traps like any
+outside value. A row placed through a view loses its identity, as S7's
+copies do.
+
+#### S16. The commit cell ticks for every update that wrote
+
+The commit cell (S9) is written once per update whose recipe wrote
+anything, even when every write was undone (x, then y, then x), since the
+written nodes were copied and the snapshot is a new object. No field cell
+is written then.
+
+#### S17. An update joins the realm before its recipe runs
+
+`update` joins the open transaction before the recipe runs (P17's "realm
+first"), so an update during a rollback panics with
+`seshat/WriteDuringRollback` even if it would change nothing, and the
+realm's rollback runs after the store's.
+
 ## Seams for later
 
 - **Transactions (#345).** `src/transaction.ts` is the seshat adapter
@@ -593,3 +664,8 @@ it has no listeners; the per-path `meta.nodeAt(select)`, a main
 - Phase 5: a throwing memo caching `Panicked`, reported once.
 - Phase 6: `hold`, `changes`, and the benchmark that decides whether a
   lifetime-free low-level nun export is needed.
+- Stores (#359), after phases 1 and 2 (`update`, and transactions): `set`
+  and `reconcile` (phase 3), moves across containers (phase 4), the
+  access-tier reach walk and `meta.nodeAt` (phase 5), thoth tracing
+  (phase 6), and the benchmark against a signal with memo selectors, cell
+  retirement, `Map`/`Set` and opaque leaves (phase 7).

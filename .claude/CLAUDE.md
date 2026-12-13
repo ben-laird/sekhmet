@@ -133,10 +133,22 @@ Packages (`packages/`):
   queue on rollback, so an `Err` or a throw leaves no trace and runs no
   effect. `batch` is a `transact` on the realm's context that returns its
   body's value and rolls back on a throw; an effect's first run joins an
-  open transaction (a rollback disposes the effect) or holds the flush. Its panics
+  open transaction (a rollback disposes the effect) or holds the flush. A
+  `store({ realm, initial, label? })` (#359, `@sekhmet/atum/store`,
+  re-exported from the root) holds a tree of plain data read field by
+  field, returning `{ reader, writer }`: `reader.get()` is a read-only
+  Proxy view whose property reads track one (node, key) cell each, made on
+  the first tracked read and keyed by node lineage, `reader.peek()` the
+  frozen snapshot, `reader.meta.node()` the commit channel; the invariant
+  `StoreWriter<in out T>`'s `update(recipe)` mutates a copy-on-write
+  `Draft`, cloning what's assigned in, then commits pure-then-applied
+  under a hold (one flush), enlisting each moved record and changed cell
+  in an open transaction (`set` and `reconcile` are phase 3). Its panics
   carry issues: `atum/RunawayFlush`, `atum/WriteInMemo`,
-  `atum/CircularMemo` and `atum/Unowned`. Its decision record is
-  `docs/decisions/atum.md`
+  `atum/CircularMemo`, `atum/Unowned`, and the store's
+  `atum/NotPlainData` (`{ path, found }`), `atum/ReaderWrite`
+  (`{ path }`), `atum/DraftEscaped` and `atum/NestedUpdate`. Its decision
+  record is `docs/decisions/atum.md`
 - `@sekhmet/breaker` (prototype, `"publish": false`): a circuit breaker on
   `@sekhmet/machine`: `Closed({ failures, era })`, `Open(since)`,
   `HalfOpen(trials)`, with the trip rule, probe rule and clock as

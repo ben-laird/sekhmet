@@ -75,3 +75,12 @@ export {
 	type SignalWriter,
 	signal,
 } from "./src/signal.ts";
+export {
+	type Draft,
+	type StoreOptions,
+	type StorePair,
+	type StoreReader,
+	type StoreView,
+	type StoreWriter,
+	store,
+} from "./src/store/mod.ts";

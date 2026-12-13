@@ -4,7 +4,9 @@
 > [#342](https://github.com/ben-laird/sekhmet/issues/342). Phases 1 to 3 are
 > built: the realm, signals, lazy memos, effects, `batch` and owners,
 > dynamic dependencies, and writes take part in `@sekhmet/seshat` transactions
-> ([#345](https://github.com/ben-laird/sekhmet/issues/345)).
+> ([#345](https://github.com/ben-laird/sekhmet/issues/345)). Stores, read
+> field by field, are being built in
+> [#359](https://github.com/ben-laird/sekhmet/issues/359): `update` is.
 
 Fine-grained reactivity, in the style of SolidJS, built from a graph of
 [`@sekhmet/nun`](https://github.com/ben-laird/sekhmet/blob/main/packages/nun/README.md) nodes. In Egyptian myth Atum rises out of
@@ -26,6 +28,8 @@ needs.
   now, so `a.get()` subscribes with no module-level state.
 - A **transaction** makes writes tentative: reads see them, effects wait,
   and a rollback puts every signal and memo back as if nothing happened.
+- A **store** holds a tree of plain data, and reruns only what read a field
+  that changed.
 
 ## Example
 
@@ -140,6 +144,79 @@ assertEquals(out, Err("too big"));
 assertEquals([a.reader.peek(), b.reader.peek()], [1, 2]);
 ```
 
+## Stores
+
+A **store** is a tree of plain data read field by field
+([#359](https://github.com/ben-laird/sekhmet/issues/359)). Where a signal
+holding an object reruns every reader on any change, a store reruns only
+what read a field that changed. `store({ realm, initial, label? })` returns
+a `StorePair<T>`, `{ reader, writer }`:
+
+- `reader.get()` returns a read-only **view**, a Proxy: each property read
+  through it inside a memo or an effect tracks just that field, and the
+  view of a node is the same object across edits and moves within its
+  list. `reader.peek()` returns the frozen **snapshot**, plain data safe to
+  hand out, sharing every node an update didn't touch with the snapshot
+  before it.
+- `writer.update((draft) => { … })` changes the tree through a
+  copy-on-write **draft**: mutate it as if it were the value (assign,
+  `delete`, `push`, `splice`), and the update commits as one write, so its
+  effects run once.
+
+```ts
+import { effect, memo, realm, root, store } from "@sekhmet/atum";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { assertEquals } from "@std/assert";
+
+const world = realm({ panics: definePanicRuntime() });
+const cart = store({
+	realm: world,
+	initial: {
+		items: [
+			{ name: "book", qty: 1, cents: 2000 },
+			{ name: "pen", qty: 2, cents: 150 },
+		],
+	},
+});
+const total = memo({
+	realm: world,
+	compute: () => {
+		return cart.reader.get().items.reduce((sum, i) => sum + i.qty * i.cents, 0);
+	},
+});
+
+const books: number[] = [];
+root({
+	realm: world,
+	run: () => {
+		effect({
+			realm: world,
+			run: () => void books.push(cart.reader.get().items[0]?.qty ?? 0),
+		});
+	},
+});
+
+cart.writer.update((draft) => {
+	const pen = draft.items[1];
+	if (pen !== undefined) pen.qty += 1;
+});
+
+assertEquals(total.get(), 2450);
+assertEquals(
+	books,
+	[1],
+	"the book's row didn't change, so its effect didn't run",
+);
+```
+
+A store holds plain data only: primitives, plain objects and dense
+arrays. Everything given to it, `initial` and every value assigned into a
+draft, is validated and cloned, and anything else panics with
+`atum/NotPlainData`. The how-to
+[Keep nested state in a store](./docs/stores.md) shows each part. The
+whole-value `set(next)` and the keyed `reconcile({ value, key })` come
+in a later phase.
+
 ## Ubiquitous language
 
 The package's terms, from _realm_ and _mark_ to _color_ and _flush_, are
@@ -147,16 +224,17 @@ defined in its [glossary](./docs/glossary.md).
 
 ## API
 
-| Export                                             | Does                                                                                                                                                                                                                                                                      |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `realm({ panics, scheduleFlush?, transactions? })` | a new reactive world; effect bodies run under `panics`; `scheduleFlush(flush)` defers each flush (synchronous when absent); its writes join the seshat `transactions` context, a private one when absent; `transactions()` returns it                                     |
-| `signal({ realm, initial, equals?, label? })`      | a `SignalPair<T>`, `{ reader, writer }`: a `SignalReader<T>` (`get()` tracked, `peek()` untracked, `meta.node()` its cell's node in nun's event graph) and a `SignalWriter<T>` (`set(value)`, `update(step)`); an `equals` value (`Object.is` by default) changes nothing |
-| `memo({ realm, compute, equals?, label? })`        | a lazy `SignalReader<T>`; `compute(previous)` gets an `Option` of its last value; a recompute to an equal value keeps the version, so its readers don't run; it subscribes to its sources only while something tracks it, and keeps its cache                             |
-| `effect({ realm, run })`                           | an `Effect` owned by the owner now; `run({ onCleanup })` runs at once, then once per change; `lifetime()` disposes it; `ended` dispatches `Disposed()` or `Panicked(payload)`                                                                                             |
-| `root({ realm, run })`                             | runs `run(lifetime)` untracked, as the owner of the effects it makes; returns `{ value, lifetime }`                                                                                                                                                                       |
-| `batch({ realm, run })`                            | one transaction on the realm's context: writes mark at once, effects wait for the outermost commit; returns `run`'s value; a throw rolls the writes back and rethrows                                                                                                     |
-| `untrack({ realm, read })`                         | reads that make no source of the computation running now                                                                                                                                                                                                                  |
-| `EffectEnd` (`@sekhmet/atum/effect-end`, and mini) | how an effect ended: `Disposed()` or `Panicked(payload)`, structured like `Option`                                                                                                                                                                                        |
+| Export                                                           | Does                                                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `realm({ panics, scheduleFlush?, transactions? })`               | a new reactive world; effect bodies run under `panics`; `scheduleFlush(flush)` defers each flush (synchronous when absent); its writes join the seshat `transactions` context, a private one when absent; `transactions()` returns it                                     |
+| `signal({ realm, initial, equals?, label? })`                    | a `SignalPair<T>`, `{ reader, writer }`: a `SignalReader<T>` (`get()` tracked, `peek()` untracked, `meta.node()` its cell's node in nun's event graph) and a `SignalWriter<T>` (`set(value)`, `update(step)`); an `equals` value (`Object.is` by default) changes nothing |
+| `memo({ realm, compute, equals?, label? })`                      | a lazy `SignalReader<T>`; `compute(previous)` gets an `Option` of its last value; a recompute to an equal value keeps the version, so its readers don't run; it subscribes to its sources only while something tracks it, and keeps its cache                             |
+| `effect({ realm, run })`                                         | an `Effect` owned by the owner now; `run({ onCleanup })` runs at once, then once per change; `lifetime()` disposes it; `ended` dispatches `Disposed()` or `Panicked(payload)`                                                                                             |
+| `root({ realm, run })`                                           | runs `run(lifetime)` untracked, as the owner of the effects it makes; returns `{ value, lifetime }`                                                                                                                                                                       |
+| `batch({ realm, run })`                                          | one transaction on the realm's context: writes mark at once, effects wait for the outermost commit; returns `run`'s value; a throw rolls the writes back and rethrows                                                                                                     |
+| `untrack({ realm, read })`                                       | reads that make no source of the computation running now                                                                                                                                                                                                                  |
+| `store({ realm, initial, label? })` (also `@sekhmet/atum/store`) | a `StorePair<T>`: a `StoreReader<T>` (`get()` the read-only view, tracked per field; `peek()` the frozen snapshot; `meta.node()` the commit channel) and a `StoreWriter<T>` (`update(recipe)` through a copy-on-write `Draft<T>`)                                         |
+| `EffectEnd` (`@sekhmet/atum/effect-end`, and mini)               | how an effect ended: `Disposed()` or `Panicked(payload)`, structured like `Option`                                                                                                                                                                                        |
 
 Misuse panics with an issue as the cause:
 
@@ -165,6 +243,11 @@ Misuse panics with an issue as the cause:
 - `atum/Unowned`: an effect was made outside a `root` or an effect's run.
 - `atum/RunawayFlush`: a flush ran 100 passes with effects still queued,
   as when an effect writes a signal it reads without converging.
+- `atum/NotPlainData`: a store was given something other than plain data
+  (`{ path, found }`, such as `{ path: "$.at", found: "a Map" }`).
+- `atum/ReaderWrite`: a store's read-only view was written (`{ path }`).
+- `atum/DraftEscaped`: a draft was used after its recipe returned.
+- `atum/NestedUpdate`: a store was updated from its own update's recipe.
 
 ## Not yet
 
@@ -181,6 +264,10 @@ benchmark. Until then:
   realm.
 - **A memo that throws** runs its compute again on the next read; one that
   throws while a reader checks it runs again when that reader reruns.
+- **Stores** (#359) have only `update` so far: `set` and `reconcile` come
+  next. A row moved to another list in a draft is copied, losing its view's
+  identity; a store's cells are never cleaned up while their node lives;
+  and it holds no `Map`, `Set` or class instance.
 
 ## Design record
 
