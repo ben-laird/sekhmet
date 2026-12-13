@@ -340,7 +340,8 @@ as they are: cancellation, round trip, realistic, toward and towards.
 
 `deno task ci` checks spelling with the readiness check `american-english`
 (`scripts/ci/src/readiness/american-english.ts`). It reads every `.ts` and
-`.md` file the gate reads, and flags each British spelling from its word
+`.md` file the gate reads, the agent docs' markdown in `.claude/` included
+(`CLAUDE.md`, `patterns.md`, `templates.md`, `rules/`), and flags each British spelling from its word
 list, matched whole and case-insensitively, with the American form to write
 instead. It splits identifiers into words first, so a British word inside
 `camelCase` or `SCREAMING_SNAKE_CASE` is caught, while a longer word that
@@ -352,7 +353,8 @@ center, license, catalog, gray, while, among, learned and spelled, plus
 the British form of the idiom "the other way around".
 
 - **Not checked:** `CHANGELOG.md` files (release history), files in
-  dot-directories (`.scratch/`, agent worktrees), `playground/`, the
+  dot-directories other than `.claude/` (`.scratch/`, `.git/`), agent
+  worktrees (`.claude/worktrees/`), `playground/`, the
   assembled docs site (`scripts/docs-site/content/`), and the check's own
   word list and test, which name British forms on purpose.
 - **Pending:** `packages/nun`, `packages/atum` and `packages/seshat` are

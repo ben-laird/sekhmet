@@ -297,17 +297,26 @@ const SKIPPED_ROOTS: readonly string[] = [
 const SKIPPED_NAMES: ReadonlySet<string> = new Set(["CHANGELOG.md"]);
 
 /**
+ * The one dot-directory checked: the checked-in agent docs at the root,
+ * all but each agent's own checkout of the repo under its `worktrees/`.
+ */
+const AGENT_DOCS = { dir: ".claude/", worktrees: ".claude/worktrees/" };
+
+/**
  * Whether the check reads a file: every `.ts` and `.md` file except release
- * history (`CHANGELOG.md`), files in a dot-directory (`.scratch/`, agent
- * worktrees), `playground/`, the assembled docs site, the
- * {@linkcode WORD_LIST_FILES} and the {@linkcode PENDING_PASS} directories.
+ * history (`CHANGELOG.md`), files in a dot-directory other than the root
+ * `.claude/` (`.scratch/`, `.git/`), agent worktrees (`.claude/worktrees/`),
+ * `playground/`, the assembled docs site, the {@linkcode WORD_LIST_FILES}
+ * and the {@linkcode PENDING_PASS} directories.
  */
 export function isAmericanEnglishCheckedPath(path: string): boolean {
 	if (!path.endsWith(".ts") && !path.endsWith(".md")) return false;
+	if (path.startsWith(AGENT_DOCS.worktrees)) return false;
 	const segments = path.split("/");
 	const name = segments.at(-1) ?? path;
 	if (SKIPPED_NAMES.has(name)) return false;
-	if (segments.some((segment) => segment.startsWith("."))) return false;
+	const inRepo = path.startsWith(AGENT_DOCS.dir) ? segments.slice(1) : segments;
+	if (inRepo.some((segment) => segment.startsWith("."))) return false;
 	if (SKIPPED_ROOTS.some((root) => path.startsWith(root))) return false;
 	if (WORD_LIST_FILES.has(path)) return false;
 	return !PENDING_PASS.some(({ dir }) => path.startsWith(`${dir}/`));
