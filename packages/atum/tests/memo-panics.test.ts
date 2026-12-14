@@ -13,6 +13,7 @@
  */
 
 import {
+	batch,
 	type Effect,
 	eagerMemo,
 	effect,
@@ -316,6 +317,34 @@ Deno.test("a rollback puts back a memo's cached value, over a panic in the trans
 		computedBefore,
 		"the restored value needs no recompute",
 	);
+});
+
+Deno.test("a panic first computed inside an aborted batch is computed and reported again", () => {
+	// Given: a ratio over a zero divisor, never read
+	const { world, reports } = countedWorld();
+	const divisor = signal({ realm: world, initial: 0 });
+	const { ratio, calls } = countedRatio({ world, divisor: divisor.reader });
+
+	// When: its first read is inside a batch, whose rethrow aborts it, then it is read again
+	let inside: unknown;
+	try {
+		batch({ realm: world, run: () => ratio.get() });
+	} catch (thrown: unknown) {
+		inside = thrown;
+	}
+	const after = thrownBy(ratio);
+
+	// Then: the rollback put it back uncomputed, so the read computed and reported a new panic
+	assert(
+		inside instanceof Panic && after instanceof Panic,
+		"both reads should panic",
+	);
+
+	assert(inside !== after, "the panic inside should not survive the rollback");
+
+	assertEquals(calls.count, 2, "the read after should compute again");
+
+	assertEquals(reports, [inside, after], "each panic should be reported once");
 });
 
 Deno.test("a rollback puts back a memo's cached panic, the very same one", () => {

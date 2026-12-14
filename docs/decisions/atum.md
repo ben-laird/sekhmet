@@ -619,6 +619,11 @@ caught it first. A throw that escapes the boundary itself (a hook that
 throws while reporting, `panic/HookFailure`) isn't cached: the memo keeps
 P8's state (`Dirty`, no cache), and the throw propagates.
 
+One exception to "reported once", by the owner's decision (P33): a panic
+first computed inside a transaction that rolls back is computed and
+reported again by the next read, since the rollback puts the memo back as
+it was, uncomputed.
+
 ### P28. Entering `Panicked` ticks the version; the very same panic doesn't (for the owner to confirm)
 
 - **Value → panic ticks,** so every reader holding the old version reruns
@@ -697,6 +702,20 @@ fixes the self-read but leaves the second memo of a two-memo cycle with no
 edge to the first, so it would serve its panic forever after the cycle
 broke.
 
+### P33. A rollback restores a memo exactly, even a panic that didn't depend on it (owner, 2026-12-13)
+
+Found in review (2026-12-13): a memo first read inside a `batch` computes
+and caches its panic there; the rethrow aborts the batch, and the rollback
+restores the memo's snapshot (P17), taken before the read: never
+computed. So the next read computes again and reports a second, different
+`Panic`, though the panic depended on nothing the transaction wrote. The
+owner's decision (2026-12-13): keep the snapshot rule and document it. A
+rollback restores every memo it touched exactly; a memo can't tell which
+of its changes a rollback should keep without a per-change dependency
+check, which is cost and a second rule. `tests/memo-panics.test.ts` pins
+it ("a panic first computed inside an aborted batch is computed and
+reported again").
+
 ### Lazy memos, transactions and stores
 
 No new mechanism. A detached memo validates its cached panic by the write
@@ -705,7 +724,10 @@ rethrows the same panic; after one of its sources changed, it recomputes,
 so it never serves a stale panic or a stale value. A transaction's memo
 snapshot (P17) already holds the cache, so a rollback puts back a value
 over a tentative panic, or the very same panic object over a tentative
-value, with no recompute. A memo over a store view caches a panic as over
+value, with no recompute. By the same rule it puts back a memo that was
+never computed (P33): a panic first computed inside a rolled-back
+transaction is gone after it, and the next read computes and reports it
+again, a new `Panic`. A memo over a store view caches a panic as over
 a signal, and a change to a field it didn't read recomputes nothing.
 
 ## Store (#359)

@@ -249,7 +249,9 @@ every read after that, `peek()` included, rethrows that very `Panic`
 (a foreign throw is its `cause`) without computing again, until one of
 its sources changes. An effect that reads it ends `Panicked` with it, and
 its siblings keep running; one that catches the throw stays, and hears
-the memo recover.
+the memo recover. A rollback puts a memo back exactly as it was, so a panic
+first computed inside a transaction that rolls back is computed, and
+reported, again by the next read.
 
 Misuse panics with an issue as the cause:
 
