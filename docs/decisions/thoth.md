@@ -12,7 +12,8 @@ graph looks like now, and what went wrong. The owner fixed its frame (a
 trace as data, an opt-in tracer passed in that costs nothing when absent, a
 new package, no module-level state, and #344's rule of representations,
 never access) and decided four of its questions the same day; the rest are
-built as the design recommended and listed in T5 for the owner to confirm.
+built as the design recommended and listed in T5; the owner confirmed
+them, and T6 to T9, on 2026-12-14 (#373).
 Decisions are numbered in the order they were made; a later one that
 replaces an earlier one marks it _superseded_ and links its successor.
 
@@ -98,7 +99,9 @@ Later runs: atum's protocol (phase 4), transactions and failures with
 seshat's rollback reason (phase 5), the detectors (phase 6), and values and
 time (phase 7).
 
-## T5. Built as the design recommended, for the owner to confirm
+## T5. Built as the design recommended, confirmed by the owner
+
+_Every choice below, and those flagged in T6 to T9, confirmed by the owner (2026-12-14, #373)._
 
 _Built 2026-12-13 (#356)._ The owner asked for these to be built as the
 design recommends and flagged here:
@@ -120,7 +123,7 @@ The fixes after the phase 0-3 review (2026-12-13) settled four questions
 with the owner (nun drives spans itself, a throwing tracer is isolated
 and reported, quiet is per recorder with an optional scheduler, and
 records freeze all the way down) and built these choices the owner
-hasn't decided; each is _for the owner to confirm_:
+hadn't decided; each is confirmed by the owner (2026-12-14, #373):
 
 - **`Sent` stays a span,** now driven by nun with `begin` and `end`
   (nun R31), not an instant.
@@ -143,8 +146,7 @@ hasn't decided; each is _for the owner to confirm_:
 
 ## T6. Each record family is an enum where it is emitted; the envelope is plain data around it
 
-_Built 2026-12-13 (#356, phase 1), settling T2's open part; for the owner
-to confirm._
+_Built 2026-12-13 (#356, phase 1), settling T2's open part; confirmed by the owner (2026-12-14, #373)._
 
 - **A family's enum lives in the package that builds it.** nun's records
   are `NunRecord`, in nun (`@sekhmet/nun/trace-record`), since nun's
@@ -195,7 +197,7 @@ _Built 2026-12-13 (#356, phase 1)._
   An `end` that names a span other than the innermost open one panics
   with `thoth/NotInnermostSpan` and records nothing, so a caller holding
   the public `tracer` can't unbalance the stack nun's spans nest on.
-  _For the owner to confirm._
+  _Confirmed by the owner (2026-12-14, #373)._
 - **`keep`** drops the oldest events past it (T5's ring buffer); a `keep`
   that is not a whole number of at least 1 panics with
   `thoth/InvalidKeep`, as nun's bounds do (nun R25). It is a real ring
@@ -207,8 +209,7 @@ _Built 2026-12-13 (#356, phase 1)._
 
 ## T8. Consumers hear the trace when the graph is quiet
 
-_Built 2026-12-13 (#356, phase 2), as T5's recommendation; for the owner
-to confirm._
+_Built 2026-12-13 (#356, phase 2), as T5's recommendation; confirmed by the owner (2026-12-14, #373)._
 
 - **`trace.receiver()`** hands out a new main nun `Receiver<TraceEvent>`
   on each call, over an untraced channel of the recorder's, in order.
@@ -271,12 +272,12 @@ to confirm._
   receiver `receiver()` returns is a view of the recorder's own,
   untraced channel, whose values are trace events, so it leads to no node
   of the traced graph. Read T3's rule as "no access to the traced graph";
-  for the owner to confirm.
+  confirmed by the owner (2026-12-14, #373).
 
 ## T9. The topology as trace records; `graph` and `idOf`
 
 _Built 2026-12-13 (#356, phase 3): #344's deferred option C, a live
-topology stream, as trace records; for the owner to confirm._
+topology stream, as trace records; confirmed by the owner (2026-12-14, #373)._
 
 - **nun emits where its kernel records a link** (nun R31, amended): a
   node opens with `Opened`; as an operator's observer attaches to a
@@ -307,8 +308,8 @@ topology stream, as trace records; for the owner to confirm._
   building handles nobody asked for), or a lookup through nun internals
   (a module-level map, which nun's stateless rule forbids, or a symbol on
   the handle, which T3 forbids on inspection outputs). `identify` is
-  optional, so a tracer that never maps handles leaves it out. For the
-  owner to confirm.
+  optional, so a tracer that never maps handles leaves it out. Confirmed
+  by the owner (2026-12-14, #373).
 - **`identify` is open to anyone holding the `tracer`** (write side,
   accepted): the `tracer` `tracing()` returns is public, so a caller can
   call `identify` with a handle and a false subject id and poison
