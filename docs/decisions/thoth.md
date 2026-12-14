@@ -182,9 +182,9 @@ _Built 2026-12-13 (#356, phase 1)._
 
 - **`tracing({ panics, keep?, scheduler? })` returns `{ tracer, trace }`** (T5). The
   `tracer` is a frozen object of `open`, `fact`, `begin`, `end` and
-  `identify`; the `trace` a frozen object of `events()`, `mark(label)`
-  and `since(mark)`. Neither is a `Struct`, so neither has params to
-  reach.
+  `identify`; the `trace` a frozen object of `events()`, `mark(label)`,
+  `since(mark)`, `receiver()` (T8) and `idOf(handle)` (T9). Neither is a
+  `Struct`, so neither has params to reach.
 - **Ids are dense from 1, per recorder** (T5): events in one sequence,
   subjects in another, both in timeline order.
 - **`parent` is the innermost open span** as the event is recorded; a
