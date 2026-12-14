@@ -10,8 +10,8 @@ import { sourceViews } from "./source.ts";
 /** A package file with no allowance. */
 const PLAIN_FILE = "packages/vow/src/a.ts";
 
-/** A file allowed one legacy cast. */
-const ALLOWED_FILE = "packages/enum/src/core/mini/exit.ts";
+/** The file holding the one sanctioned cast. */
+const SANCTIONED_FILE = "packages/atum/src/store/kernel.ts";
 
 /** The lines of each cast in `text`. */
 function lines(text: string): number[] {
@@ -70,24 +70,24 @@ Deno.test("checkAsCasts reports each cast in a file over its allowance", () => {
 });
 
 Deno.test("checkAsCasts accepts an allowance met exactly, and flags one undershot", () => {
-	// Given: a file allowed one cast, with that cast, and with none
-	const allowed = LEGACY_CASTS.find(({ file }) => file === ALLOWED_FILE);
+	// Given: the sanctioned file with its one cast, and with none
+	const allowed = SANCTIONED_CASTS.find(({ file }) => file === SANCTIONED_FILE);
 	const one = "function f<T>(v: object): T {\n\treturn v as T;\n}";
 	const none = "function f(v: object): object {\n\treturn v;\n}";
 
 	// When: checking each
 
 	// Then: the met allowance passes; the undershot one is stale
-	assertEquals(allowed?.count, 1, "the file should be allowed one cast");
+	assertEquals(allowed?.count, 1, "the sanctioned file should allow one cast");
 
 	assertEquals(
-		found({ path: ALLOWED_FILE, text: one }),
+		found({ path: SANCTIONED_FILE, text: one }),
 		[],
 		"a file meeting its allowance should pass",
 	);
 
 	assertEquals(
-		found({ path: ALLOWED_FILE, text: none }),
+		found({ path: SANCTIONED_FILE, text: none }),
 		["- the file is allowed 1 `as` cast(s) but has 0"],
 		"a file under its allowance should report it stale",
 	);

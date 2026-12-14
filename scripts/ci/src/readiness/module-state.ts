@@ -3,10 +3,20 @@ import { lineAt, type SourceViews } from "./source.ts";
 
 /**
  * The source directories whose modules must hold no module-level mutable
- * state: a schema is described by its own params, never by a registry.
- * Test files are exempt.
+ * state: a schema is described by its own params, never by a registry, and
+ * a nun graph by the values it is built from, never by a realm default,
+ * an atum graph by its realm, never by a module-global listener, and a
+ * seshat transaction stack by the context value that holds it, and a
+ * thoth trace by the recorder `tracing()` returns. Test files
+ * are exempt.
  */
-export const STATELESS_ROOTS: readonly string[] = ["packages/schema/src"];
+export const STATELESS_ROOTS: readonly string[] = [
+	"packages/atum/src",
+	"packages/nun/src",
+	"packages/schema/src",
+	"packages/seshat/src",
+	"packages/thoth/src",
+];
 
 /** The constructors whose instances are mutable registries or holders. */
 const MUTABLE_CONSTRUCTORS: readonly string[] = [
@@ -118,7 +128,7 @@ export function checkModuleState({
 			check: "module-state",
 			file: path,
 			line: lineAt({ text, index: at.index }),
-			message: `${what} (${at.name}) is module-level mutable state; carry it in a value (a schema's params) instead`,
+			message: `${what} (${at.name}) is module-level mutable state; carry it in a value (a schema's params, a nun node) instead`,
 		}));
 }
 

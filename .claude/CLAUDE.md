@@ -46,7 +46,7 @@ CI_AI=true deno task ci
 #   spellings in every .ts and .md file, .claude/ docs included
 #   (american-english),
 #   README/JSDoc import specifiers, no module-level mutable
-#   state in schema source, no todo from @sekhmet/workflow in package
+#   state in atum, nun, schema, seshat and thoth source, no todo from @sekhmet/workflow in package
 #   source, no `as` cast in package source beyond the ones
 #   scripts/ci/src/readiness/as-casts.ts lists (as-casts) (known failures: scripts/ci/src/readiness/allowlisted.ts;
 #   after a migration, `deno task readiness:ratchet` drops fixed entries)
@@ -107,6 +107,63 @@ collection. The workspace is defined in the root `deno.json` with packages under
 
 Packages (`packages/`):
 
+- `@sekhmet/atum` (prototype, `"publish": false`): fine-grained,
+  SolidJS-style reactivity built from a graph of `@sekhmet/nun` nodes. A
+  `realm({ panics, scheduleFlush?, transactions? })` holds what Solid keeps
+  in module globals (the reader now, the owner now, the queue of effects),
+  so `a.get()` tracks with no module state. `signal` (returns `{ reader, writer }`, as
+  nun's `channel` does: a covariant `SignalReader` with `get`/`peek` and a
+  contravariant `SignalWriter` with `set`/`update`), lazy `memo` (a
+  `SignalReader`; detached when
+  unobserved, keeping its cache and the versions it saw, and attached
+  again by the next tracked read), `eagerMemo` (a
+  `SignalReader` kept warm: owned like an effect, attached while its owner
+  lives, refreshed at each flush after a change, a lazy memo once its
+  owner ends; P26), `effect` (owned
+  by a `root` or another effect's run; `onCleanup` per run; ends
+  `Disposed` or `Panicked`, isolated, through `ended`, a `DispatchSignal`
+  of `EffectEnd`, a main/mini feature at `@sekhmet/atum/effect-end`),
+  `batch` and `untrack`. A reader's read-only `meta.node()` is its cell's
+  nun `GraphNode` (each computation reading it is a `Subscriber()`
+  listener), and `signal`/`memo` take an optional `label`; atum keeps its
+  own source map (`src/edges.ts`). A write pushes `void` marks down nun edges (an
+  edge is a nun subscription); reads pull to validate (Clean/Check/Dirty),
+  so a diamond runs its effect once per change. A memo whose compute
+  throws caches the panic (a `Settled` record's `Panicked`, `src/cell.ts`),
+  reported once by the realm's boundary; every read, `peek` included,
+  rethrows that same `Panic` without recomputing, until a source changes
+  (phase 5, P27 to P31). Effects flush when a write
+  outside any transaction returns, or the outermost transaction commits,
+  capped at 100 passes, running each queued owner before the effects it
+  owns (P25; a child's own run never comes before a queued owner's
+  re-run that replaces it). atum hosts its own `@sekhmet/seshat` adapter
+  (`src/transaction.ts`): writes join the realm's context (passed as
+  `transactions`, or a private one, read with `realm.transactions()`), and under a transaction a write
+  enlists its cell (`{ value, version }`), a memo, before a mark or a
+  refresh, its cache, version, color and sources, a marked effect its color and queued flag, a new
+  subscription an undo entry that closes it, while closes wait for the
+  commit; the realm's own participant flushes on commit and trims the
+  queue on rollback, so an `Err` or a throw leaves no trace and runs no
+  effect. `batch` is a `transact` on the realm's context that returns its
+  body's value and rolls back on a throw; an effect's first run joins an
+  open transaction (a rollback disposes the effect) or holds the flush. A
+  `store({ realm, initial, label? })` (#359, `@sekhmet/atum/store`,
+  re-exported from the root) holds a tree of plain data read field by
+  field, returning `{ reader, writer }`: `reader.get()` is a read-only
+  Proxy view whose property reads track one (node, key) cell each, made on
+  the first tracked read and keyed by node lineage, `reader.peek()` the
+  frozen snapshot, `reader.meta.node()` the commit channel; the invariant
+  `StoreWriter<in out T>`'s `update(recipe)` mutates a copy-on-write
+  `Draft`, cloning what's assigned in, then commits pure-then-applied
+  under a hold (one flush), enlisting each moved record and changed cell
+  in an open transaction (`set` and `reconcile` are store phase 3). Its panics
+  carry issues: `atum/RunawayFlush`, `atum/WriteInMemo`,
+  `atum/CircularMemo`, `atum/Unowned` (an effect or eager memo with no
+  owner), and the store's
+  `atum/NotPlainData` (`{ path, found }`), `atum/ReaderWrite`
+  (`{ path }`), `atum/DraftEscaped`, `atum/NestedUpdate` and
+  `atum/AsyncRecipe`. Its decision
+  record is `docs/decisions/atum.md`
 - `@sekhmet/breaker` (prototype, `"publish": false`): a circuit breaker on
   `@sekhmet/machine`: `Closed({ failures, era })`, `Open(since)`,
   `HalfOpen(trials)`, with the trip rule, probe rule and clock as
@@ -203,6 +260,94 @@ Packages (`packages/`):
   `docs/decisions/machine.md`
 - `@sekhmet/matrix`: `matrix()` builds the Cartesian product of value arrays for
   parameterized tests
+- `@sekhmet/nun` (prototype, `"publish": false`): synchronous push streams
+  inside one realm. One kernel node (the Nun, never exported) delivers a
+  `Signal<T, R = Ending>` (`Next(T) | Ended(Outcome<R>)`, `Next` primary,
+  Option-style, main/mini; `Ending` is `Done | Closed({ by })`) in order
+  through a trampoline; users hold only its views, a `Sender<in T>` (`send`,
+  `done`, `close`) and a `Receiver<out T, out R>` (`channel({ panics })`
+  returns `{ sender, receiver }`), each its own `@sekhmet/lifetime`
+  `Lifetime`, as is every `Subscription` (status `Active | Ended(Outcome) |
+  Unsubscribed`; its `ended`, a one-shot `DispatchSignal`, dispatches its
+  `FinalStatus`, `Ended` or `Unsubscribed`, before its cleanups, so a
+  supervisor ties a failure to its own sink). A source that can fail sends
+  `Result`s, and `failFast` ends at the first `Err` with
+  `Ended(Ok(Err(error)))`. A main receiver's ends are main values (main
+  `channel`'s `Ending`s, main `failFast`'s `Result`s, and a mini
+  receiver's `Ending` and `Result` ends through `Receiver.fromMini`), and main
+  `for await` is main `values()`; `Sender` and `Subscription` are
+  main/mini, so mini hands out no main value.
+  Combinators on the receiver (main/mini): `map`, `filter`, `distinct`,
+  `scan`, `firstWhere` (a `Vow` of the first value that passes,
+  `Ok(Ok(value))`, `Ok(Err(end))` or `Panicked`), `batch({ size, wait,
+  scheduler, flushes })` (non-empty arrays, flushed on each bound and at
+  the end), `failFast`, `merge` (array or `{ inputs, onErr }`; an arm is a receiver or
+  `{ input, mode: "primary" | "secondary" }`, and the merge ends when its
+  primary arms end, letting secondaries go), `debounce`, `let`,
+  `stamp`/`unwrap`, the flattens of a `Receiver<Receiver<T>>`,
+  `switchLatest` (the newest inner; it unsubscribes from the one it drops,
+  never closing it) and `mergeAll` (every inner), which end as `merge`
+  does and pass an inner's panic on as a panic, and
+  `operator({ source, start })` for your own; only `subscribe` reaches a
+  node. Combinators on the sender (main/mini): `preprocess(f)` (a
+  contramap), `filter(p)` and `fanOut(targets)`, each a derived sender, its
+  own `Lifetime`, whose `done()` and `close()` end only that view; a
+  `fanOut` drops a target that refuses and ends with the last one's
+  `Ending`. Who's listening is opt-in: a view's
+  `Audience`, `observers()` and `presence()` (a receiver of the `Presence`
+  enum, `Joined({ count })` / `Left({ count })`, the current count first),
+  built once per receiver, sender and operator's sink, read with main's
+  `meta.audience()` (a main view's `meta` holds what you read about it,
+  never what you do to it) or mini's `audience(view)`; a self-built
+  `Sender` takes its `audience`, and `closeWhenUnobserved()` refcounts. The
+  event graph is readable: main's `meta.node()` (mini's `graphNode(view)`)
+  is a view's node's one `GraphNode` handle of that form
+  (`@sekhmet/nun/graph`, main/mini; a node caches one handle per form, and
+  each lists `Listener`s and sources of its own form):
+  `label` (built-ins name themselves, `"map"`, `"merge"`, …; `channel` and
+  `operator` take an optional `label`), `sources()` (an operator's source,
+  a merge's arms, a flatten's live inners), `listeners()` (each a `Listener`, `Operator({ node })` or
+  `Subscriber()`, a main/mini enum at `@sekhmet/nun/listener`; as many as
+  `observers()`) and `ended()`. A handle is a representation, never a way
+  in: a frozen object of closures returning plain data or handles, so
+  nothing reachable from it subscribes, sends or closes.
+  `snapshot({ from, direction, depth? })` walks handles into plain data
+  (nodes numbered in walk order, `{ from, to }` links). A sender is no
+  node: `graphNode` and `meta.node()` are on receivers and operator sinks
+  (a main sender's `meta` is a `Meta`, theirs a `NodeMeta`). A node can
+  report to a `Tracer` (`@sekhmet/nun/trace`: `open`, `fact`, `begin`,
+  `end`, contravariant in its records), passed as `channel({ panics,
+  tracer })` and inherited by operators through the receiver's kernel:
+  it opens itself (`Opened`) and wraps each send in a `Sent` span and each
+  delivery in a `Delivery` span naming its send (a FIFO of send ids beside
+  the mailbox), doing the work itself between `begin` and an `end` in a
+  `finally`, so a tracer holds none of it, and records the topology: `Linked`/`Unlinked({ from, to })`
+  as a reader on the same tracer attaches and detaches, `Finished({ node
+  })`; an optional `identify({ subject, handle })` hears each graph handle
+  as it is built. Its records are a `NunRecord` enum
+  (`@sekhmet/nun/trace-record`, main/mini) of plain data and ids with a
+  `toJSON`; untraced, one
+  `undefined` check per send and delivery (R31). The async edge is
+  `values({ rejectErr, preventCancel })`, which yields values and holds the
+  end in `ended`; a panic rejects the loop. A
+  `Scheduler` is always passed in (`realScheduler()`, `VirtualScheduler`).
+  A view's intrinsics are sealed (R32, #357): each receiver (in its struct
+  params), sender and operator sink holds one box under `sealed`, from
+  sealers in the internal `src/kernel/seal.ts`, opened only for that very
+  view; every entry point opens its view first, and the kernel hands out a
+  frozen feed of closures, never itself. Every receiver, sender and
+  subscription nun builds is frozen (R33). Its enum unwraps panic through enum's `assertIsolated`, and its own panics
+  carry issues: `nun/InvalidDelay`, `nun/InvalidBatchSize`,
+  `nun/InvalidBatchWait`, `nun/InvalidSnapshotDepth`,
+  `nun/ForeignView` (a value nun didn't build, or a spread or Proxy of a
+  view, handed to an entry point), `nun/BoundarySkippedWork` (a panic
+  runtime that settled `Ok` without running nun's work; nun hands a
+  runtime only spent-after-one-call closures that return nothing),
+  `nun/TracerThrew` (reported, never thrown: a tracer call that
+  threw, isolated so the node carries on), and `VirtualScheduler`'s `nun/InvalidAdvance`
+  and `nun/RunawayTimeline` (a drive past its task limit; drives are
+  `run`, `advanceBy` and their `…Async` forms). Its decision record is
+  `docs/decisions/nun.md`
 - `@sekhmet/panic`: `Panic` error, `panic()`/`panicWithoutCause()` (all three
   re-exported from `@sekhmet/primordials/panic`, as Rust's `panic!` is in
   `core`: primordials can panic, this package handles panics), a Rust-style
@@ -249,6 +394,58 @@ Packages (`packages/`):
   `schema/…` (`schema/SubclassView` from main's `Schema.fromMiniView`,
   `schema/InvalidDivisor`, `schema/AsyncGuard` and others; the root
   glossary lists them all)
+- `@sekhmet/seshat` (prototype, `"publish": false`): synchronous,
+  in-memory transactions any resource takes part in. A
+  `TransactionContext` (a `Struct`, made by `transactionContext()`; no
+  module-level state) holds the stack of open transactions;
+  `current(context)` finds the innermost as a main `Option<Transaction>`,
+  and `transact({ context, run })` returns a main `Result<T, E>`: `Ok`
+  commits, `Err` rolls back and is returned, and a panic rolls back and is
+  rethrown untouched (no panic boundary: the propagate rule). Participants
+  register with the `Transaction` handle: `onRollback(undo)` (an undo-log
+  entry, run in reverse on rollback) and `onCommit(publish)` (a hook, run in
+  order once the outermost commits and the stack is empty), and
+  `enlist({ key, participant })`, a keyed `Participant` (`rollback`, an
+  optional `commit`) whose factory runs once per key per transaction, so
+  many writes take one snapshot, and `onSettle(hook)`, cleanup run once the
+  outermost settles either way (after commit hooks or the undo log; kept
+  through a savepoint's rollback; allowed during a rollback).
+  `isRollingBack(context)` says whether an undo log runs. A nested `transact` is a savepoint whose
+  `Ok` hands its log and hooks to its parent; the parent's participant
+  wins a key they share, and unkeyed hooks append. Its panics carry issues:
+  `seshat/RollbackFailed` (undo entries threw; all still ran; its
+  `RollbackFailedInfo` holds a `RollbackReason`, `Aborted(err)` or
+  `Panicked(payload)`, a main/mini enum at `./rollback-reason`, and the
+  failures in run order; `rollbackFailedInfo` reads it as a main `Option`),
+  `seshat/CommitHooksThrew` (several hooks threw; one is rethrown
+  unchanged), `seshat/SettleHooksThrew` (settle hooks threw; it keeps any
+  throw it replaced; `settleHooksThrewInfo` reads its info), `seshat/AsyncBody`, `seshat/NotAResult`, and the misuses
+  `seshat/TransactionSettled`, `seshat/NotInnermost` and
+  `seshat/WriteDuringRollback` (a registration or `transact` from an undo
+  entry: a rollback runs on the stack). Packages above it host their own
+  adapters: atum's realm is a participant (atum depends on seshat, never
+  the reverse). Its decision record is `docs/decisions/seshat.md`
+- `@sekhmet/thoth` (prototype, `"publish": false`): a debug layer for
+  `@sekhmet/nun` (atum later, #356): `tracing({ panics, keep?, scheduler? })` returns
+  `{ tracer, trace }`, the tracer going to `channel({ panics, tracer })`.
+  The `trace` reads `events()`, `mark(label)`, `since(mark)` and
+  `receiver()` (a main nun receiver of events from its first `subscribe`
+  on, over an untraced channel, drained once no span of its nodes is open
+  (quiet is per recorder), or in a task on the optional `scheduler`,
+  trampolined, a throwing consumer isolated, closed and dropped once its
+  subscriptions have all ended): frozen
+  `TraceEvent`s, plain envelopes (`id`, `phase` `"instant" | "begin" |
+  "end"`, `parent?` from the span stack, `causes`) around a record enum
+  with a `toJSON` (nun's `NunRecord`, or thoth's `ThothRecord`: `Mark`,
+  and `End({ of, aborted })` closing a span; `@sekhmet/thoth/record`,
+  main/mini), so a trace survives JSON. `trace.idOf(handle)` names a
+  graph handle of either form by its subject id (a main `Option`, through
+  `identify`), and `graph(events)` (`@sekhmet/thoth/graph`) folds the
+  topology records into `{ nodes, links }`. Ids are dense per recorder; it
+  hands out main records and holds no module state. Its panics carry
+  `thoth/InvalidKeep` and `thoth/NotInnermostSpan` (an `end` naming a
+  span that isn't the innermost open). Its decision record is
+  `docs/decisions/thoth.md`
 - `@sekhmet/vow`: `Vow`, a synchronous promise-like value built on `Enum`;
   the root is the main, method-chaining `Vow` (generated), `./mini` the
   tree-shakable free functions. When dependents throw, `resolve` rethrows a
@@ -462,9 +659,9 @@ fix(@sekhmet/primordials): correct Struct type inference
 
 **Types**: `feat`, `fix`, `test`, `refactor`, `docs`, `chore`, `perf`
 
-**Scopes**: Use package names: `@sekhmet/breaker`, `@sekhmet/dispatch`, `@sekhmet/effect`, `@sekhmet/enum`,
-`@sekhmet/issue`, `@sekhmet/job`, `@sekhmet/lifetime`, `@sekhmet/machine`, `@sekhmet/matrix`, `@sekhmet/panic`, `@sekhmet/primordials`, `@sekhmet/schema`,
-`@sekhmet/vow`, `@sekhmet/workflow`, and `@sekhmet/add`, `@sekhmet/ci`, `@sekhmet/compat`, `@sekhmet/compat-smoke`,
+**Scopes**: Use package names: `@sekhmet/atum`, `@sekhmet/breaker`, `@sekhmet/dispatch`, `@sekhmet/effect`, `@sekhmet/enum`,
+`@sekhmet/issue`, `@sekhmet/job`, `@sekhmet/lifetime`, `@sekhmet/machine`, `@sekhmet/matrix`, `@sekhmet/nun`, `@sekhmet/panic`, `@sekhmet/primordials`, `@sekhmet/schema`,
+`@sekhmet/seshat`, `@sekhmet/thoth`, `@sekhmet/vow`, `@sekhmet/workflow`, and `@sekhmet/add`, `@sekhmet/ci`, `@sekhmet/compat`, `@sekhmet/compat-smoke`,
 `@sekhmet/dv`, `@sekhmet/dv-plugin`, `@sekhmet/gen-main`, `@sekhmet/playground`,
 `@sekhmet/release` for scripts
 

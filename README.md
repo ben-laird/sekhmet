@@ -14,6 +14,7 @@ with TypeScript's strictest settings, including `isolatedDeclarations`.
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | [`@sekhmet/enum`](packages/enum/README.md)               | Rust-style enums: `Enum`, `Option`, `Result`, `Either`, `FailureMode`, `Ordering`, `Latch`, `Poll` and `ControlFlow`   |
 | [`@sekhmet/effect`](packages/effect/README.md)           | Effects run on fibers: typed errors, schedulers, concurrency, cancellation with cleanup                                |
+| [`@sekhmet/atum`](packages/atum/README.md)               | Prototype, unpublished: fine-grained reactivity on nun, `signal`, lazy `memo` and glitch-free `effect`                 |
 | [`@sekhmet/breaker`](packages/breaker/README.md)         | Prototype, unpublished: a circuit breaker on `@sekhmet/machine` that guards a `Recovery`, a typed repair               |
 | [`@sekhmet/dispatch`](packages/dispatch/README.md)       | A typed one-shot signal: `AbortController`/`AbortSignal` with a typed value instead of `reason: any`                   |
 | [`@sekhmet/job`](packages/job/README.md)                 | Named jobs run as a dependency graph, like GitHub Actions: `runIf` conditions and typed outcomes                       |
@@ -22,7 +23,10 @@ with TypeScript's strictest settings, including `isolatedDeclarations`.
 | [`@sekhmet/vow`](packages/vow/README.md)                 | `Vow`, a promise-like value that resolves synchronously                                                                |
 | [`@sekhmet/machine`](packages/machine/README.md)         | Prototype, unpublished: state machines over enums, a read-only `Machine` and the `Writer` that moves it                |
 | [`@sekhmet/matrix`](packages/matrix/README.md)           | `matrix()`, every combination of a set of values, for parameterized tests                                              |
+| [`@sekhmet/nun`](packages/nun/README.md)                 | Prototype, unpublished: synchronous push streams, a `Sender` and a `Receiver` over one node, with virtual time         |
 | [`@sekhmet/panic`](https://jsr.io/@sekhmet/panic)        | Rust-style panics: a reporting hook, a catchUnwind boundary and `Outcome`, with no global state                        |
+| [`@sekhmet/seshat`](packages/seshat/README.md)           | Prototype, unpublished: synchronous transactions any resource takes part in, an undo log plus commit hooks, savepoints |
+| [`@sekhmet/thoth`](packages/thoth/README.md)             | Prototype, unpublished: a debug layer for nun, a trace of what a graph did as plain, serializable events               |
 | [`@sekhmet/schema`](packages/schema/README.md)           | Typed validation and transformation: `Schema<I, O, E>` parses to a `Vow` of an `Outcome`, and describes itself as data |
 | [`@sekhmet/primordials`](packages/primordials/README.md) | `Struct`, `Subtle`, `block`, `define` and `Panic`: the building blocks of the other packages                           |
 | [`@sekhmet/workflow`](packages/workflow/README.md)       | `todo`/`unimplemented`, `unreachable` and invariant checks: panics that mark the state of the code                     |

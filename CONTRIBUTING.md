@@ -222,6 +222,7 @@ them with the local source, and works for unpublished packages too:
 ```txt
 sekhmet/
 ├── packages/         # Framework packages
+│   ├── atum/         # Fine-grained reactivity on nun: realm, signal, memo, effect (prototype, unpublished)
 │   ├── breaker/      # Circuit breaker on machine, and the Recovery it guards (prototype, unpublished)
 │   ├── dispatch/     # Typed one-shot signals (DispatchController, DispatchSignal)
 │   ├── effect/       # Effect system (effects, fibers, runtime, scheduler)
@@ -231,9 +232,12 @@ sekhmet/
 │   ├── lifetime/     # RAII: Resource (init/deinit) and Lifetime ownership trees
 │   ├── machine/      # State machines over enums (prototype, unpublished)
 │   ├── matrix/       # Cartesian-product test case generation
+│   ├── nun/          # Synchronous push streams: Sender, Receiver, combinators, schedulers (prototype, unpublished)
 │   ├── panic/        # The panic runtime and Outcome (hook, catchUnwind); re-exports Panic
 │   ├── primordials/  # Core primitives (Struct, sealer, Subtle, Panic, scoping helpers)
 │   ├── schema/       # Typed validation and transformation (Schema, composites, algebra)
+│   ├── seshat/       # Synchronous transactions: an undo log, commit hooks, savepoints (prototype, unpublished)
+│   ├── thoth/        # A debug layer for nun: traces of what a graph did (prototype, unpublished)
 │   ├── vow/          # Synchronous promise-like values
 │   └── workflow/     # Workflow helpers (todo/unimplemented, unreachable, invariant checks)
 ├── tests/            # Cross-package integration tests (an unnamed workspace member)
@@ -465,7 +469,8 @@ example).
 A class feature's `fromMini` can convert, not only view: `fromMini:
 { function, module }` names a hand-written converter, and the generated
 static takes its overloads and docs, the way a borrow reads a method's
-signature, keeps a main instance as it is, and hands any other to it.
+signature, keeps a main instance as it is, and hands any other to it
+(nun's `Receiver` makes a mini receiver's ends main with `withMainEnds`).
 
 A field method can also take one argument: `argument` names the other field
 of the options object that it fills (`or({ left, right })` with
@@ -1151,6 +1156,7 @@ type(scope): description
 
 Use package names as scopes:
 
+- `@sekhmet/atum`
 - `@sekhmet/breaker`
 - `@sekhmet/dispatch`
 - `@sekhmet/effect`
@@ -1160,9 +1166,12 @@ Use package names as scopes:
 - `@sekhmet/lifetime`
 - `@sekhmet/machine`
 - `@sekhmet/matrix`
+- `@sekhmet/nun`
 - `@sekhmet/panic`
 - `@sekhmet/primordials`
 - `@sekhmet/schema`
+- `@sekhmet/seshat`
+- `@sekhmet/thoth`
 - `@sekhmet/vow`
 - `@sekhmet/workflow`
 - `@sekhmet/add`, `@sekhmet/ci`, `@sekhmet/playground` (scripts)

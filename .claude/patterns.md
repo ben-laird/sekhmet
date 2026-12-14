@@ -448,6 +448,17 @@ tree-shaking it. _Decided by the owner, 2026-11-24._
   from the main entrypoint in a mini test) (CONTRIBUTING.md, "Tests use the
   forms their package hands out"; checked by readiness `test-forms`).
 
+### A view's `meta`: what you read, not what you do
+
+A value's methods act on it; what you only read about it (who's listening,
+a debug label, stats) goes on a readonly `meta` property, set once as the
+value is built, so reading it allocates nothing. Example: nun's main
+`Sender`, `Receiver` and operator sink each have `meta.audience()`, while
+`send`, `subscribe`, `close`, `values` and `lifetime()` stay on the view
+(`docs/decisions/nun.md`, R18). Mini has no `meta`: it is free functions,
+so the same read is a flat function (nun's `audience(view)`). A generated
+main class gets its `meta` through gen-main's `fields` option.
+
 ### Every enum is structured like `Option` and `Result`
 
 **Every enum has the shape of `Option` and `Result` in `@sekhmet/enum`, whether
@@ -896,12 +907,14 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   `readonly <name>: <type> = <init>(this);`, so it is built once per
   instance (a `fromMini` view included) and reading it allocates nothing.
   The type and its builder come from a hand-written module next to the
-  generated one.
+  generated one (nun's `meta`, from `receiver/main/meta.ts`).
 - **A converting `fromMini`.** Where a view should convert what it hands
   out, not only share the params, `fromMini` in the config names a
   hand-written converter (`{ function, module }`): the static declares one
   overload per overload of it, each with its docs, keeps a main
-  instance, and hands any other to it. Not with `payloads`.
+  instance, and hands any other to it. nun's `Receiver.fromMini` makes a
+  mini receiver's ends main this way (`withMainEnds`,
+  `receiver/main/main-ends.ts`). Not with `payloads`.
 - **Rule: conversions to another feature's type return that feature's main
   class.** In main, chaining never drops back to mini, even across types:
   `Some(1).okOr("e")` is a main `Result`, `Ok(1).ok()` a main `Option`,
@@ -985,7 +998,7 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   except a method callback's arguments (above), as do positions the generator can't convert without changing behavior:
   other unions, tuples with optional elements, generators with a non-`void` return
   value, async iterators (converting each step would settle it a microtask
-  later than mini's; write a hand-written main instead), generic function types (their wrapper couldn't stay generic),
+  later than mini's; nun's `values` is a hand-written main instead), generic function types (their wrapper couldn't stay generic),
   `PromiseLike`s other than `Promise`, and other generic containers.
 - **Import cycles.** Because of that rule, main modules that convert to each
   other import each other (`option/main` ↔ `result/main`; `latch/main` imports
@@ -1186,7 +1199,8 @@ runtime, such as a Proxy over an empty shell standing for a `T`. Even
 then:
 
 - **One function holds it,** with a why comment, and every caller goes
-  through it (`described<T>(value: object): T`, `return value as T`).
+  through it: atum's store has `described<T>(value: object): T` in
+  `src/store/kernel.ts`, `return value as T`.
 - **Never an overload or a lying type guard** to hide the assertion: they
   assert the same thing where a reader can't grep for it.
 - **The readiness check `as-casts` counts it,** from the allowances in

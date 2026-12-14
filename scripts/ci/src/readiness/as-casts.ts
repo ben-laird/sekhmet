@@ -34,7 +34,13 @@ export interface CastAllowance {
  * type of a Proxy whose target can't be related to the type it stands for
  * (`.claude/patterns.md`, "The one sanctioned `as`").
  */
-export const SANCTIONED_CASTS: readonly CastAllowance[] = [];
+export const SANCTIONED_CASTS: readonly CastAllowance[] = [
+	{
+		file: "packages/atum/src/store/kernel.ts",
+		count: 1,
+		why: "a store's view and draft are Proxies over an empty shell, which TypeScript can't relate to the store's type",
+	},
+];
 
 /**
  * The casts package source had when this check landed: debt, listed in

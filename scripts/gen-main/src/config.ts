@@ -491,6 +491,31 @@ const ENUM_RESULT: WrapTarget = {
 	from: "@sekhmet/enum/result",
 	mappers: ["map", "mapErr"],
 };
+/** Nun's main `Ending`, the default end of its signals and statuses. */
+const NUN_ENDING: MainDefault = {
+	type: "Ending",
+	from: "@sekhmet/nun/ending",
+};
+/** Nun's main `Ending` constructors, for main examples. */
+const NUN_ENDING_IMPORTS: MainImport = {
+	entrypoint: "@sekhmet/nun/ending",
+	names: ["Closed", "Done", "Ending"],
+};
+/** Panic's main `Outcome` constructors, for main examples. */
+const PANIC_OUTCOME_IMPORTS: MainImport = {
+	entrypoint: "@sekhmet/panic/outcome",
+	names: ["Ok", "Outcome", "Panicked"],
+};
+/** Enum's main `Result` constructors, for main examples. */
+const ENUM_RESULT_IMPORTS: MainImport = {
+	entrypoint: "@sekhmet/enum/result",
+	names: ["Err", "Ok", "Result"],
+};
+/** Enum's main `Option` constructors, for main examples. */
+const ENUM_OPTION_IMPORTS: MainImport = {
+	entrypoint: "@sekhmet/enum/option",
+	names: ["None", "Some"],
+};
 /** Enum's main `Option`, imported from another package through its entrypoint. */
 const ENUM_OPTION: WrapTarget = {
 	type: "Option",
@@ -1628,6 +1653,26 @@ export const FEATURES: readonly Feature[] = [
 		].join("\n"),
 	},
 	{
+		entrypoint: "@sekhmet/atum/effect-end",
+		mini: "packages/atum/src/effect-end/mini/mod.ts",
+		output: "packages/atum/src/effect-end/main/mod.ts",
+		primary: "EffectEnd",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Disposed, Panicked } from "@sekhmet/atum/effect-end";',
+			"",
+			'assertEquals(Disposed().isDisposed(), true, "Disposed() should be Disposed");',
+			"",
+			"assertEquals(",
+			'\tPanicked("boom").panicked().unwrap(),',
+			'\t"boom",',
+			'\t"Panicked should hold its payload",',
+			");",
+		].join("\n"),
+	},
+	{
 		entrypoint: "@sekhmet/machine/rejection",
 		mini: "packages/machine/src/rejection/mini/mod.ts",
 		output: "packages/machine/src/rejection/main/mod.ts",
@@ -1706,6 +1751,251 @@ export const FEATURES: readonly Feature[] = [
 			"assertEquals(state.isClosedAnd(({ failures }) => failures > 1), true);",
 			"if (state.isClosed()) assertEquals(union(state).era, 0);",
 			"assertEquals(Open(1_000).isOpen(), true);",
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/nun/ending",
+		mini: "packages/nun/src/ending/mini/mod.ts",
+		output: "packages/nun/src/ending/main/mod.ts",
+		primary: "Ending",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Closed, Done } from "@sekhmet/nun/ending";',
+			"",
+			"assertEquals(Done().isDone(), true);",
+			'assertEquals(Closed({ by: "sender" }).unwrapClosed().by, "sender");',
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/nun/presence",
+		mini: "packages/nun/src/presence/mini/mod.ts",
+		output: "packages/nun/src/presence/main/mod.ts",
+		primary: "Presence",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Joined, Left } from "@sekhmet/nun/presence";',
+			"",
+			"assertEquals(Joined({ count: 2 }).count(), 2);",
+			"assertEquals(Left({ count: 0 }).isLeftAnd(({ count }) => count === 0), true);",
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/nun/listener",
+		mini: "packages/nun/src/listener/mini/mod.ts",
+		output: "packages/nun/src/listener/main/mod.ts",
+		primary: "Listener",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Subscriber } from "@sekhmet/nun/listener";',
+			"",
+			"assertEquals(Subscriber().isSubscriber(), true);",
+			"assertEquals(Subscriber().operator().isNone(), true);",
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/nun/trace-record",
+		mini: "packages/nun/src/trace-record/mini/mod.ts",
+		output: "packages/nun/src/trace-record/main/mod.ts",
+		primary: "NunRecord",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Sent } from "@sekhmet/nun/trace-record";',
+			"",
+			'const sent = Sent({ node: 1, signal: "Next" });',
+			"assertEquals(sent.isSent(), true);",
+			'assertEquals(sent.toJSON(), { kind: "Sent", node: 1, signal: "Next" });',
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/thoth/record",
+		mini: "packages/thoth/src/record/mini/mod.ts",
+		output: "packages/thoth/src/record/main/mod.ts",
+		primary: "ThothRecord",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Mark } from "@sekhmet/thoth/record";',
+			"",
+			'const mark = Mark({ label: "act" });',
+			"assertEquals(mark.isMark(), true);",
+			'assertEquals(mark.toJSON(), { kind: "Mark", label: "act" });',
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/seshat/rollback-reason",
+		mini: "packages/seshat/src/rollback-reason/mini/mod.ts",
+		output: "packages/seshat/src/rollback-reason/main/mod.ts",
+		primary: "RollbackReason",
+		construct: "variant",
+		wraps: [ENUM_OPTION],
+		mainImports: [ENUM_OPTION_IMPORTS],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Aborted, Panicked } from "@sekhmet/seshat/rollback-reason";',
+			"",
+			'assertEquals(Aborted("overdrawn").aborted().unwrap(), "overdrawn");',
+			'assertEquals(Panicked("boom").isPanickedAnd((payload) => payload === "boom"), true);',
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/nun/signal",
+		mini: "packages/nun/src/signal/mini/mod.ts",
+		output: "packages/nun/src/signal/main/mod.ts",
+		primary: "Signal",
+		construct: "variant",
+		mappers: ["map", undefined],
+		wraps: [ENUM_OPTION, PANIC_OUTCOME],
+		mainDefaults: [NUN_ENDING],
+		mainImports: [NUN_ENDING_IMPORTS, PANIC_OUTCOME_IMPORTS],
+		payloads: {
+			variants: "SignalVariants",
+			kinds: [{ kind: "Ended", label: "outcome" }],
+		},
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Done } from "@sekhmet/nun/ending";',
+			'import { Ended, Next } from "@sekhmet/nun/signal";',
+			'import { Ok } from "@sekhmet/panic/outcome";',
+			"",
+			"assertEquals(Next(21).map((n) => n * 2).unwrap(), 42);",
+			"assertEquals(Ended(Ok(Done())).unwrapEnded().isOk(), true);",
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/nun/status",
+		mini: "packages/nun/src/status/mini/mod.ts",
+		output: "packages/nun/src/status/main/mod.ts",
+		primary: "SubscriptionStatus",
+		construct: "variant",
+		wraps: [ENUM_OPTION, PANIC_OUTCOME],
+		mainDefaults: [NUN_ENDING],
+		mainImports: [NUN_ENDING_IMPORTS, PANIC_OUTCOME_IMPORTS],
+		payloads: {
+			variants: "SubscriptionStatusVariants",
+			kinds: [{ kind: "Ended", label: "outcome" }],
+		},
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { Done } from "@sekhmet/nun/ending";',
+			'import { Ended, Unsubscribed } from "@sekhmet/nun/status";',
+			'import { Ok } from "@sekhmet/panic/outcome";',
+			"",
+			"assertEquals(Ended(Ok(Done())).ended().isSome(), true);",
+			"assertEquals(Unsubscribed().isActive(), false);",
+		].join("\n"),
+	},
+	{
+		entrypoint: "@sekhmet/nun/receiver",
+		mini: "packages/nun/src/receiver/mini/mod.ts",
+		output: "packages/nun/src/receiver/main/receiver.ts",
+		primary: "Receiver",
+		construct: "params",
+		mappers: ["map", undefined],
+		// The main `channel` (`@sekhmet/nun/channel`) hands out a main Receiver,
+		// and `subscribe`, `values`, `failFast` and `stamp` are hand-written
+		// beside it (./receiver.ts is generated; ./mod.ts is the barrel), as is
+		// `firstWhere`, which settles a main Vow of a main Outcome of a main
+		// Result: the observer hears main Signals holding main ends, its
+		// `values` ends with a main Vow of a main Outcome, its `failFast` ends
+		// with a main Result, and its `stamp`'s generic combinator returns a
+		// main Receiver. Its `operator` hands its observer main Signals and
+		// returns a main Receiver, and its sink's `meta`, like the receiver's
+		// own `meta` field, a main audience. A main receiver's ends are main
+		// values. Mini's `audience` reads any view, so main leaves it out.
+		bindTypeArgs: true,
+		asyncIterator: "values",
+		mainDefaults: [NUN_ENDING],
+		mainImports: [
+			NUN_ENDING_IMPORTS,
+			PANIC_OUTCOME_IMPORTS,
+			ENUM_RESULT_IMPORTS,
+		],
+		omit: [
+			"channel",
+			"Channel",
+			"failFast",
+			"firstWhere",
+			"stamp",
+			"subscribe",
+			"values",
+			"Values",
+			"operator",
+			"OperatorHandlers",
+			"OperatorSink",
+			"OperatorStart",
+			"SameEndOperator",
+			"NewEndOperator",
+			"audience",
+			"graphNode",
+		],
+		relocate: {
+			channel: "@sekhmet/nun/channel",
+			Channel: "@sekhmet/nun/channel",
+			stamp: "@sekhmet/nun/receiver",
+		},
+		// A mini receiver's view hands out main ends: `fromMini` makes each end
+		// main as it passes (a mini Ending, a mini Result and its Ok's Ending).
+		fromMini: {
+			function: "withMainEnds",
+			module: "packages/nun/src/receiver/main/main-ends.ts",
+		},
+		borrows: [
+			{
+				entrypoint: "@sekhmet/nun/receiver",
+				mini: "packages/nun/src/receiver/main/core.ts",
+				specifier: "@sekhmet/nun/receiver",
+				namespace: "core",
+				methods: [{ name: "subscribe" }, { name: "values" }],
+			},
+			{
+				entrypoint: "@sekhmet/nun/receiver",
+				mini: "packages/nun/src/receiver/main/fail-fast.ts",
+				specifier: "@sekhmet/nun/receiver",
+				namespace: "failure",
+				methods: [{ name: "failFast" }],
+			},
+			{
+				entrypoint: "@sekhmet/nun/receiver",
+				mini: "packages/nun/src/receiver/main/first-where.ts",
+				specifier: "@sekhmet/nun/receiver",
+				namespace: "waiting",
+				methods: [{ name: "firstWhere" }],
+			},
+		],
+		fields: [
+			{
+				name: "meta",
+				type: "NodeMeta",
+				init: "receiverMeta",
+				from: "./meta.ts",
+				doc: "What you read about the receiver, never what you do to it: `audience()`, who's listening to its node, a main audience built once, whose presence stream is a main receiver of main `Presence`s; and `node()`, its node in the event graph, a read-only handle that is a representation of the node, never a way in. Set once as the receiver is built, so reading it allocates nothing.",
+			},
+		],
+		example: [
+			'import { assertEquals } from "@std/assert";',
+			'import { definePanicRuntime } from "@sekhmet/panic";',
+			'import { channel } from "@sekhmet/nun/channel";',
+			"",
+			"const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });",
+			"const heard: number[] = [];",
+			"receiver",
+			"\t.map((n) => n * 10)",
+			"\t.filter((n) => n > 10)",
+			"\t.subscribe((signal) => {",
+			"\t\tsignal.inspect((n) => void heard.push(n));",
+			"\t});",
+			"",
+			"for (const n of [1, 2, 3]) sender.send(n);",
+			"assertEquals(heard, [20, 30]);",
 		].join("\n"),
 	},
 ];

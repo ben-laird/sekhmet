@@ -247,7 +247,10 @@ boundary settles, `Ok(value)` when the work returned without panicking, or
 boundary is `Outcome<Result<T, E>>`: an expected failure is `Ok(Err(error))`.
 Holding an `Outcome` says a boundary was crossed, and its ordinary
 combinators (`map`, `andThen`, …) pass a `Panicked` through untouched (see
-[panic's glossary](../packages/panic/docs/glossary.md#outcome)).
+[panic's glossary](../packages/panic/docs/glossary.md#outcome)). A nun
+stream ends with one too, `Ended(outcome)`: `Ok(Done())`, `Ok(Closed({ by }))`,
+`Ok(Err(error))` from `failFast`, or `Panicked`, so an `Ok` end is not a
+success until the value inside says so.
 
 ### Panicked
 
@@ -274,18 +277,22 @@ any copy of the package (0.6.0 or later) by its shape. A schema's
 Sekhmet's own panics pass one ([#164](https://github.com/ben-laird/sekhmet/issues/164)),
 each coded `<package>/<Name>`:
 
-| Package    | Codes                                                                                                                                                                                             |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `enum`     | `enum/UnexpectedVariant`, `enum/ForbiddenVariant` (its unwraps and assert guards)                                                                                                                 |
-| `panic`    | `panic/HookFailure`                                                                                                                                                                               |
-| `workflow` | `workflow/Todo`, `workflow/Unimplemented`, `workflow/Unreachable`, `workflow/Invariant`                                                                                                           |
-| `vow`      | `vow/DependentsThrew`                                                                                                                                                                             |
-| `lifetime` | `lifetime/NoDisposeCause`, `lifetime/AsyncCleanupUnderUsing`, `lifetime/SetupTeardownFailed`, `lifetime/CleanupsFailed`                                                                           |
-| `effect`   | `effect/InvalidStepBudget`, `effect/NotAContinuation`, `effect/TasksThrew`                                                                                                                        |
-| `dispatch` | `dispatch/Poisoned`, `dispatch/IllegalConstructor`                                                                                                                                                |
-| `schema`   | `schema/UncopyableSubclass`, `schema/SubclassView`, `schema/AsyncGuard`, `schema/InvalidViewKey`, `schema/MissingToIssue`, `schema/InvalidDivisor`, `schema/AmbiguousWords`, `schema/InvalidWord` |
-| `job`      | `job/NonPlainPlan`, `job/UndeclaredGuardRead`, `job/StepAfterFinish`, `job/CleanupAfterDispose`, `job/NotDisposable`                                                                              |
-| `breaker`  | `breaker/InvalidRetryTimes`, `breaker/MissingRecovery`                                                                                                                                            |
+| Package    | Codes                                                                                                                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `enum`     | `enum/UnexpectedVariant`, `enum/ForbiddenVariant` (its unwraps and assert guards)                                                                                                                            |
+| `panic`    | `panic/HookFailure`                                                                                                                                                                                          |
+| `workflow` | `workflow/Todo`, `workflow/Unimplemented`, `workflow/Unreachable`, `workflow/Invariant`                                                                                                                      |
+| `vow`      | `vow/DependentsThrew`                                                                                                                                                                                        |
+| `lifetime` | `lifetime/NoDisposeCause`, `lifetime/AsyncCleanupUnderUsing`, `lifetime/SetupTeardownFailed`, `lifetime/CleanupsFailed`                                                                                      |
+| `effect`   | `effect/InvalidStepBudget`, `effect/NotAContinuation`, `effect/TasksThrew`                                                                                                                                   |
+| `dispatch` | `dispatch/Poisoned`, `dispatch/IllegalConstructor`                                                                                                                                                           |
+| `schema`   | `schema/UncopyableSubclass`, `schema/SubclassView`, `schema/AsyncGuard`, `schema/InvalidViewKey`, `schema/MissingToIssue`, `schema/InvalidDivisor`, `schema/AmbiguousWords`, `schema/InvalidWord`            |
+| `job`      | `job/NonPlainPlan`, `job/UndeclaredGuardRead`, `job/StepAfterFinish`, `job/CleanupAfterDispose`, `job/NotDisposable`                                                                                         |
+| `breaker`  | `breaker/InvalidRetryTimes`, `breaker/MissingRecovery`                                                                                                                                                       |
+| `atum`     | `atum/RunawayFlush`, `atum/WriteInMemo`, `atum/CircularMemo`, `atum/Unowned`, `atum/NotPlainData`, `atum/ReaderWrite`, `atum/DraftEscaped`, `atum/NestedUpdate`, `atum/AsyncRecipe`                          |
+| `nun`      | `nun/InvalidDelay`, `nun/InvalidAdvance`, `nun/RunawayTimeline`, `nun/InvalidBatchSize`, `nun/InvalidBatchWait`, `nun/InvalidSnapshotDepth`, `nun/ForeignView`, `nun/BoundarySkippedWork`, `nun/TracerThrew` |
+| `seshat`   | `seshat/RollbackFailed`, `seshat/CommitHooksThrew`, `seshat/SettleHooksThrew`, `seshat/AsyncBody`, `seshat/NotAResult`, `seshat/TransactionSettled`, `seshat/NotInnermost`, `seshat/WriteDuringRollback`     |
+| `thoth`    | `thoth/InvalidKeep`, `thoth/NotInnermostSpan`                                                                                                                                                                |
 
 ### Recovery
 

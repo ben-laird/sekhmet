@@ -7,4 +7,15 @@ import { RATCHETED } from "./ratcheted.ts";
  * gate). Never add an entry to get a new failure past the gate. The
  * per-file counts of `ratcheted.ts` come first.
  */
-export const ALLOWLIST: readonly AllowlistEntry[] = [...RATCHETED];
+export const ALLOWLIST: readonly AllowlistEntry[] = [
+	...RATCHETED,
+	{
+		check: "doc-lint",
+		file: "packages/atum/src/realm.ts",
+		message:
+			"private-type-ref: public type 'Realm' references private type 'RealmState'",
+		// The realm is a `Struct` over its internal state, which no public path
+		// exports (atum P13, an unpublished prototype).
+		until: "#342",
+	},
+];

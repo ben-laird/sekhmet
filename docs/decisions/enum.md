@@ -668,6 +668,7 @@ dogfooding `@sekhmet/nun`: `merge` over two `failFast` arms ends with
 - **Tests:** `exit.test.ts` beside mini `match` (unions of `Result`s and
   `Option`s, a ternary, exhaustiveness, the rejected cross-family union,
   generic receivers, `OneFamily`), core main's `mod.test.ts` (the method and
-  mini's `match` on a union of main `Enum`s).
+  mini's `match` on a union of main `Enum`s), and nun's
+  `tests/merged-ends.test.ts` (a merged fail-fast end, unannotated).
 
 _Implemented 2026-12-09 (#316)._
