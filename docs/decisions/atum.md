@@ -435,10 +435,10 @@ nothing, so committed effects never ran).
 
 ## Phase 4: owners and laziness (#342)
 
-Built 2026-12-13. Each choice below is a first choice for the owner to
-accept or replace.
+Built 2026-12-13. The owner confirmed the five choices below as built,
+2026-12-13.
 
-### P25. The flush runs owners first (for the owner to confirm)
+### P25. The flush runs owners first (confirmed by the owner, 2026-12-13)
 
 An effect made inside another's run is owned by that run, and the owner's
 next run disposes it. As first built, the flush ran a pass in the order
@@ -472,8 +472,18 @@ chain costs about 18 times one under a root.
 
 The alternative was to sort each pass by owner depth: simpler, but blind
 to an owner marked during the pass, and it reorders unrelated effects.
+Confirmed by the owner (2026-12-13): owners are found by walking up from
+each work (`runTop`-style), not by sorting by depth. The count of queued
+owners only skips that walk when it can find nothing; what it finds, and
+the order it runs them in, are unchanged.
 
-### P26. `eagerMemo` is owned, refreshed at the flush, and lazy once disposed (for the owner to confirm)
+### P26. `eagerMemo` is owned, refreshed at the flush, and lazy once disposed (confirmed by the owner, 2026-12-13)
+
+Confirmed by the owner (2026-12-13), as built: an eager memo is owned like
+an effect and disposed with its owner; after disposal it carries on as a
+lazy memo; a throw at a flush is reported and met again on the next read,
+until phase 5; and its first compute runs at the `eagerMemo` call, a throw
+there reaching the caller.
 
 `eagerMemo({ realm, compute, equals?, label? })` takes `MemoOptions` and
 returns a `SignalReader<T>`, as `memo` does (O7, O8; the design's OQ-10
