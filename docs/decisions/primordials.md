@@ -266,7 +266,8 @@ key is exported), and `getStructParams` and the struct key will move to
 breaking, so they wait for phase 5 and a codemod; phase 0 only documents
 `Subtle` as slated for retirement and struct params as subtle API.
 
-**Built as recommended, for the owner to confirm:**
+**Built as recommended, for the owner to confirm:** _Q6, Q7 and Q8 confirmed
+by the owner (2026-12-14, #373), Q8 reworded to match R32 and R33._
 
 - **The key a box lives under (Q6):** the public registered `sealed` symbol,
   `Symbol.for("@sekhmet/sealed@1")`, so public types name only `Sealed` and
@@ -274,9 +275,12 @@ breaking, so they wait for phase 5 and a codemod; phase 0 only documents
 - **An unseal failure (Q7):** each package raises `<pkg>/Foreign<Thing>`
   (`nun/ForeignView`, `atum/ForeignRealm`), and never calls a function read off
   the unverified value.
-- **How far freezing goes (Q8):** inspection outputs only (representations),
-  frozen all the way down. Freezing every enum would cost the hot paths 3 to
-  6% (decision 2's measurements).
+- **How far freezing goes (Q8):** representations (inspection outputs,
+  frozen all the way down) and views (a package's handles on its own
+  intrinsics: nun's receivers, senders and subscriptions, nun R32 and R33);
+  not enums or plain values. Freezing every enum would cost the hot paths 3
+  to 6% (decision 2's measurements). _Reworded by the owner (2026-12-14,
+  #373): it read "inspection outputs only", but views were already frozen._
 - **Where the reach walk lives (Q11):** `tests/support/reach.ts`, the root
   suite's helpers. How a package's own tests import it (the `@~/` root
   alias, or a move) is settled in phase 1, the first to need it. _Settled
