@@ -25,8 +25,8 @@ says why each term is shaped the way it is.
   effects to flush, with the transaction context its writes join. So a
   read tracks with no module-level state.
 - **Cell**: a signal or a memo; anything a computation can read. Its state
-  is a plain record: a value (a memo's _cache_), a _version_ and, for a
-  memo, its sources and color.
+  is a plain record: a value (a memo's _cache_, its value or a _cached
+  panic_), a _version_ and, for a memo, its sources and color.
 - **Version**: a number a cell ticks each time its value changes. A
   computation remembers the version of each source it read; a different
   version later is how it knows the source changed.
@@ -56,6 +56,12 @@ says why each term is shaped the way it is.
   equals? })`): a memo kept _warm_: owned like an effect, it computes at
   once and at each flush after a change, read or not, and stays attached
   while its owner lives. Its owner's end makes it a lazy memo.
+- **Cached panic**: what a memo whose compute threw keeps instead of a
+  value: an `Outcome`'s `Panicked`, holding a `Panic` the realm's boundary
+  reported once, when the compute threw. Every read, `peek` included,
+  rethrows that very panic without recomputing, until a source changes.
+  Entering it ticks the memo's version, so its readers rerun and meet it;
+  a recompute to the very same panic keeps the version.
 - **Lazy**: computing nothing until read, and listening only while read. A
   memo that something tracks is _attached_; when the last reader lets go it
   _detaches_ (closes its edges) but keeps its cache and the versions it saw,

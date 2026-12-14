@@ -1,11 +1,12 @@
 # @sekhmet/atum
 
 > **Prototype.** Unpublished (`"publish": false`) while its design settles in
-> [#342](https://github.com/ben-laird/sekhmet/issues/342). Phases 1 to 4 are
+> [#342](https://github.com/ben-laird/sekhmet/issues/342). Phases 1 to 5 are
 > built: the realm, signals, lazy memos, effects, `batch` and owners,
-> dynamic dependencies, and phase 4: `eagerMemo`, owners that run before
+> dynamic dependencies, phase 4: `eagerMemo`, owners that run before
 > the effects they own, and lazy detach and restart counted through nun's
-> event graph; writes take part in `@sekhmet/seshat` transactions
+> event graph, and phase 5: a memo that caches its panic, reported once;
+> writes take part in `@sekhmet/seshat` transactions
 > ([#345](https://github.com/ben-laird/sekhmet/issues/345)). Stores, read
 > field by field, are being built in
 > [#359](https://github.com/ben-laird/sekhmet/issues/359): `update` is,
@@ -233,7 +234,7 @@ defined in its [glossary](./docs/glossary.md).
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `realm({ panics, scheduleFlush?, transactions? })`               | a new reactive world; effect bodies run under `panics`; `scheduleFlush(flush)` defers each flush (synchronous when absent); its writes join the seshat `transactions` context, a private one when absent; `transactions()` returns it                                     |
 | `signal({ realm, initial, equals?, label? })`                    | a `SignalPair<T>`, `{ reader, writer }`: a `SignalReader<T>` (`get()` tracked, `peek()` untracked, `meta.node()` its cell's node in nun's event graph) and a `SignalWriter<T>` (`set(value)`, `update(step)`); an `equals` value (`Object.is` by default) changes nothing |
-| `memo({ realm, compute, equals?, label? })`                      | a lazy `SignalReader<T>`; `compute(previous)` gets an `Option` of its last value; a recompute to an equal value keeps the version, so its readers don't run; it subscribes to its sources only while something tracks it, and keeps its cache                             |
+| `memo({ realm, compute, equals?, label? })`                      | a lazy `SignalReader<T>`; `compute(previous)` gets an `Option` of its last value; a recompute to an equal value keeps the version, so its readers don't run; it subscribes to its sources only while something tracks it, and keeps its cache, a panic included           |
 | `eagerMemo({ realm, compute, equals?, label? })`                 | a warm `SignalReader<T>`, owned by the owner now: computes at once and at each flush after a change, read or not, and stays attached while its owner lives; its owner's end makes it a lazy memo                                                                          |
 | `effect({ realm, run })`                                         | an `Effect` owned by the owner now; `run({ onCleanup })` runs at once, then once per change; `lifetime()` disposes it; `ended` dispatches `Disposed()` or `Panicked(payload)`                                                                                             |
 | `root({ realm, run })`                                           | runs `run(lifetime)` untracked, as the owner of the effects it makes; returns `{ value, lifetime }`                                                                                                                                                                       |
@@ -241,6 +242,14 @@ defined in its [glossary](./docs/glossary.md).
 | `untrack({ realm, read })`                                       | reads that make no source of the computation running now                                                                                                                                                                                                                  |
 | `store({ realm, initial, label? })` (also `@sekhmet/atum/store`) | a `StorePair<T>`: a `StoreReader<T>` (`get()` the read-only view, tracked per field; `peek()` the frozen snapshot; `meta.node()` the commit channel) and a `StoreWriter<T>` (`update(recipe)` through a copy-on-write `Draft<T>`)                                         |
 | `EffectEnd` (`@sekhmet/atum/effect-end`, and mini)               | how an effect ended: `Disposed()` or `Panicked(payload)`, structured like `Option`                                                                                                                                                                                        |
+
+A memo's compute that throws is a panic the memo keeps, as it keeps a
+value: the realm's boundary reports it once, when the compute throws, and
+every read after that, `peek()` included, rethrows that very `Panic`
+(a foreign throw is its `cause`) without computing again, until one of
+its sources changes. An effect that reads it ends `Panicked` with it, and
+its siblings keep running; one that catches the throw stays, and hears
+the memo recover.
 
 Misuse panics with an issue as the cause:
 
@@ -259,16 +268,12 @@ Misuse panics with an issue as the cause:
 
 ## Not yet
 
-Later phases of #342: a memo that caches a panic, the bridges
-between streams and state (`hold`, `changes`), and a benchmark. Until then:
+Later phases of #342: the bridges between streams and state (`hold`,
+`changes`), and a benchmark. Until then:
 
 - **Cross-realm reads.** A computation that reads another realm's signal or
   memo doesn't track it, and nothing tells you: keep one graph in one
   realm.
-- **A memo that throws** runs its compute again on the next read; one that
-  throws while a reader checks it runs again when that reader reruns. An
-  eager memo that throws at a flush is reported by the realm's boundary,
-  and its next read meets the throw again.
 - **Stores** (#359) have only `update` so far: `set` and `reconcile` come
   next. A row moved to another list in a draft is copied, losing its view's
   identity; a store's cells are never cleaned up while their node lives;

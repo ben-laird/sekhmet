@@ -2,13 +2,14 @@
  * `memo`: a lazy derived value. It computes nothing until read, caches what
  * it computed, recomputes only when a source changed (asking its sources
  * in the order it read them), and an equal recompute stops the change from
- * going further. Counting compute calls shows each of these.
+ * going further. A compute that throws caches its panic as it would a
+ * value. Counting compute calls shows each of these.
  */
 
 import { None, type Option, Some } from "@sekhmet/enum/option";
 import { readIssue } from "@sekhmet/issue/issue";
 import { definePanicRuntime, Panic } from "@sekhmet/panic";
-import { assertEquals, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { memo } from "./memo.ts";
 import { type Realm, realm } from "./realm.ts";
 import { untrack } from "./scope.ts";
@@ -19,6 +20,16 @@ function quietRealm(): Realm {
 	const panics = definePanicRuntime();
 	panics.setHook(() => {});
 	return realm({ panics });
+}
+
+/** What `work` throws, or `undefined` when it returns. */
+function thrownBy(work: () => unknown): unknown {
+	try {
+		work();
+		return undefined;
+	} catch (thrown: unknown) {
+		return thrown;
+	}
 }
 
 /** A memo that counts how many times it computed, in `calls.count`. */
@@ -274,72 +285,128 @@ Deno.test("a memo that reads itself panics with atum/CircularMemo", () => {
 	);
 });
 
-Deno.test("a compute that throws is retried on the next read", () => {
+Deno.test("a compute that throws caches a Panic holding its throw, until a source changes", () => {
 	/** The square root the memo computes once `s` is fixed. */
 	const ROOT = 3;
 
-	// Given: a memo that throws while its signal is negative
+	// Given: a memo that throws while its signal is negative, counting its computes
 	const world = quietRealm();
 	const s = signal({ realm: world, initial: -ROOT });
+	let computes = 0;
 	const root = memo({
 		realm: world,
 		compute: () => {
+			computes++;
 			const value = s.reader.get();
 			if (value < 0) throw new RangeError("negative");
 			return Math.sqrt(value);
 		},
 	});
 
-	// When: it is read while negative, then the signal fixed, and read again
-	assertThrows(
-		() => root.get(),
-		RangeError,
-		"negative",
-		"the compute's throw should reach the reader",
-	);
-
+	// When: it is read twice while negative, then the signal fixed, and read again
+	const first = thrownBy(() => root.get());
+	const second = thrownBy(() => root.get());
+	const computedWhileNegative = computes;
 	s.writer.set(ROOT ** 2);
 	const read = root.get();
 
-	// Then: the second read recomputed
-	assertEquals(read, ROOT, "a failed compute should be retried");
+	// Then: one compute, one panic for both reads, holding the RangeError; then a recompute
+	assert(
+		first instanceof Panic && first.cause instanceof RangeError,
+		"the read should throw a Panic whose cause is the compute's throw",
+	);
+
+	assert(
+		first === second,
+		"the second read should rethrow the very same panic",
+	);
+
+	assertEquals(
+		computedWhileNegative,
+		1,
+		"the second read should not recompute",
+	);
+
+	assertEquals(read, ROOT, "a source's change should recompute it");
 });
 
-/** Reads `memo`, saying `"threw"` instead of its `RangeError`. */
-function readOrThrew(memo: { readonly get: () => number }): number | "threw" {
-	try {
-		return memo.get();
-	} catch (error) {
-		if (error instanceof RangeError) return "threw";
-		throw error;
-	}
-}
+Deno.test("peek rethrows a cached panic too", () => {
+	// Given: a memo whose compute throws, read once
+	const world = quietRealm();
+	const failing = memo<number>({
+		realm: world,
+		compute: () => {
+			throw new RangeError("always");
+		},
+	});
+	const read = thrownBy(() => failing.get());
 
-Deno.test("a detached memo whose compute threw never serves its old cache", () => {
-	/** The value of `s` at which the memo's compute throws. */
-	const FAILING = 2;
+	// When: it is peeked
+	const peeked = thrownBy(() => failing.peek());
 
-	// Given: an unobserved memo, cached, whose compute throws while `s` is 2
+	// Then: peek met the same panic
+	assert(read instanceof Panic, "the read should throw a Panic");
+
+	assert(peeked === read, "peek should rethrow the cached panic");
+});
+
+Deno.test("a memo whose source rethrows the same panic keeps its version", () => {
+	// Given: a memo over a panicked memo and a second signal, and a memo reading it, counting its computes
+	const world = quietRealm();
+	const other = signal({ realm: world, initial: 1 });
+	const failing = memo<number>({
+		realm: world,
+		compute: () => {
+			throw new RangeError("always");
+		},
+	});
+	const sum = memo({
+		realm: world,
+		compute: () => failing.get() + other.reader.get(),
+	});
+	let downstream = 0;
+	const label = memo({
+		realm: world,
+		compute: () => {
+			downstream++;
+			return thrownBy(() => sum.get()) === undefined ? "ok" : "error";
+		},
+	});
+	label.get();
+
+	// When: the second signal changes, so `sum` recomputes and rethrows the same panic
+	other.writer.set(2);
+	label.get();
+
+	// Then: `sum` kept its version, so `label` validated without recomputing
+	assertEquals(downstream, 1, "the very same panic should change nothing");
+});
+
+Deno.test("an equals that throws is cached as the compute's panic", () => {
+	// Given: a memo whose equals throws, cached once
 	const world = quietRealm();
 	const s = signal({ realm: world, initial: 1 });
+	let computes = 0;
 	const tens = memo({
 		realm: world,
 		compute: () => {
-			const value = s.reader.get();
-			if (value === FAILING) throw new RangeError("failing");
-			return value * 10;
+			computes++;
+			return s.reader.get() * 10;
+		},
+		equals: () => {
+			throw new RangeError("cannot compare");
 		},
 	});
 	tens.get();
 
-	// When: `s` becomes 2 and the memo is read twice
-	s.writer.set(FAILING);
-	const reads = [readOrThrew(tens), readOrThrew(tens)];
+	// When: a write makes it recompute, and it is read twice
+	s.writer.set(2);
+	const reads = [thrownBy(() => tens.get()), thrownBy(() => tens.get())];
 
-	// Then: both reads recomputed and threw
-	assertEquals(
-		reads,
-		["threw", "threw"],
-		"the second read should recompute, not serve the stale cache",
-	);
+	// Then: both reads met one panic from one recompute
+	assert(reads[0] instanceof Panic, "the equals' throw should be a Panic");
+
+	assert(reads[0] === reads[1], "both reads should meet the same panic");
+
+	assertEquals(computes, 2, "the cached panic should spare a recompute");
 });

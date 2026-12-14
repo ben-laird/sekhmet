@@ -22,7 +22,8 @@ export interface MemoOptions<T> {
 	readonly realm: Realm;
 	/**
 	 * Computes the value from what it reads, given the previous value
-	 * (`None` the first time). It must not write a signal.
+	 * (`None` the first time, and after a panic). It must not write a
+	 * signal; a throw is cached as a panic.
 	 */
 	readonly compute: (previous: Option<T>) => T;
 	/** When a recompute changes nothing; `Object.is` by default. */
@@ -46,14 +47,20 @@ export interface MemoOptions<T> {
  *   sources and hears their marks; when the last reader lets go, it
  *   unsubscribes but keeps its cache and the versions it saw, so the next
  *   read only revalidates.
+ * - **A panic is cached too.** A compute (or `equals`) that throws is
+ *   caught by the realm's boundary and reported once; the memo keeps the
+ *   `Panic` as it keeps a value, so every read, `peek` included, rethrows
+ *   that very panic without recomputing, until a source changes. A foreign
+ *   throw is the panic's `cause`.
  *
  * @template T The type of the value
  * @param options The realm, the compute, the equality, and an optional
  *   label for its node in the event graph
  * @returns The memo's reader, read like a signal's, and frozen as one is
- * @throws {Panic} on a read, `atum/CircularMemo` if its compute reads it,
- *   `atum/WriteInMemo` if its compute writes a signal, or whatever its
- *   compute threw
+ * @throws {Panic} on a read, the panic its compute settled, cached and
+ *   reported once: `atum/CircularMemo` if its compute reads it,
+ *   `atum/WriteInMemo` if its compute writes a signal, or a panic holding
+ *   what its compute threw
  *
  * @example
  * ```ts

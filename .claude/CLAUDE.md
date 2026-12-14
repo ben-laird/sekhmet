@@ -128,7 +128,11 @@ Packages (`packages/`):
   listener), and `signal`/`memo` take an optional `label`; atum keeps its
   own source map (`src/edges.ts`). A write pushes `void` marks down nun edges (an
   edge is a nun subscription); reads pull to validate (Clean/Check/Dirty),
-  so a diamond runs its effect once per change. Effects flush when a write
+  so a diamond runs its effect once per change. A memo whose compute
+  throws caches the panic (an `Outcome`'s `Panicked`, `src/graph.ts`),
+  reported once by the realm's boundary; every read, `peek` included,
+  rethrows that same `Panic` without recomputing, until a source changes
+  (phase 5, P27 to P31). Effects flush when a write
   outside any transaction returns, or the outermost transaction commits,
   capped at 100 passes, running each queued owner before the effects it
   owns (P25; a child's own run never comes before a queued owner's

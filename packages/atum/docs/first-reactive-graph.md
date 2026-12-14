@@ -227,10 +227,76 @@ assertEquals(log, ["show 20", "clear 20", "show 22", "clear 22"]);
 assertEquals(display.ended.poll(), Ready(Disposed()));
 ```
 
+## 7. When a memo throws
+
+A throw in a memo's compute is a panic, and the memo keeps it as it keeps
+a value. The realm's panic boundary reports it once, when the compute
+throws; every reader after that meets that very `Panic` without the memo
+computing again. An effect that reads it ends `Panicked` with it, while
+its siblings keep running; one that catches the throw stays, and hears the
+memo recover when a source changes.
+
+```ts
+import { effect, memo, realm, root, signal } from "@sekhmet/atum";
+import { definePanicRuntime } from "@sekhmet/panic";
+import { assertEquals } from "@std/assert";
+
+const panics = definePanicRuntime();
+const reports: unknown[] = [];
+panics.setHook(({ payload }) => void reports.push(payload));
+const world = realm({ panics });
+const sensor = signal({ realm: world, initial: 20 });
+
+let computes = 0;
+const celsius = memo({
+	realm: world,
+	compute: () => {
+		computes++;
+		const reading = sensor.reader.get();
+		if (Number.isNaN(reading)) throw new RangeError("sensor offline");
+		return reading;
+	},
+});
+
+const screen: string[] = [];
+root({
+	realm: world,
+	run: () => {
+		for (const room of ["kitchen", "study"]) {
+			effect({
+				realm: world,
+				run: () => {
+					try {
+						screen.push(`${room}: ${celsius.get()}°C`);
+					} catch {
+						screen.push(`${room}: offline`);
+					}
+				},
+			});
+		}
+	},
+});
+
+sensor.writer.set(Number.NaN); // one compute, one report, two readers
+sensor.writer.set(21); // recovers
+
+assertEquals(computes, 3);
+assertEquals(reports.length, 1);
+assertEquals(screen, [
+	"kitchen: 20°C",
+	"study: 20°C",
+	"kitchen: offline",
+	"study: offline",
+	"kitchen: 21°C",
+	"study: 21°C",
+]);
+```
+
 ## What you built
 
 A realm with two signals, a memo, and effects that update exactly once per
-change, owned by a root that cleans them all up. From here:
+change, owned by a root that cleans them all up, and a memo whose panic
+every reader meets once. From here:
 
 - [How atum stays glitch-free on nun](./glitch-freedom.md) explains the
   push-marks, pull-values design underneath.

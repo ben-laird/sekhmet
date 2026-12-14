@@ -12,7 +12,7 @@ import { poll } from "@sekhmet/vow/mini";
 import type { MemoCell } from "./cell.ts";
 import { attach, release } from "./edges.ts";
 import { enqueue, type OwnerWork, type QueuedWork } from "./flush.ts";
-import { peek, read, rearm } from "./graph.ts";
+import { peek, read, rearm, refreshMemo } from "./graph.ts";
 import { unowned } from "./issues.ts";
 import { type MemoOptions, memoCell } from "./memo.ts";
 import { type RealmState, stateOf } from "./realm.ts";
@@ -32,8 +32,9 @@ const { freeze } = Object;
  *   and keeps them while its owner lives, whoever reads it: its node's
  *   sources each count it as a listener.
  * - **Like a memo otherwise.** A read is up to date and tracked, a
- *   recompute to an equal value keeps the old version, and it hands out a
- *   `SignalReader`.
+ *   recompute to an equal value keeps the old version, a compute that
+ *   throws at a flush is cached as a panic, reported once and rethrown by
+ *   every read, and it hands out a `SignalReader`.
  * - **Owned.** Its owner's end disposes it: it stops recomputing, and from
  *   then on it is a lazy memo, detached once nothing reads it, its cache
  *   kept. Made in an effect's run, it is replaced by that effect's next run:
@@ -158,12 +159,12 @@ export function eagerMemoCell<T>({
 	};
 
 	const work: QueuedWork = {
-		// A throw is reported by the realm's boundary; a read meets it again
+		// A compute's panic is cached, reported once; this boundary only meets a hook's throw
 		run: () => {
 			queued = false;
 			if (!cell.pinned) return;
 			expectReady(
-				poll(state.panics.catchUnwind(() => void peek(cell))),
+				poll(state.panics.catchUnwind(() => void refreshMemo(cell))),
 				"a synchronous refresh settles at once",
 			);
 		},

@@ -7,7 +7,7 @@ Status: **Proposed** (2026-12-12). The package is an unpublished prototype
 (`"publish": false`) on `feat/342-atum`, branched from
 `feat/113-nun-integration` (main has no nun yet).
 [#342](https://github.com/ben-laird/sekhmet/issues/342) is the tracker; this
-file is the source of truth for the decisions. Phases 1 to 4 of the design's
+file is the source of truth for the decisions. Phases 1 to 5 of the design's
 plan are built, and atum takes part in `@sekhmet/seshat` transactions
 (seshat's phase 6, [#345](https://github.com/ben-laird/sekhmet/issues/345),
 P17 to P23); the owner's decisions below are settled, and every choice
@@ -188,7 +188,14 @@ effect has closed its edges first.
 it ended. The root leaves out the constructors, since `Panicked` is also an
 `Outcome`'s.
 
-### P8. A throwing memo propagates, drops its cache, and retries
+### P8. ~~A throwing memo propagates, drops its cache, and retries~~
+
+_Superseded by phase 5 (P27 to P31, 2026-12-13): a throwing memo caches
+its panic, reported once, and its readers meet it without a recompute.
+What stays from below: a read that throws is still tracked, and a value
+after a panic ticks the version. A throw that escapes the realm's
+boundary (a hook that threw while reporting) still leaves the memo
+`Dirty` with no cache, as below._
 
 Phase 5 caches a `Panicked` in the memo. Until then a compute that throws
 propagates to its reader (an effect's boundary catches it and ends that
@@ -482,7 +489,7 @@ the order it runs them in, are unchanged.
 Confirmed by the owner (2026-12-13), as built: an eager memo is owned like
 an effect and disposed with its owner; after disposal it carries on as a
 lazy memo; a throw at a flush is reported and met again on the next read,
-until phase 5; and its first compute runs at the `eagerMemo` call, a throw
+until phase 5 (since phase 5, met again from the cache: P31); and its first compute runs at the `eagerMemo` call, a throw
 there reaching the caller.
 
 `eagerMemo({ realm, compute, equals?, label? })` takes `MemoOptions` and
@@ -509,9 +516,11 @@ named it). Built so:
   untracked by the computation that made it. Each mark queues one refresh
   in the realm's flush, beside the effects; the refresh is a pull, so an
   effect that already read it costs nothing more. A compute that throws at
-  a flush is caught by the realm's boundary and reported, and the memo
-  keeps P8's state (`Dirty`, no cache), so the next read meets the throw;
-  phase 5's cached `Panicked` will make that one report.
+  a flush is caught by the realm's boundary and reported once, and since
+  phase 5 the memo caches the panic (P27), so a later read meets the very
+  same panic, with no recompute and no second report (P31). _Until phase 5
+  (2026-12-13), it kept P8's state (`Dirty`, no cache), so the next read
+  computed and threw again._
 - **Disposed, it becomes a lazy memo.** Disposal unpins it and, once
   nothing observes it, detaches it, keeping its cache, as a lazy memo does
   when its last reader leaves. Reading it after still works. Disposal also
@@ -545,6 +554,112 @@ attached until its owner ends (the design's "eager below lazy keeps the
 lazy chain attached"). `src/edges.test.ts` keeps the pin's internals: a
 pinned memo neither detaches when released nor attaches twice when a
 reader arrives.
+
+## Phase 5: a throwing memo caches its panic (#342)
+
+Built 2026-12-13. Each choice below is a first choice made while building
+it, for the owner to confirm. `tests/memo-panics.test.ts` shows it from the
+public API (all eight of its scenarios failed before the change), and
+`src/memo.test.ts` pins the details.
+
+### P27. A memo caches an `Outcome`, and a cached panic rethrows the same `Panic` (for the owner to confirm)
+
+A memo's cache is a mini `Outcome<T>` (`src/cell.ts`): `Ok(value)`, or
+`Panicked(payload)` when its compute threw. A throw from the compute, or
+from its `equals`, is routed through the realm's panic boundary
+(`attempt` in `src/graph.ts`), which reports it once and wraps a foreign
+throw in a `Panic (Foreign)` whose `cause` is the thrown value; the memo
+caches that payload, goes `Clean`, and every read rethrows that very
+object (`unwrap`, which resumes it unchanged). So:
+
+- **Reported once.** The realm's runtime reports by identity: the memo's
+  boundary is the innermost and reports the panic as the compute throws;
+  every reader's rethrow is the same object, so an effect's boundary, or
+  another memo's catching it in its own compute, doesn't report it again.
+  `tests/memo-panics.test.ts` counts it with a hook: one report for a
+  diamond of two memos, two effects and an eager memo over one panic.
+- **Every reader meets the same panic,** an effect ending `Panicked` with
+  exactly the reported payload. A memo that reads a panicked memo caches
+  the same payload, so the panic travels down a chain unchanged.
+- **Computed once per change.** P8's validation case is gone: a reader
+  validating the memo recomputes it once, the panic is cached, and the
+  reader's own read meets the cache.
+
+Why a boundary at all: caching a throw is catching it, and patterns.md's
+rule 3 forbids catching without reporting; and the readers served from the
+cache are not the caller the compute threw to, the case rule 2 gives a
+boundary to. The boundary is entered only on a throw (a `catch` that
+rethrows into `catchUnwind`), so a compute that returns pays no `Vow`.
+
+The alternative to resuming the same `Panic` was a new panic per read,
+wrapping the cached one: each would be a new identity, reported again by
+every boundary it reached, breaking "reported once", and two readers
+couldn't tell they met one failure.
+
+What changes for a reader: a memo's read used to throw what the compute
+threw; it now throws a `Panic`, the foreign throw its `cause` (as legacy.md
+says of any caught payload: read `.cause`). And a throw that user code
+catches around a memo read is reported anyway, once, since the memo
+caught it first. A throw that escapes the boundary itself (a hook that
+throws while reporting, `panic/HookFailure`) isn't cached: the memo keeps
+P8's state (`Dirty`, no cache), and the throw propagates.
+
+### P28. Entering `Panicked` ticks the version; the very same panic doesn't (for the owner to confirm)
+
+- **Value → panic ticks,** so every reader holding the old version reruns
+  (or, validating, counts it changed) and meets the panic.
+- **Panic → value ticks,** whatever `equals` would say: `equals` is never
+  handed a panic, and the value before the panic isn't compared (as P8
+  had it). The compute after a panic gets `None` as its previous value.
+- **Panic → panic ticks,** unless the payload is the very same object,
+  which keeps the version as an equal value does: a memo that rethrows a
+  source's cached panic while another source changed reruns none of its
+  readers. A different panic, even with the same message, ticks.
+
+The alternative was not to tick on entering `Panicked` and to make
+validation look at the outcome instead; the version is already what every
+reader compares, so the panic rides on it.
+
+### P29. `peek()` rethrows a cached panic (for the owner to confirm)
+
+`peek()` is an untracked read of the memo's value, and a panicked memo has
+none to give, so it rethrows the same panic as `get()`, untracked. The
+alternative, a `peek` that returns the last good value or `undefined`,
+would hand out a value the memo's own readers never see.
+
+### P30. A cached panic stands on what the compute read before it threw (for the owner to confirm)
+
+A compute that throws ends its run as one that returned (`endRun`): its
+sources are exactly what it read before the throw, and the ones it no
+longer read close, as a value's do. A deterministic compute's panic is a
+function of those reads, so a change to any of them recomputes it, and a
+change to a source it never reached can't. P8's union of old and new
+sources (`abandonRun`) stays only for the throw that escapes the boundary,
+which caches nothing. The cost: a compute that throws because of something
+untracked recovers only when a tracked source changes, as a value would.
+
+### P31. An eager memo's refresh at a flush reports a panic once, and never rethrows it (for the owner to confirm)
+
+Its queued refresh brings the memo up to date without reading the outcome
+(`refreshMemo` in `src/graph.ts`), so a compute that throws at a flush is
+reported once by the memo's own boundary, cached, and the flush goes on;
+the refresh rethrows nothing, so nothing reaches the flush or another
+boundary. The refresh keeps its own `catchUnwind` only for a throw that
+escapes the memo's boundary. A later read, an effect's or anyone's, meets
+the cached panic with no recompute and no report. A first compute that
+throws, at the `eagerMemo` call, is cached and reported the same way, then
+rethrown to the caller, disposing the memo, as P26 had it.
+
+### Lazy memos, transactions and stores
+
+No new mechanism. A detached memo validates its cached panic by the write
+clock and its sources' versions, as a value (P4): with no write since, it
+rethrows the same panic; after one of its sources changed, it recomputes,
+so it never serves a stale panic or a stale value. A transaction's memo
+snapshot (P17) already holds the cache, so a rollback puts back a value
+over a tentative panic, or the very same panic object over a tentative
+value, with no recompute. A memo over a store view caches a panic as over
+a signal, and a change to a field it didn't read recomputes nothing.
 
 ## Store (#359)
 
@@ -899,7 +1014,9 @@ continues; a plain container nested in it is cloned.
 - Phase 4 is done (2026-12-13): owner ordering (P25), `eagerMemo` (P26),
   and lazy detach and restart counted through nun's event graph
   (`tests/lazy-detach.test.ts`).
-- Phase 5: a throwing memo caching `Panicked`, reported once.
+- Phase 5 is done (2026-12-13): a throwing memo caches `Panicked`,
+  reported once, and recovers when a source changes (P27 to P31,
+  `tests/memo-panics.test.ts`).
 - Phase 6: `hold`, `changes`, and the benchmark that decides whether a
   lifetime-free low-level nun export is needed.
 - Stores (#359), after phases 1 and 2 (`update`, and transactions): `set`
