@@ -13,7 +13,7 @@
  * far enough.
  *
  * Exercises `@sekhmet/nun`'s `distinct` with `equals`, `debounce`, `stamp`
- * and `let`, on a `VirtualScheduler`.
+ * and `through`, on a `VirtualScheduler`.
  */
 
 import {
@@ -85,7 +85,7 @@ Deno.test("a settled query that differs only in case doesn't search again", () =
 		box.receiver
 			.debounce({ delay: QUIET_MS, scheduler })
 			.distinct({ equals: sameTag })
-			.let(stamp({ scheduler })),
+			.through(stamp({ scheduler })),
 	);
 	// {}
 
@@ -109,7 +109,7 @@ Deno.test("distinct before debounce only drops repeated keystrokes", () => {
 		box.receiver
 			.distinct({ equals: sameTag })
 			.debounce({ delay: QUIET_MS, scheduler })
-			.let(stamp({ scheduler })),
+			.through(stamp({ scheduler })),
 	);
 	// {}
 
@@ -134,7 +134,7 @@ Deno.test("distinct before debounce lets a repeat through once something came be
 		box.receiver
 			.distinct({ equals: sameTag })
 			.debounce({ delay: QUIET_MS, scheduler })
-			.let(stamp({ scheduler })),
+			.through(stamp({ scheduler })),
 	);
 	// {}
 

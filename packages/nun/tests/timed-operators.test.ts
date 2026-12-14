@@ -13,7 +13,7 @@
  * the output arrives already ended with `Panicked`.
  *
  * Exercises `@sekhmet/nun`'s `operator` (its sink's `send`, `end` and
- * `forward`, `release` and `carry`), `let` and `VirtualScheduler`'s
+ * `forward`, `release` and `carry`), `through` and `VirtualScheduler`'s
  * `pending`.
  */
 
@@ -139,7 +139,7 @@ Deno.test("throttling a scroll handler passes the first position of each window"
 	const scheduler = new VirtualScheduler();
 	const scroll = channel<number>({ panics: definePanicRuntime() });
 	const heard = record(
-		scroll.receiver.let(throttle({ window: WINDOW_MS, scheduler })),
+		scroll.receiver.through(throttle({ window: WINDOW_MS, scheduler })),
 	);
 
 	// When: the page scrolls every 30ms for a while
@@ -160,7 +160,7 @@ Deno.test("a throttle's window timer is released when the stream ends", () => {
 	const scheduler = new VirtualScheduler();
 	const scroll = channel<number>({ panics: definePanicRuntime() });
 	const heard = record(
-		scroll.receiver.let(throttle({ window: WINDOW_MS, scheduler })),
+		scroll.receiver.through(throttle({ window: WINDOW_MS, scheduler })),
 	);
 
 	// When: one position opens a window, and the page unloads inside it
@@ -188,7 +188,7 @@ Deno.test("a throttle's window timer is released when its output closes", () => 
 	// Given: a throttled scroll stream
 	const scheduler = new VirtualScheduler();
 	const scroll = channel<number>({ panics: definePanicRuntime() });
-	const throttled = scroll.receiver.let(
+	const throttled = scroll.receiver.through(
 		throttle({ window: WINDOW_MS, scheduler }),
 	);
 
@@ -211,7 +211,7 @@ Deno.test("a request that answers in time ends with its own end, read as Ok", ()
 	const response = channel<string>({ panics: definePanicRuntime() });
 	const ends: string[] = [];
 	response.receiver
-		.let(timeout({ after: DEADLINE_MS, scheduler }))
+		.through(timeout({ after: DEADLINE_MS, scheduler }))
 		.subscribe((signal) => {
 			if (signal.isNext()) return;
 			ends.push(
@@ -237,7 +237,7 @@ Deno.test("a request that hangs ends with Ok(Err(TimedOut)) at its deadline", ()
 	// Given: a request with a deadline
 	const scheduler = new VirtualScheduler();
 	const response = channel<string>({ panics: definePanicRuntime() });
-	const timed = response.receiver.let(
+	const timed = response.receiver.through(
 		timeout({ after: DEADLINE_MS, scheduler }),
 	);
 	const subscription = timed.subscribe(() => {});
@@ -261,7 +261,7 @@ Deno.test("closing the timed view carries the source's close into the new end ty
 	// Given: a request with a deadline
 	const scheduler = new VirtualScheduler();
 	const response = channel<string>({ panics: definePanicRuntime() });
-	const timed = response.receiver.let(
+	const timed = response.receiver.through(
 		timeout({ after: DEADLINE_MS, scheduler }),
 	);
 	const subscription = timed.subscribe(() => {});
@@ -298,7 +298,7 @@ Deno.test("a deadline the scheduler refuses makes start throw: the view arrives 
 	const response = channel<string>({ panics });
 
 	// When: the timeout is applied
-	const timed = response.receiver.let(
+	const timed = response.receiver.through(
 		timeout({ after: Number.NaN, scheduler }),
 	);
 	const heard = record(timed);

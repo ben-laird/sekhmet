@@ -27,7 +27,7 @@ export interface Envelope<P> {
 /**
  * Makes a combinator that stamps each value with its position and the
  * scheduler's time. Each receiver it is applied to counts from 0 on its
- * own. Chain it with `let`: `receiver.let(stamp({ scheduler }))`.
+ * own. Pass a receiver through it: `through(receiver, stamp({ scheduler }))`.
  *
  * The combinator is generic: it infers the payload and end types from the
  * receiver it is applied to, so `stamp` takes no type arguments.

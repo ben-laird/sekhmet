@@ -23,7 +23,7 @@
  * const heard: Envelope<number>[] = [];
  * receiver
  * 	.map((n) => n * 10)
- * 	.let(stamp({ scheduler }))
+ * 	.through(stamp({ scheduler }))
  * 	.subscribe((signal) => signal.inspect((value) => void heard.push(value)));
  *
  * sender.send(1);
