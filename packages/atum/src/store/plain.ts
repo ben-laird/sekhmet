@@ -181,6 +181,71 @@ export function cloneData({
 	return cloneWithin({ value, path, ancestors: new Set() });
 }
 
+/** One own data property of a plain node, and where it sits. */
+export interface PlainEntry {
+	/** Its key. */
+	readonly key: string;
+	/** Its value, read from its descriptor, never through a getter. */
+	readonly value: unknown;
+	/** Its path, from `$`. */
+	readonly path: string;
+}
+
+/** One level of a plain node: its own data properties, and an array's length. */
+export interface PlainLevel {
+	/** Its own data properties, an array's `length` left out. */
+	readonly entries: readonly PlainEntry[];
+	/** An array's length, or `undefined` for an object. */
+	readonly length: number | undefined;
+}
+
+/**
+ * Validates one level of a value as a plain node (a plain prototype, own
+ * enumerable string-keyed data properties, an array's keys indices) and
+ * reads its properties from their descriptors.
+ *
+ * @param options The object, and its path
+ * @returns Its entries, and an array's length
+ * @throws {Panic} `atum/NotPlainData` for anything that isn't plain
+ */
+export function plainLevel({
+	value,
+	path,
+}: {
+	readonly value: object;
+	readonly path: string;
+}): PlainLevel {
+	const array = isArray(value);
+	const prototype: unknown = getPrototypeOf(value);
+	if (!isPlainPrototype({ prototype, array })) {
+		return notPlainData({ path, found: describe(prototype) });
+	}
+	const entries: PlainEntry[] = [];
+	for (const key of ownKeys(value)) {
+		if (typeof key === "symbol") {
+			notPlainData({ path, found: "a symbol key" });
+		}
+		if (array && key === "length") continue;
+		const at = childPath({ path, key, inArray: array });
+		if (array && !isIndex(key)) {
+			notPlainData({ path: at, found: "a non-index key on an array" });
+		}
+		const descriptor = getOwnPropertyDescriptor(value, key);
+		// A Proxy may report a key it then denies having
+		if (descriptor === undefined) continue;
+		if (!hasOwn(descriptor, "value")) {
+			notPlainData({ path: at, found: "an accessor" });
+		}
+		if (descriptor.enumerable !== true) {
+			notPlainData({ path: at, found: "a non-enumerable property" });
+		}
+		entries.push({ key, value: descriptor.value, path: at });
+	}
+	if (!array) return { entries, length: undefined };
+	const length: unknown = getOwnPropertyDescriptor(value, "length")?.value;
+	return { entries, length: typeof length === "number" ? length : 0 };
+}
+
 /** Clones one value, with the objects above it, to catch a cycle. */
 function cloneWithin({
 	value,
@@ -199,43 +264,19 @@ function cloneWithin({
 	}
 	if (!isNode(value)) return value;
 	if (ancestors.has(value)) return notPlainData({ path, found: "a cycle" });
-	const array = isArray(value);
-	const prototype: unknown = getPrototypeOf(value);
-	if (!isPlainPrototype({ prototype, array })) {
-		return notPlainData({ path, found: describe(prototype) });
-	}
+	const level = plainLevel({ value, path });
 	ancestors.add(value);
 	try {
 		const copy = emptyLike(value);
-		for (const key of ownKeys(value)) {
-			if (typeof key === "symbol") {
-				notPlainData({ path, found: "a symbol key" });
-			}
-			if (array && key === "length") continue;
-			const at = childPath({ path, key, inArray: array });
-			if (array && !isIndex(key)) {
-				notPlainData({ path: at, found: "a non-index key on an array" });
-			}
-			const descriptor = getOwnPropertyDescriptor(value, key);
-			// A Proxy may report a key it then denies having
-			if (descriptor === undefined) continue;
-			if (!hasOwn(descriptor, "value")) {
-				notPlainData({ path: at, found: "an accessor" });
-			}
-			if (descriptor.enumerable !== true) {
-				notPlainData({ path: at, found: "a non-enumerable property" });
-			}
+		for (const entry of level.entries) {
 			put({
 				node: copy,
-				key,
-				value: cloneWithin({ value: descriptor.value, path: at, ancestors }),
+				key: entry.key,
+				value: cloneWithin({ value: entry.value, path: entry.path, ancestors }),
 			});
 		}
-		if (array) {
-			const length = getOwnPropertyDescriptor(value, "length")?.value;
-			if (typeof length === "number" && length > 0) {
-				put({ node: copy, key: "length", value: length });
-			}
+		if (level.length !== undefined && level.length > 0) {
+			put({ node: copy, key: "length", value: level.length });
 		}
 		return seal({ node: copy, path });
 	} finally {

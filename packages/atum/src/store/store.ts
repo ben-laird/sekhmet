@@ -87,8 +87,9 @@ export interface StoreWriter<in out T> {
 	 * run once (inside a transaction, once the outermost commits; a
 	 * rollback puts the store back exactly). A recipe that throws commits
 	 * nothing. A value assigned into the draft is validated and cloned; a
-	 * draft moved within its own array or object keeps its identity, and
-	 * one placed anywhere else is copied.
+	 * draft moved within its own array or object, or into one rebuilt from
+	 * it (`draft.items = draft.items.filter(…)`), keeps its identity, as
+	 * does the rebuilt one, and one placed anywhere else is copied.
 	 *
 	 * @param recipe Mutates the draft; it must be synchronous
 	 * @throws {Panic} `atum/WriteInMemo` inside a memo's compute,

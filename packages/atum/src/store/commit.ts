@@ -12,9 +12,9 @@
  *
  * Only modified drafts are rebuilt, and each is compared only at the keys
  * that have a cell. A child node changed if its lineage did: a draft
- * placed back in its own container (first placement only) keeps its
- * base's record; placed elsewhere, or again, it is copied out with no
- * lineage (S7).
+ * placed back in its own container, or in a container rebuilt from it
+ * (S21), keeps its base's record, at its first placement in key order;
+ * placed elsewhere, or again, it is copied out with no lineage (S7).
  *
  * @module
  */
@@ -76,10 +76,13 @@ export function prepare({
 	const changed: SignalCell<void>[] = [];
 	// Each node this commit built, to the base it continues
 	const origin = new Map<object, object>();
+	// The bases whose lineage a placement kept: the first placement wins
+	const claimed = new Set<object>();
 	const { session } = root;
 
 	/** Builds a draft's next node, keeping its lineage. */
 	const keep = (state: DraftState): object => {
+		claimed.add(state.base);
 		if (!state.modified) return state.base;
 		const next = build({ state, child: (value) => place({ value, state }) });
 		origin.set(next, state.base);
@@ -106,8 +109,7 @@ export function prepare({
 		const child = draftIn({ session, value });
 		if (child === undefined) return value;
 		if (child.visiting) cycle(child);
-		if (child.parent === state && !child.kept) {
-			child.kept = true;
+		if (isHome({ child, state }) && !claimed.has(child.base)) {
 			return keep(child);
 		}
 		return copyOut(child);
@@ -234,6 +236,18 @@ function build({
 	} finally {
 		state.visiting = false;
 	}
+}
+
+/** Whether a draft sits in its own container: its parent, or one rebuilt from it. */
+function isHome({
+	child,
+	state,
+}: {
+	readonly child: DraftState;
+	readonly state: DraftState;
+}): boolean {
+	if (child.parent === state) return true;
+	return state.continues !== undefined && child.parent === state.continues;
 }
 
 /** Panics for a draft placed inside itself. */

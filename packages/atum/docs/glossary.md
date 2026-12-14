@@ -162,8 +162,9 @@ says why each term is shaped the way it is.
   `atum/AsyncRecipe`, and nothing commits.
 - **Lineage**: a node and the copies updates made of it. A copy keeps its
   base's _record_: the cells made for its keys and its view. A draft moved
-  within its own container keeps its lineage; placed anywhere else, it is
-  copied, a new lineage.
+  within its own container, or into a container rebuilt from it
+  (`d.items = d.items.filter(…)`), keeps its lineage, and so does the
+  rebuilt container; placed anywhere else, it is copied, a new lineage.
 - **Field cell**: a value-less cell per (lineage, key), made on the first
   tracked read and kept while the lineage lives; an update writes it when
   that key's value changed (a leaf by `Object.is`, a child node by

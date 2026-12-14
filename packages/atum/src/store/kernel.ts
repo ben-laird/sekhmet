@@ -99,6 +99,7 @@ function update({
 		base: kernel.root.current,
 		parent: undefined,
 		path: ROOT_PATH,
+		continues: undefined,
 	});
 	kernel.updating = true;
 	let returned: unknown;

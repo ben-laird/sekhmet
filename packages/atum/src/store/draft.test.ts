@@ -357,3 +357,57 @@ Deno.test("an update from its own recipe, or from a memo, panics; a throw commit
 
 	assertEquals(pair.reader.peek().n, 5, "the store should still take updates");
 });
+
+Deno.test("a list rebuilt from its draft is validated, and an archived row in it is copied", () => {
+	// Given: the view of row a
+	const pair = listStore();
+	const [a] = pair.reader.get().items;
+
+	// When: a rebuild holds an accessor, then one holds a row from the archive
+	const refused = panicOf({
+		run: () => {
+			pair.writer.update((draft) => {
+				draft.meta = { at: 1 };
+				draft.items = [
+					...draft.items,
+					{
+						id: "x",
+						get qty(): number {
+							return 1;
+						},
+					},
+				];
+			});
+		},
+		code: "atum/NotPlainData",
+	});
+	pair.writer.update((draft) => {
+		draft.archive.push({ id: "z", qty: 0 });
+	});
+	pair.writer.update((draft) => {
+		draft.items = [...draft.items, ...draft.archive];
+	});
+
+	// Then: the accessor was refused and nothing committed; a kept its view
+	assertEquals(
+		refused,
+		{ path: "$.items[3].qty", found: "an accessor" },
+		"a rebuilt list's entries should be validated",
+	);
+
+	assertEquals(
+		pair.reader.peek().meta,
+		{},
+		"the refused update commits nothing",
+	);
+
+	assertEquals(ids(pair), ["a", "b", "c", "z"], "the rows should be rebuilt");
+
+	assert(pair.reader.get().items[0] === a, "row a should keep its view");
+
+	assertEquals(
+		pair.reader.peek().archive,
+		[{ id: "z", qty: 0 }],
+		"the archive should keep its row",
+	);
+});

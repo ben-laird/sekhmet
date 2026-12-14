@@ -7,7 +7,10 @@
  * within its container is the same draft at its new index.
  *
  * An assigned value that isn't one of this update's drafts is validated
- * and cloned on entry (`plain.ts`). Every draft of an update shares one
+ * and cloned on entry (`plain.ts`), except a container rebuilt from the
+ * draft it replaces (`d.items = d.items.filter(…)`, a spread, `concat`):
+ * that becomes a draft continuing the replaced one, so its kept rows and
+ * the list itself keep their lineage (S21). Every draft of an update shares one
  * session, and once the recipe returns every trap panics with
  * `atum/DraftEscaped`. Like a view, a draft's target is a mutable empty
  * shell, for the Proxy invariants.
@@ -22,6 +25,8 @@ import {
 	emptyLike,
 	isIndex,
 	isNode,
+	type PlainLevel,
+	plainLevel,
 	put,
 } from "./plain.ts";
 import type { StoreRecord } from "./record.ts";
@@ -68,8 +73,11 @@ export interface DraftState {
 	readonly proxy: object;
 	/** Whether a commit is building it now: meeting it again is a cycle. */
 	visiting: boolean;
-	/** Whether a commit placed it, keeping its lineage, already. */
-	kept: boolean;
+	/**
+	 * For a container rebuilt from a draft it replaced, that draft (the one
+	 * first drafted from its base): the drafts under it count as this one's.
+	 */
+	readonly continues: DraftState | undefined;
 }
 
 /**
@@ -85,8 +93,8 @@ export function session(views: WeakMap<object, StoreRecord>): Session {
 /**
  * Drafts a node.
  *
- * @param options The session, the node, the draft that holds it, and its
- *   path
+ * @param options The session, the node, the draft that holds it, its
+ *   path, and the draft it continues, if it is a rebuilt container
  * @returns The draft
  */
 export function draftOf({
@@ -94,11 +102,13 @@ export function draftOf({
 	base,
 	parent,
 	path,
+	continues,
 }: {
 	readonly session: Session;
 	readonly base: object;
 	readonly parent: DraftState | undefined;
 	readonly path: string;
+	readonly continues: DraftState | undefined;
 }): DraftState {
 	const shell = emptyLike(base);
 	const holder: { state: DraftState | undefined } = { state: undefined };
@@ -118,7 +128,7 @@ export function draftOf({
 		path,
 		proxy,
 		visiting: false,
-		kept: false,
+		continues,
 	};
 	holder.state = state;
 	session.drafts.set(proxy, state);
@@ -186,6 +196,7 @@ function readOwn({
 		base: value,
 		parent: state,
 		path: pathAt({ state, key }),
+		continues: undefined,
 	});
 	put({ node: copyOf(state), key, value: child.proxy });
 	return child.proxy;
@@ -221,26 +232,111 @@ function assign({
 			return notPlainData({ path, found: "a non-index key on an array" });
 		}
 	}
-	put({ node: copyOf(state), key, value: entering({ state, value, path }) });
+	const entered = entering({ state, key, value, path });
+	put({ node: copyOf(state), key, value: entered });
 	markModified(state);
 	return true;
 }
 
-/** What an assigned value is stored as: a draft of this update, or a clone. */
+/**
+ * What a value assigned at `key` is stored as: a draft of this update as
+ * it is, a container rebuilt from the draft it replaces as a draft
+ * continuing that one, and anything else a clone.
+ */
 function entering({
 	state,
+	key,
 	value,
 	path,
 }: {
 	readonly state: DraftState;
+	readonly key: string;
 	readonly value: unknown;
 	readonly path: string;
 }): unknown {
 	if (!isNode(value)) return cloneData({ value, path });
-	if (state.session.drafts.has(value)) return value;
-	const record = state.session.views.get(value);
+	const { session } = state;
+	if (session.drafts.has(value)) return value;
+	const record = session.views.get(value);
 	if (record !== undefined) return cloneData({ value: record.current, path });
+	const replaced = replacedAt({ state, key });
+	if (replaced !== undefined && isArray(replaced.base) === isArray(value)) {
+		const level = plainLevel({ value, path });
+		const rebuilt = level.entries.some((entry) => {
+			return draftAt({ session, value: entry.value })?.parent === replaced;
+		});
+		if (rebuilt) return continuing({ state, replaced, level, path });
+	}
 	return cloneData({ value, path });
+}
+
+/**
+ * The draft an assignment at `key` replaces, as first drafted from its
+ * base: through a rebuilt container to the draft it continues.
+ */
+function replacedAt({
+	state,
+	key,
+}: {
+	readonly state: DraftState;
+	readonly key: string;
+}): DraftState | undefined {
+	const source = sourceOf(state);
+	if (!hasOwn(source, key)) return undefined;
+	const value: unknown = reflectGet(source, key);
+	if (!isNode(value)) return undefined;
+	const replaced = state.session.drafts.get(value);
+	return replaced?.continues ?? replaced;
+}
+
+/**
+ * A rebuilt container's draft: the replaced draft's base, with a copy
+ * holding the container's entries, this update's drafts as they are and
+ * anything else cloned, modified from the start.
+ */
+function continuing({
+	state,
+	replaced,
+	level,
+	path,
+}: {
+	readonly state: DraftState;
+	readonly replaced: DraftState;
+	readonly level: PlainLevel;
+	readonly path: string;
+}): object {
+	const { session } = state;
+	const draft = draftOf({
+		session,
+		base: replaced.base,
+		parent: state,
+		path,
+		continues: replaced,
+	});
+	const copy = emptyLike(replaced.base);
+	for (const entry of level.entries) {
+		const kept = draftAt({ session, value: entry.value }) !== undefined;
+		const value = kept ? entry.value : cloneData(entry);
+		put({ node: copy, key: entry.key, value });
+	}
+	if (level.length !== undefined) {
+		put({ node: copy, key: "length", value: level.length });
+	}
+	draft.copy = copy;
+	draft.modified = true;
+	return draft.proxy;
+}
+
+/** The draft of this update a value is, if it is one. */
+function draftAt({
+	session,
+	value,
+}: {
+	readonly session: Session;
+	readonly value: unknown;
+}): DraftState | undefined {
+	if (!isNode(value)) return undefined;
+	return session.drafts.get(value);
 }
 
 /** The traps of one draft, reading its state through `stateOf`. */

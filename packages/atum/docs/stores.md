@@ -131,7 +131,12 @@ assertEquals(before.list.length, 2, "the old snapshot never changes");
 - **Clone on entry.** A value assigned into the draft is validated and
   cloned, so the store shares nothing with your objects.
 - **Moves.** A row moved within its own list (a reorder, a `splice`) keeps
-  its view. One placed in another list, or a second time in the same one,
+  its view, and so does the list rebuilt from its draft
+  (`draft.items = draft.items.filter(…)`, `[...draft.items, row]`,
+  `concat`): the rows it keeps, and the list itself, keep their views,
+  and only the length's and the moved indices' readers rerun. A list
+  built from none of its rows (`[...nums, 4]` over numbers, a `filter`
+  that kept nothing) is a new list. One placed in another list, or a second time in the same one,
   is copied: its view there is a new object. "A second time" is by key
   order: when a row is placed twice, the place with the first key (the
   lower index) keeps its lineage, and the later one is the copy.

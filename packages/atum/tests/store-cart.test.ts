@@ -5,7 +5,8 @@
  * changed: bumping one row's quantity reruns that row and the total,
  * adding a key reruns what listed the keys, a push reruns what read the
  * length, and one update of three fields runs each effect once. A row's
- * view stays the same object across edits and a reorder.
+ * view stays the same object across edits and a reorder, and when the
+ * list is rebuilt from its draft (`filter`, a spread, `concat`).
  *
  * Exercises `@sekhmet/atum`'s `store`, `realm`, `memo`, `effect` and
  * `root`.
@@ -326,4 +327,85 @@ Deno.test("a snapshot never changes, and shares what an update didn't touch", ()
 		"shop",
 		"the reader's node should be the store's commit channel",
 	);
+});
+
+/** The row a fourth mug is added as. */
+const EXTRA: Item = { id: "d", name: "mug", qty: 1, cents: MUG_CENTS };
+
+Deno.test("a list rebuilt from its draft keeps its views, and reruns only what changed", () => {
+	// Given: the list's and rows' views, and effects on the book, the list and its length
+	const { world, shop } = shopWorld();
+	const items = shop.reader.get().cart.items;
+	const [book, , mug] = items;
+	const bookQty = watch({ world, read: () => book?.qty });
+	const list = watch({ world, read: () => shop.reader.get().cart.items });
+	const length = watch({
+		world,
+		read: () => shop.reader.get().cart.items.length,
+	});
+
+	// When: the pen is filtered out, then a row is added by spread and by concat
+	shop.writer.update((draft) => {
+		draft.cart.items = draft.cart.items.filter((item) => item.id !== "b");
+	});
+	const filtered = shop.reader.get().cart.items;
+	const afterFilter = [bookQty.runs, list.runs, length.runs];
+	shop.writer.update((draft) => {
+		draft.cart.items = [...draft.cart.items, EXTRA];
+	});
+	shop.writer.update((draft) => {
+		draft.cart.items = draft.cart.items.concat([EXTRA]);
+	});
+
+	// Then: the same views throughout; only the length's reader reran
+	assert(filtered === items, "the filtered list should keep its view");
+
+	assert(filtered[0] === book, "the book should keep its view");
+
+	assert(filtered[1] === mug, "the mug should keep its view at its new index");
+
+	assertEquals(
+		afterFilter,
+		[1, 1, 2],
+		"the filter should rerun the length's reader only",
+	);
+
+	const after = shop.reader.get().cart.items;
+
+	assert(
+		after === items && after[0] === book && after[1] === mug,
+		"a spread and a concat should keep the list's and rows' views",
+	);
+
+	assertEquals(
+		shop.reader.peek().cart.items.map((item) => item.id),
+		["a", "c", "d", "d"],
+		"the snapshot should hold the rebuilt list",
+	);
+
+	assertEquals(
+		[bookQty.runs, list.runs, length.runs],
+		[1, 1, 4],
+		"each rebuild should rerun the length's reader only",
+	);
+});
+
+Deno.test("a list replaced by new rows alone is a new list", () => {
+	// Given: the list's view, and an effect on the list
+	const { world, shop } = shopWorld();
+	const items = shop.reader.get().cart.items;
+	const list = watch({ world, read: () => shop.reader.get().cart.items });
+
+	// When: the list is replaced by an array holding no draft of it
+	shop.writer.update((draft) => {
+		draft.cart.items = [EXTRA];
+	});
+
+	// Then: a new list, with a new view, and its reader reran
+	assert(
+		shop.reader.get().cart.items !== items,
+		"a list built from no draft of the old one should be new",
+	);
+
+	assertEquals(list.runs, 2, "the list's reader should rerun");
 });
