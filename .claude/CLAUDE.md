@@ -159,7 +159,8 @@ Packages (`packages/`):
   in an open transaction (`set` and `reconcile` are store phase 3). Its panics
   carry issues: `atum/RunawayFlush`, `atum/WriteInMemo`,
   `atum/CircularMemo`, `atum/Unowned` (an effect or eager memo with no
-  owner), and the store's
+  owner), `atum/AsyncEffect` (an effect's body returned a thenable), and
+  the store's
   `atum/NotPlainData` (`{ path, found }`), `atum/ReaderWrite`
   (`{ path }`), `atum/DraftEscaped`, `atum/NestedUpdate` and
   `atum/AsyncRecipe`. Its decision
