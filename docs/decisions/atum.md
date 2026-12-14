@@ -121,6 +121,8 @@ is ambiguous when `T` is itself a function.
 
 ### P1. Edges are subscribed as a source is first read
 
+Confirmed by the owner (2026-12-14, #373).
+
 The design subscribes new sources after a compute. atum subscribes each new
 source the moment it is first read, and closes the sources a run no longer
 read after it returns. Subscribing after the compute would miss an effect's
@@ -159,6 +161,8 @@ change it missed.
 
 ### P4. A detached memo validates against a write clock
 
+Confirmed by the owner (2026-12-14, #373).
+
 The realm counts every write that changed a signal. A rollback never
 turns the count back (P21): a clock that only moves forward can only make a
 detached memo revalidate, never skip a revalidation it needs. A memo
@@ -166,6 +170,8 @@ records the count when it last validated while detached (or when it detached
 `Clean`), and skips the pull when no write has happened since.
 
 ### P5. An effect runs at once, inside its own transaction
+
+Confirmed by the owner (2026-12-14, #373).
 
 `effect(...)` runs the body before returning, even inside a `batch`. The
 first run is a transaction, so a write it makes flushes when `effect`
@@ -175,12 +181,16 @@ inside it.
 
 ### P6. `ended` dispatches as the effect starts ending
 
+Confirmed by the owner (2026-12-14, #373).
+
 On disposal it dispatches `Disposed()` when the effect's lifetime starts
 ending (its `ending` signal), before the run's cleanups; on a panic it
 dispatches `Panicked(payload)`, then ends the lifetime. Either way the
 effect has closed its edges first.
 
 ### P7. `EffectEnd` is `Disposed | Panicked(payload)`; no `EffectStatus`
+
+Confirmed by the owner (2026-12-14, #373).
 
 `EffectEnd` is structured like `Option`, main/mini, at
 `@sekhmet/atum/effect-end`. The design's `EffectStatus` isn't built:
@@ -215,21 +225,31 @@ by the owner until phase 5 (2026-12-12).
 
 ### P9. The validation pull runs inside the effect's boundary
 
+Confirmed by the owner (2026-12-14, #373).
+
 An effect's `Check` pull (refreshing its memos) runs under the boundary with
 the body, so a memo that throws while being validated ends that effect,
 never the flush or its siblings.
 
 ### P10. Effect bodies are synchronous
 
+_Replaced by the owner (2026-12-14, #373): a body that returns a thenable
+panics with `atum/AsyncEffect`, as the store's `atum/AsyncRecipe` (S19) and
+seshat's `seshat/AsyncBody` do (P35)._
+
 The body is wrapped so `catchUnwind` never adopts a returned promise; a
 promise an effect returns is not awaited.
 
 ### P11. `root` is detached and untracked
 
+Confirmed by the owner (2026-12-14, #373).
+
 It owns no parent (Solid's `createRoot`) and clears the reader. A write in
 it is still a panic if it runs inside a memo's compute.
 
 ### P12. The color is a string union, internal
+
+Confirmed by the owner (2026-12-14, #373).
 
 `Clean | Check | Dirty` is a private string-literal union on a hot path,
 not an `Enum` class; it never leaves the package.
@@ -677,6 +697,8 @@ rethrown to the caller, disposing the memo, as P26 had it.
 
 ### P32. A cycle's panic is computed once per change (fixed after review, 2026-12-13)
 
+Confirmed by the owner (2026-12-14, #373).
+
 As first built, a memo that read itself, or two memos in a cycle, cached
 the `atum/CircularMemo` panic but kept the edge its circular read made (a
 read is tracked even when it throws, P8, and P30 keeps a panicking run's
@@ -715,6 +737,8 @@ at `0`. Each keeps what it settled until a source outside the cycle
 changes. The README lists it under "Not yet".
 
 ### P34. A cycle nothing outside observes detaches (fixed after review, 2026-12-14)
+
+Confirmed by the owner (2026-12-14, #373).
 
 Found in review (#362): a memo detached only when its observer count
 fell to zero, and a cycle's own edges (P30 keeps a throwing read's edge,
@@ -797,7 +821,8 @@ A store is a tree of plain data read field by field: a reader of a store
 reruns only when a field it read changed, not when anything in the tree
 did. [#359](https://github.com/ben-laird/sekhmet/issues/359) is the
 tracker. S1 to S6 are the owner's decisions (2026-12-13); S7 to S9 were
-built as the design recommended and are for the owner to confirm.
+built as the design recommended, and the owner confirmed them with S11 to
+S18 (2026-12-14, #373).
 
 ### S1. A store splits into a reader and a writer; `get()` is the proxy (owner, 2026-12-13)
 
@@ -902,7 +927,7 @@ cell. "Changed" is `Object.is` for leaves and a different lineage for
 child nodes, so editing item 2's name reruns readers of `.name`, not
 readers of `items[2]`; writing x then y then x marks nothing.
 
-### S7. A move across containers loses identity, for now (for the owner to confirm)
+### S7. A move across containers loses identity, for now (owner, confirmed 2026-12-14, #373)
 
 Built as recommended (the design's OQ-7). A draft placed back in its own
 container (a reorder, a `splice`), or in a container rebuilt from it
@@ -912,7 +937,7 @@ lineage), it is cloned, a new node with no record, as any outside value
 is: lineage needs a tree. Parent pointers, which would let a move keep its identity,
 wait for store phase 4 and a scenario that needs them.
 
-### S8. A cell's label is the path it was first read through (for the owner to confirm)
+### S8. A cell's label is the path it was first read through (owner, confirmed 2026-12-14, #373)
 
 Built as recommended (OQ-8). In a store made with a `label`, each cell's
 nun channel is labeled with the store's label and the path its node was
@@ -922,7 +947,7 @@ cell (S20) `shop.user.email{in}`. Lineage can move
 a node, so the label says where it was first read, not where it is now.
 A store with no label leaves its cells unlabeled, as `signal` does.
 
-### S9. `reader.meta.node()` is the store's commit channel (for the owner to confirm)
+### S9. `reader.meta.node()` is the store's commit channel (owner, confirmed 2026-12-14, #373)
 
 Built as recommended (OQ-9). A store reader's `meta.node()` is the node of
 the store's commit cell, labeled with the store's label, which ticks once
@@ -930,10 +955,11 @@ per update that changed the tree. No computation reads it in store phase 1, so
 it has no listeners; the per-path `meta.nodeAt(select)`, a main
 `Option<GraphNode>`, waits for store phase 5.
 
-### Made while building store phase 1 (2026-12-13, for the owner to confirm)
+### Made while building store phase 1 (2026-12-13)
 
-Each of S10 to S17 (and S18, below) is a first choice made while building, flagged for the
-owner to accept or replace.
+Each of S10 to S17 (and S18, below) is a first choice made while building,
+flagged for the owner to accept or replace. S10 is the owner's; the owner
+confirmed S11 to S18 as built (2026-12-14, #373).
 
 #### S10. One sanctioned `as` asserts a node's static type (owner, 2026-12-13)
 
@@ -1024,7 +1050,7 @@ needs nothing store-specific beyond the records. Cells made inside a
 transaction that rolls back are kept, harmlessly, since a cell holds no
 value (S5).
 
-#### S18. Under a transaction, every written node gets a record (for the owner to confirm)
+#### S18. Under a transaction, every written node gets a record (owner, confirmed 2026-12-14, #373)
 
 Outside a transaction only a node read through a view has a record (S5).
 Inside one that is not enough: a node with no record, copied by an
