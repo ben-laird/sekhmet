@@ -155,9 +155,8 @@ export function docLintMembers(workspace: Workspace): Member[] {
  * - non-test source under a stateless root: `module-state`
  * - non-test package source: `as-casts`
  * - non-test source of every package but `@sekhmet/workflow`: `todo`
- * - every `.ts` and `.md` file but release history, scratch, the assembled
- *   docs site and the directories still pending their pass:
- *   `american-english`
+ * - every `.ts` and `.md` file but release history, scratch and the
+ *   assembled docs site: `american-english`
  */
 export function staticFindings(files: WorkspaceFiles): Finding[] {
 	const workspace = readWorkspace(files);
