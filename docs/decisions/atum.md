@@ -121,6 +121,8 @@ is ambiguous when `T` is itself a function.
 
 ### P1. Edges are subscribed as a source is first read
 
+Confirmed by the owner (2026-12-14, #373).
+
 The design subscribes new sources after a compute. atum subscribes each new
 source the moment it is first read, and closes the sources a run no longer
 read after it returns. Subscribing after the compute would miss an effect's
@@ -159,6 +161,8 @@ change it missed.
 
 ### P4. A detached memo validates against a write clock
 
+Confirmed by the owner (2026-12-14, #373).
+
 The realm counts every write that changed a signal. A rollback never
 turns the count back (P21): a clock that only moves forward can only make a
 detached memo revalidate, never skip a revalidation it needs. A memo
@@ -166,6 +170,8 @@ records the count when it last validated while detached (or when it detached
 `Clean`), and skips the pull when no write has happened since.
 
 ### P5. An effect runs at once, inside its own transaction
+
+Confirmed by the owner (2026-12-14, #373).
 
 `effect(...)` runs the body before returning, even inside a `batch`. The
 first run is a transaction, so a write it makes flushes when `effect`
@@ -175,12 +181,16 @@ inside it.
 
 ### P6. `ended` dispatches as the effect starts ending
 
+Confirmed by the owner (2026-12-14, #373).
+
 On disposal it dispatches `Disposed()` when the effect's lifetime starts
 ending (its `ending` signal), before the run's cleanups; on a panic it
 dispatches `Panicked(payload)`, then ends the lifetime. Either way the
 effect has closed its edges first.
 
 ### P7. `EffectEnd` is `Disposed | Panicked(payload)`; no `EffectStatus`
+
+Confirmed by the owner (2026-12-14, #373).
 
 `EffectEnd` is structured like `Option`, main/mini, at
 `@sekhmet/atum/effect-end`. The design's `EffectStatus` isn't built:
@@ -215,21 +225,31 @@ by the owner until phase 5 (2026-12-12).
 
 ### P9. The validation pull runs inside the effect's boundary
 
+Confirmed by the owner (2026-12-14, #373).
+
 An effect's `Check` pull (refreshing its memos) runs under the boundary with
 the body, so a memo that throws while being validated ends that effect,
 never the flush or its siblings.
 
 ### P10. Effect bodies are synchronous
 
+_Replaced by the owner (2026-12-14, #373): a body that returns a thenable
+panics with `atum/AsyncEffect`, as the store's `atum/AsyncRecipe` (S19) and
+seshat's `seshat/AsyncBody` do (P35)._
+
 The body is wrapped so `catchUnwind` never adopts a returned promise; a
 promise an effect returns is not awaited.
 
 ### P11. `root` is detached and untracked
 
+Confirmed by the owner (2026-12-14, #373).
+
 It owns no parent (Solid's `createRoot`) and clears the reader. A write in
 it is still a panic if it runs inside a memo's compute.
 
 ### P12. The color is a string union, internal
+
+Confirmed by the owner (2026-12-14, #373).
 
 `Clean | Check | Dirty` is a private string-literal union on a hot path,
 not an `Enum` class; it never leaves the package.
@@ -677,6 +697,8 @@ rethrown to the caller, disposing the memo, as P26 had it.
 
 ### P32. A cycle's panic is computed once per change (fixed after review, 2026-12-13)
 
+Confirmed by the owner (2026-12-14, #373).
+
 As first built, a memo that read itself, or two memos in a cycle, cached
 the `atum/CircularMemo` panic but kept the edge its circular read made (a
 read is tracked even when it throws, P8, and P30 keeps a panicking run's
@@ -715,6 +737,8 @@ at `0`. Each keeps what it settled until a source outside the cycle
 changes. The README lists it under "Not yet".
 
 ### P34. A cycle nothing outside observes detaches (fixed after review, 2026-12-14)
+
+Confirmed by the owner (2026-12-14, #373).
 
 Found in review (#362): a memo detached only when its observer count
 fell to zero, and a cycle's own edges (P30 keeps a throwing read's edge,
