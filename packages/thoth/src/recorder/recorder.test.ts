@@ -577,3 +577,46 @@ Deno.test("a trace receiver never subscribed is fed until it is closed", () => {
 		"a receiver should hear the events delivered after its first subscribe",
 	);
 });
+
+Deno.test("with a scheduler, a drain that finds a span open waits for the next quiet moment's task", () => {
+	// Given: a recorder with a virtual scheduler, a consumer, and a mark that schedules a drain
+	const panics = definePanicRuntime();
+	const scheduler = new VirtualScheduler();
+	const { tracer, trace } = tracing({ panics, scheduler });
+	const { sender, receiver } = channel<number>({ panics, tracer });
+	const ids: number[] = [];
+	trace.receiver().subscribe((signal) => {
+		signal.inspect((event) => void ids.push(event.id));
+	});
+	const act = trace.mark("act");
+	let heardInside: number | undefined;
+	receiver.subscribe(() => {
+		// Runs the scheduled drain while this delivery's span is open
+		scheduler.run();
+		heardInside = ids.length;
+	});
+
+	// When: a value is sent, then the scheduler runs again
+	sender.send(1);
+	const heardAfterSend = ids.length;
+	scheduler.run();
+
+	// Then: the drain inside the delivery delivered nothing, and the next task delivered everything
+	assertEquals(
+		heardInside,
+		0,
+		"a drain that finds a span open should deliver nothing",
+	);
+
+	assertEquals(
+		heardAfterSend,
+		0,
+		"the quiet moment after the send should schedule a task, not drain",
+	);
+
+	assertEquals(
+		ids,
+		[act, ...trace.since(act).map((event) => event.id)],
+		"the next task should deliver every event, in order",
+	);
+});
