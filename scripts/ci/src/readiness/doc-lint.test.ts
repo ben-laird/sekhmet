@@ -215,3 +215,62 @@ Deno.test("parseDocLint reports nothing for a clean run", () => {
 	// Then: there are no findings
 	assertEquals(findings, [], "a clean run should produce no findings");
 });
+
+Deno.test("parseDocLint skips a private type named only in a sealed slot", () => {
+	// Given: NO_COLOR output flagging a kernel in an interface's and a class's
+	// sealed slot, the same kernel in a plain member, and a string-keyed
+	// "sealed" member
+	const output = `error[private-type-ref]: public type 'View["sealed"]' references private type 'Kernel'
+  --> /repo/packages/vow/src/mini/core.ts:14:2
+   |
+14 |   readonly [sealed]: Sealed<Kernel>;
+   |   ^
+   = hint: make the referenced type public or remove the reference
+
+error[private-type-ref]: public type 'Klass.prototype.sealed' references private type 'Kernel'
+  --> /repo/packages/vow/src/mini/core.ts:20:2
+   |
+20 |   declare readonly [sealed]: Sealed<Held<Kernel>>;
+   |   ^
+
+error[private-type-ref]: public type 'Leak["kernel"]' references private type 'Kernel'
+  --> /repo/packages/vow/src/mini/core.ts:26:2
+   |
+26 |   readonly kernel: Kernel;
+   |   ^
+
+error[private-type-ref]: public type 'Named["sealed"]' references private type 'Kernel'
+  --> /repo/packages/vow/src/mini/core.ts:31:2
+   |
+31 |   readonly sealed: Kernel;
+   |   ^
+
+error: Found 4 documentation lint errors.
+`;
+
+	// When: parsing it
+	const findings = parseDocLint({
+		members: [VOW],
+		output,
+		success: false,
+		repoRoot: REPO_ROOT,
+	});
+
+	// Then: only the two sealed slots are skipped
+	assertEquals(
+		findings.map(({ line, message }) => ({ line, message })),
+		[
+			{
+				line: 26,
+				message:
+					"private-type-ref: public type 'Leak[\"kernel\"]' references private type 'Kernel'",
+			},
+			{
+				line: 31,
+				message:
+					"private-type-ref: public type 'Named[\"sealed\"]' references private type 'Kernel'",
+			},
+		],
+		"a private type in a sealed slot should be skipped, and every other one flagged",
+	);
+});
