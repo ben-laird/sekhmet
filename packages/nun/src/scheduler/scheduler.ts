@@ -114,22 +114,31 @@ interface Entry {
 export type Turn = () => Promise<void>;
 
 /**
- * Waits one macrotask turn: a message posted to a fresh `MessageChannel`,
- * both ports closed once it arrives. It is the {@linkcode Turn} a
+ * Makes a {@linkcode Turn} that waits one macrotask turn, the turn a
  * {@linkcode VirtualScheduler} takes unless it is given one. The microtask
  * queue drains before any macrotask runs, so every continuation a task woke
  * has run by then, however long its chain of `await`s; a fixed count of
- * `await Promise.resolve()` covers only chains up to that depth. A message,
- * not `setTimeout(0)`, which runtimes clamp to a millisecond or more a turn
- * (nun decision R23).
+ * `await Promise.resolve()` covers only chains up to that depth.
  *
- * @returns A promise that resolves after the message arrives
+ * A turn posts a message to a fresh `MessageChannel`, closing both ports
+ * once it arrives, rather than `setTimeout(0)`, which most runtimes clamp to
+ * a millisecond or more a turn. Not every runtime delivers a message as a
+ * macrotask: workerd dispatches it as a microtask, before a chain of
+ * `await`s has finished. So the turn checks: a sentinel two promise links
+ * long, started before the message is posted, has finished by the time a
+ * macrotask's message arrives. If it hasn't, the turn finishes with
+ * `setTimeout(0)`, and the turn function remembers to use `setTimeout(0)`
+ * from then on, as it does from the start on a runtime with no
+ * `MessageChannel` (nun decision R23).
+ *
+ * @returns A turn that remembers how this runtime takes a macrotask
  *
  * @example
  * ```ts
  * import { assertEquals } from "@std/assert";
- * import { macrotaskTurn } from "@sekhmet/nun/scheduler";
+ * import { defineMacrotaskTurn } from "@sekhmet/nun/scheduler";
  *
+ * const turn = defineMacrotaskTurn();
  * let woke = false;
  * void (async () => {
  * 	for (let depth = 0; depth < 100; depth++) {
@@ -138,28 +147,63 @@ export type Turn = () => Promise<void>;
  * 	woke = true;
  * })();
  *
- * await macrotaskTurn();
+ * await turn();
  * assertEquals(woke, true);
  * ```
  */
-export function macrotaskTurn(): Promise<void> {
+export function defineMacrotaskTurn(): Turn {
+	let method: TurnMethod =
+		typeof MessageChannel === "function" ? "message" : "timer";
+	return async () => {
+		if (method === "message" && (await messageTurn())) {
+			return;
+		}
+		method = "timer";
+		await timerTurn();
+	};
+}
+
+/** How a macrotask turn waits: by a message, until one proves too early. */
+type TurnMethod = "message" | "timer";
+
+/**
+ * Posts a message to a fresh `MessageChannel` and resolves once it arrives:
+ * `true` if a two-link sentinel started first had finished by then, so the
+ * message came as a macrotask. Two links, because workerd dispatches the
+ * message as a microtask queued by `postMessage`, after the first link.
+ */
+function messageTurn(): Promise<boolean> {
 	return new Promise((resolve) => {
+		let drained = false;
+		void Promise.resolve()
+			.then(() => {})
+			.then(() => {
+				drained = true;
+			});
+		// {}
 		const { port1, port2 } = new MessageChannel();
 		port1.onmessage = () => {
 			port1.close();
 			port2.close();
-			resolve();
+			resolve(drained);
 		};
 		port2.postMessage(undefined);
+	});
+}
+
+/** Waits one `setTimeout(0)`, a macrotask on every runtime. */
+function timerTurn(): Promise<void> {
+	return new Promise((resolve) => {
+		setTimeout(resolve, 0);
 	});
 }
 
 /** What a {@linkcode VirtualScheduler} is built with; every field is optional. */
 export interface VirtualSchedulerOptions {
 	/**
-	 * What its async drives await between tasks: {@linkcode macrotaskTurn}
-	 * unless given. Pass your own to wrap the default (to count turns, say)
-	 * or for a runtime without `MessageChannel`.
+	 * What its async drives await between tasks: a fresh
+	 * {@linkcode defineMacrotaskTurn} unless given. Pass your own to wrap
+	 * one (to count turns, say).
 	 */
 	readonly turn?: Turn;
 }
@@ -199,8 +243,9 @@ export const VIRTUAL_TASK_LIMIT: number = 10_000;
  *   isn't missed.
  *
  * Each drive runs at most {@linkcode VIRTUAL_TASK_LIMIT} tasks. The async
- * drives' turn is passed in, as the clock is: {@linkcode macrotaskTurn}
- * unless the constructor is given a {@linkcode Turn}.
+ * drives' turn is passed in, as the clock is: a fresh
+ * {@linkcode defineMacrotaskTurn} unless the constructor is given a
+ * {@linkcode Turn}.
  *
  * @example
  * ```ts
@@ -232,18 +277,23 @@ export class VirtualScheduler implements Scheduler {
 	 * Makes a virtual scheduler with its clock at 0 and nothing queued.
 	 *
 	 * @param options What it is built with: `turn`, what its async drives
-	 *   await between tasks, {@linkcode macrotaskTurn} unless given
+	 *   await between tasks, a fresh {@linkcode defineMacrotaskTurn} unless
+	 *   given
 	 *
 	 * @example
 	 * ```ts
 	 * import { assertEquals } from "@std/assert";
-	 * import { macrotaskTurn, VirtualScheduler } from "@sekhmet/nun/scheduler";
+	 * import {
+	 * 	defineMacrotaskTurn,
+	 * 	VirtualScheduler,
+	 * } from "@sekhmet/nun/scheduler";
 	 *
+	 * const macrotask = defineMacrotaskTurn();
 	 * let turns = 0;
 	 * const scheduler = new VirtualScheduler({
 	 * 	turn: () => {
 	 * 		turns++;
-	 * 		return macrotaskTurn();
+	 * 		return macrotask();
 	 * 	},
 	 * });
 	 * scheduler.schedule({ work: () => {}, delay: 10 });
@@ -252,8 +302,8 @@ export class VirtualScheduler implements Scheduler {
 	 * assertEquals(turns, 2, "one before the task, one after it");
 	 * ```
 	 */
-	constructor({ turn = macrotaskTurn }: VirtualSchedulerOptions = {}) {
-		this.#turn = turn;
+	constructor({ turn }: VirtualSchedulerOptions = {}) {
+		this.#turn = turn ?? defineMacrotaskTurn();
 	}
 
 	/**
@@ -395,8 +445,8 @@ export class VirtualScheduler implements Scheduler {
 	 * `await`s a timer then reads the time it woke at, and a timer scheduled
 	 * after an `await` joins the queue before the drive looks at it again.
 	 * Only the virtual clock moves; each turn is the scheduler's
-	 * {@linkcode Turn}, by default one real message on a `MessageChannel`
-	 * ({@linkcode macrotaskTurn}). A task that throws rejects it, and the
+	 * {@linkcode Turn}, by default one real macrotask
+	 * ({@linkcode defineMacrotaskTurn}). A task that throws rejects it, and the
 	 * tasks after it stay queued; a timeline that never empties rejects with
 	 * a `nun/RunawayTimeline` panic once {@linkcode VIRTUAL_TASK_LIMIT}
 	 * tasks have run.

@@ -2,7 +2,7 @@ import { readIssue } from "@sekhmet/issue/issue";
 import { Panic } from "@sekhmet/panic";
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
 import {
-	macrotaskTurn,
+	defineMacrotaskTurn,
 	realScheduler,
 	type Scheduler,
 	VIRTUAL_TASK_LIMIT,
@@ -770,34 +770,54 @@ function countingTurn(): {
 	readonly turn: () => Promise<void>;
 	readonly taken: () => number;
 } {
+	const macrotask = defineMacrotaskTurn();
 	let taken = 0;
 	return {
 		turn: () => {
 			taken++;
-			return macrotaskTurn();
+			return macrotask();
 		},
 		taken: () => taken,
 	};
 }
 
-Deno.test("macrotaskTurn waits out every continuation, however deep its chain of awaits", async () => {
-	/** Deeper than any fixed count of `await Promise.resolve()` would cover. */
-	const DEPTH = 100;
-
-	// Given: async work that wakes only after a long chain of awaits
+/**
+ * Starts async work that wakes only after `depth` awaits, and reads whether
+ * it has woken.
+ */
+function wakesAfter(depth: number): () => boolean {
 	let woke = false;
 	void (async () => {
-		for (let depth = 0; depth < DEPTH; depth++) {
+		for (let step = 0; step < depth; step++) {
 			await Promise.resolve();
 		}
 		woke = true;
 	})();
+	return () => woke;
+}
 
-	// When: one macrotask turn passes
-	await macrotaskTurn();
+Deno.test("a macrotask turn waits out every continuation, however deep its chain of awaits", async () => {
+	/** Deeper than any fixed count of `await Promise.resolve()` would cover. */
+	const DEPTH = 100;
+
+	// Given: one macrotask turn function, and async work that wakes only
+	// after a long chain of awaits
+	const turn = defineMacrotaskTurn();
+	const first = wakesAfter(DEPTH);
+
+	// When: one turn passes
+	await turn();
 
 	// Then: the work has run to its end
-	assert(woke, "every continuation should run before a macrotask turn ends");
+	assert(first(), "every continuation should run before the first turn ends");
+
+	// When: more such work starts, and the same function takes a second
+	// turn, the way the first one found works
+	const second = wakesAfter(DEPTH);
+	await turn();
+
+	// Then: that work has run to its end too
+	assert(second(), "every continuation should run before a later turn ends");
 });
 
 Deno.test("runAsync takes the turn it was built with, before the first task and after each one", async () => {

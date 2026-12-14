@@ -384,11 +384,14 @@ and [variant](../../../docs/glossary.md#variant), and
   turn** before the first task and after each one, so every promise
   continuation a task woke runs at the time it woke, and a timer scheduled
   after an `await` is queued before the drive looks again.
-- **Turn** (`Turn`, `macrotaskTurn`): what a virtual scheduler's async
-  drives await before the first task and after each one, passed in as
-  `new VirtualScheduler({ turn })`. The default, `macrotaskTurn`, is one
-  message on a fresh `MessageChannel`: the runtime runs every pending
-  promise continuation before it arrives.
+- **Turn** (`Turn`, `defineMacrotaskTurn`): what a virtual scheduler's
+  async drives await before the first task and after each one, passed in
+  as `new VirtualScheduler({ turn })`. The default, a fresh
+  `defineMacrotaskTurn()`, is one macrotask: a message on a fresh
+  `MessageChannel`, which most runtimes deliver only after every pending
+  promise continuation has run. Where a message comes sooner (workerd
+  dispatches it as a microtask), the turn finds out on its first try,
+  finishes with `setTimeout(0)`, and uses `setTimeout(0)` from then on.
 - **Task limit** (`VIRTUAL_TASK_LIMIT`): the most tasks one drive runs,
   10,000. A drive with tasks still due past it panics with a
   `nun/RunawayTimeline` issue instead of spinning forever, leaving the
