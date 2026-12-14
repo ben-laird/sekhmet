@@ -163,8 +163,10 @@ and [variant](../../../docs/glossary.md#variant), and
   `Left({ count: 0 })`.
 - **Meta** (`meta`): what you read about a main view, never what you do
   to it: a main sender's, receiver's and operator sink's readonly `meta`,
-  set once as the view is built, so reading it allocates nothing. It holds
-  `audience()` and `node()`; what acts on the stream (`send`, `subscribe`,
+  set once as the view is built, so reading it allocates nothing. A
+  receiver's and a sink's (`NodeMeta`) hold `audience()` and `node()`; a
+  sender's (`Meta`) holds `audience()` alone, since a sender is no node.
+  What acts on the stream (`send`, `subscribe`,
   `close`, `values`, `lifetime()`) stays on the view. Mini has no `meta`:
   its reads are free functions, such as `audience(view)` and
   `graphNode(view)`.

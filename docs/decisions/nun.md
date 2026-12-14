@@ -1253,7 +1253,10 @@ everything (see its O9).
   built once, through which the handle reads it. _Amended 2026-12-13
   (no node on a sender, below):_ a receiver reaches it through its
   census, in its params, and an operator's sink under an unexported key
-  (`PLACE`); an audience no longer carries it. The owner had confirmed
+  (`PLACE`); an audience no longer carries it. _Superseded by R32
+  (2026-12-13, #357): the `PLACE` key is retired, and a place sits in a
+  receiver's or a sink's sealed kernel, which no value a user holds
+  opens._ The owner had confirmed
   that only nun builds an `Audience`, since a sender found its node
   through it. With no node on any sender, that no longer needs to hold:
   an audience is a count and a presence stream, and nothing reads a
@@ -1274,13 +1277,8 @@ everything (see its O9).
   and a census, by own and symbol keys, and shows none caches or calls a
   builder.
 
-For the owner to confirm (built as recommended in the design):
+Decided by the owner (2026-12-13), replacing the design's recommendation:
 
-- **Identity is handle identity** (unchanged). One handle per node and
-  form, so two views of a node (a receiver and its `Receiver.fromMini`
-  view, an operator's sink and its
-  output) hand out the same object; `snapshot` (R30) numbers nodes in walk
-  order. No module-level counter.
 - **A handle per form** (owner, 2026-12-13, replacing "one handle for both
   forms"). One handle shared by both forms made mini's `graphNode` list
   main `Listener`s, the one place mini handed out a main value, and the
@@ -1313,6 +1311,14 @@ For the owner to confirm (built as recommended in the design):
   So wherever a node is offered, its `listeners()` are as many as the
   view's `observers()`, which a test checks across a graph of channels,
   built-ins and a sink as it changes.
+
+For the owner to confirm (built as recommended in the design):
+
+- **Identity is handle identity** (unchanged). One handle per node and
+  form, so two views of a node (a receiver and its `Receiver.fromMini`
+  view, an operator's sink and its
+  output) hand out the same object; `snapshot` (R30) numbers nodes in walk
+  order. No module-level counter.
 - **Presence streams are invisible.** A presence stream is linked to the
   node it counts by a watcher, not an entry, so no walk reaches it.
 - **No per-node change stream.**
@@ -1774,7 +1780,8 @@ view and combinator.
 - **The types:** `Signal<out T, out E>`, `Terminal<E>`,
   `SubscriptionStatus<out E>`, `Subscription<out E>`, `Sender<in T, in E>`,
   `Receiver<out T, out E>` and `Channel<T, E>`.
-- **Defaults (prototype choice, yours to confirm):** `E = never` everywhere a
+- **Defaults (prototype choice, yours to confirm; _a marker inside
+  P3, which D2 and D7 superseded; left undecided_):** `E = never` everywhere a
   type or `channel` names it, so `channel<number>()` is a stream that can't
   fail: its `Failed` arm is never reached, and `sender.fail(…)` doesn't
   compile. The constructors infer it: `Failed(error)` takes `E` from its
@@ -2046,9 +2053,11 @@ never an expected failure.
   predicate) reports the panic once, stops hearing its source, and delivers
   `Panicked(payload)` to its own subscribers. The source and its other
   subscribers flow on, and the output receiver stays alive.
-- **`merge`** (prototype choice, yours to confirm): an arm's `Panicked` ends
+- **`merge`** (prototype choice, yours to confirm; _a marker inside
+  P21, which D1 superseded in part; left undecided_): an arm's `Panicked` ends
   the merge at once and unsubscribes the other arms, as `Failed` does.
-- **`debounce`** (prototype choice, yours to confirm): `Panicked` drops a
+- **`debounce`** (prototype choice, yours to confirm; _a marker inside
+  P21, which D1 superseded in part; left undecided_): `Panicked` drops a
   waiting value and passes at once, as `Failed` does.
 - **`map`, `filter` and `stamp`** pass a `Panicked` through untouched, like
   every terminal.
