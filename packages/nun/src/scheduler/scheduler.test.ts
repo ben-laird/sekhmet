@@ -123,30 +123,44 @@ Deno.test("a delay that is negative or not finite is a panic", () => {
 });
 
 Deno.test("the real scheduler runs work on the runtime's timers", async () => {
-	// Given: the real scheduler
+	/** How long the task that runs waits, in ms. */
+	const DELAY = 10;
+
+	/** How long the task canceled before it runs would wait, in ms. */
+	const NEVER_REACHED = 1_000;
+
+	/** `Date.now`'s granularity, by which a timer can seem to fire early, in ms. */
+	const CLOCK_SLACK = 1;
+
+	// Given: the real scheduler, and a task it would run long after the test ends
 	const scheduler = realScheduler();
 	const start = scheduler.now();
+	const cancel = scheduler.schedule({ work: () => {}, delay: NEVER_REACHED });
 
-	// When: work is scheduled, and another task is scheduled and canceled
-	const canceled = scheduler.schedule({ work: () => {}, delay: 1_000 });
+	// When: another task runs, then the long one is canceled twice
 	const ranAt = await new Promise<number>((resolve) => {
-		scheduler.schedule({ work: () => resolve(scheduler.now()), delay: 1 });
+		scheduler.schedule({ work: () => resolve(scheduler.now()), delay: DELAY });
 	});
+	const first = cancel();
+	const second = cancel();
 
-	// Then: the work ran no earlier than scheduled, and the cancel took
-	assertEquals(
-		ranAt >= start,
-		true,
+	// Then: the task waited its delay, and only the first cancel took
+	assert(
+		ranAt - start >= DELAY - CLOCK_SLACK,
 		"the task should run no earlier than its delay",
 	);
 
 	assertEquals(
-		canceled(),
+		first,
 		true,
-		"the canceled task should be reported canceled",
+		"canceling a waiting task should report it canceled",
 	);
 
-	assertEquals(canceled(), false, "a task that ran should not be cancelable");
+	assertEquals(
+		second,
+		false,
+		"a task already canceled should not be canceled again",
+	);
 });
 
 Deno.test("an empty virtual scheduler has nothing pending", () => {
