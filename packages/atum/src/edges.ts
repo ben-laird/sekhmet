@@ -272,14 +272,88 @@ function close({
 /**
  * Detaches a memo that nothing observes and no owner pins, keeping its
  * cache and the versions it saw: a `Clean` one records the write clock, so
- * a read with no write since skips the pull.
+ * a read with no write since skips the pull. A memo whose only observers
+ * are memos in a cycle with it detaches with that whole cycle: the cycle's
+ * own edges don't keep it attached.
  *
  * @param cell The memo
  */
 export function release(cell: MemoCell<unknown>): void {
 	if (cell.pinned || !cell.computation.attached) return;
-	if (cell.marks.receiver.meta.audience().observers() > 0) return;
-	const clean = cell.computation.color === "Clean";
-	detach(cell.computation);
-	cell.validatedAt = clean ? cell.realm.writes : -1;
+	if (observers(cell) === 0) {
+		detachAll([cell]);
+		return;
+	}
+	const cycle = unobservedCycle(cell);
+	if (cycle !== undefined) detachAll(cycle);
+}
+
+/** How many subscriptions a cell's marks have now, its edges' and any other. */
+function observers(cell: Cell): number {
+	return cell.marks.receiver.meta.audience().observers();
+}
+
+/**
+ * Detaches memos together: each stops being attached before any edge
+ * closes, so a close between them releases nothing twice.
+ */
+function detachAll(cells: readonly MemoCell<unknown>[]): void {
+	for (const cell of cells) {
+		const clean = cell.computation.color === "Clean";
+		cell.computation.attached = false;
+		cell.validatedAt = clean ? cell.realm.writes : -1;
+	}
+	for (const cell of cells) {
+		for (const edge of cell.computation.edges) unsubscribe(edge);
+	}
+}
+
+/**
+ * The cycle (strongly connected set of attached memos) `cell` sits in, if
+ * nothing outside it observes it and no owner pins a member: every
+ * subscription to a member is an edge from another member. `undefined`
+ * when `cell` is in no cycle, or the cycle is observed or pinned.
+ *
+ * Found by walking `cell`'s open edges to the memos upstream, then back
+ * down the edges found, from `cell`: what both walks reach is its cycle.
+ */
+function unobservedCycle(
+	cell: MemoCell<unknown>,
+): readonly MemoCell<unknown>[] | undefined {
+	const readers = new Map<MemoCell<unknown>, MemoCell<unknown>[]>();
+	const upstream: MemoCell<unknown>[] = [cell];
+	const found = new Set<MemoCell<unknown>>(upstream);
+	for (let next = upstream.pop(); next !== undefined; next = upstream.pop()) {
+		for (const { source, subscription } of next.computation.edges) {
+			if (subscription === undefined || source.kind !== "memo") continue;
+			const known = readers.get(source);
+			if (known === undefined) readers.set(source, [next]);
+			else known.push(next);
+			if (found.has(source)) continue;
+			found.add(source);
+			upstream.push(source);
+		}
+	}
+	const cycle: MemoCell<unknown>[] = [];
+	const inCycle = new Set<MemoCell<unknown>>();
+	const downstream = [...(readers.get(cell) ?? [])];
+	for (
+		let next = downstream.pop();
+		next !== undefined;
+		next = downstream.pop()
+	) {
+		if (inCycle.has(next)) continue;
+		inCycle.add(next);
+		cycle.push(next);
+		downstream.push(...(readers.get(next) ?? []));
+	}
+	if (!inCycle.has(cell)) return undefined;
+	for (const member of cycle) {
+		if (member.pinned) return undefined;
+		const fromCycle = (readers.get(member) ?? []).filter((reader) => {
+			return inCycle.has(reader);
+		});
+		if (observers(member) !== fromCycle.length) return undefined;
+	}
+	return cycle;
 }

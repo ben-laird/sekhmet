@@ -174,3 +174,170 @@ Deno.test("an eager memo never detaches while owned, and keeps the lazy memo it 
 
 	assertEquals(seen, [PRICE * 2 + 1], "the observer saw the warm total");
 });
+
+/** A realm whose panic hook keeps the cycles' reports off the console. */
+function quietRealm(): Realm {
+	const panics = definePanicRuntime();
+	panics.setHook(() => {});
+	return realm({ panics });
+}
+
+/** A memo that reads a source and itself, through a box filled once it exists. */
+function selfLoop(world: Realm): {
+	readonly source: SignalPair<number>;
+	readonly loop: SignalReader<number>;
+} {
+	const source = signal({ realm: world, initial: PRICE, label: "source" });
+	const box: { loop?: SignalReader<number> } = {};
+	const loop = memo({
+		realm: world,
+		label: "loop",
+		compute: () => source.reader.get() + (box.loop?.get() ?? 0),
+	});
+	box.loop = loop;
+	return { source, loop };
+}
+
+/** Makes an effect that reads `reader` and catches its panic, in a root of its own. */
+function observeCaught({
+	world,
+	reader,
+}: {
+	readonly world: Realm;
+	readonly reader: SignalReader<unknown>;
+}): { end(): void } {
+	return root({
+		realm: world,
+		run: () => {
+			return effect({
+				realm: world,
+				run: () => {
+					try {
+						reader.get();
+					} catch {
+						// The cycle's atum/CircularMemo, reported once by the realm
+					}
+				},
+			});
+		},
+	}).lifetime;
+}
+
+Deno.test("a memo that reads itself detaches when its last observer leaves", () => {
+	// Given: a memo in a cycle with itself, observed by one effect
+	const world = quietRealm();
+	const { source, loop } = selfLoop(world);
+	const observer = observeCaught({ world, reader: loop });
+	const observed = [listening(source.reader), listening(loop)];
+
+	// When: the observer leaves
+	observer.end();
+
+	// Then: its edge to itself didn't keep it attached
+	assertEquals(
+		observed,
+		[1, 2],
+		"the observed loop should listen to its source, and to itself beside the effect",
+	);
+
+	assertEquals(
+		[listening(source.reader), listening(loop)],
+		[0, 0],
+		"its last observer leaving should detach the loop",
+	);
+});
+
+Deno.test("two memos in a cycle detach when their last observer leaves", () => {
+	// Given: `a` reads a source and `b`, `b` reads `a`, and an effect observes `a`
+	const world = quietRealm();
+	const source = signal({ realm: world, initial: PRICE, label: "source" });
+	const box: { b?: SignalReader<number> } = {};
+	const a = memo({
+		realm: world,
+		label: "a",
+		compute: () => source.reader.get() + (box.b?.get() ?? 0),
+	});
+	const b = memo({ realm: world, label: "b", compute: () => a.get() });
+	box.b = b;
+	const observer = observeCaught({ world, reader: a });
+	const observed = [listening(source.reader), listening(a), listening(b)];
+
+	// When: the observer leaves
+	observer.end();
+
+	// Then: the cycle's edges to each other didn't keep it attached
+	assertEquals(
+		observed,
+		[1, 2, 1],
+		"the observed cycle should listen to its source and to each other",
+	);
+
+	assertEquals(
+		[listening(source.reader), listening(a), listening(b)],
+		[0, 0, 0],
+		"its last observer leaving should detach the whole cycle",
+	);
+});
+
+Deno.test("a cycle stays attached while an observer outside it is left", () => {
+	// Given: a memo in a cycle with itself, observed by two effects
+	const world = quietRealm();
+	const { source, loop } = selfLoop(world);
+	const first = observeCaught({ world, reader: loop });
+	observeCaught({ world, reader: loop });
+
+	// When: one observer leaves
+	first.end();
+
+	// Then: the other still holds it
+	assertEquals(
+		[listening(source.reader), listening(loop)],
+		[1, 2],
+		"one observer left should keep the loop attached",
+	);
+});
+
+Deno.test("an eager memo in a cycle through a lazy one detaches the cycle once its owner ends", () => {
+	// Given: an eager memo reading a lazy one, which reads it back once `closed` is set
+	const world = quietRealm();
+	const closed = signal({ realm: world, initial: false, label: "closed" });
+	const box: { eager?: SignalReader<number> } = {};
+	const lazy = memo({
+		realm: world,
+		label: "lazy",
+		compute: () => (closed.reader.get() ? (box.eager?.get() ?? 0) : 0) + 1,
+	});
+	const owner = root({
+		realm: world,
+		run: () => {
+			return eagerMemo({
+				realm: world,
+				label: "eager",
+				compute: () => lazy.get(),
+			});
+		},
+	});
+	box.eager = owner.value;
+	closed.writer.set(true);
+	const owned = [
+		listening(closed.reader),
+		listening(lazy),
+		listening(owner.value),
+	];
+
+	// When: the owner ends
+	owner.lifetime.end();
+
+	// Then: the lazy memo's edge back to the eager one didn't keep either attached
+	assertEquals(
+		owned,
+		[1, 1, 1],
+		"the owned cycle should listen to its source and to each other",
+	);
+
+	assertEquals(
+		[listening(closed.reader), listening(lazy), listening(owner.value)],
+		[0, 0, 0],
+		"the owner's end should detach the whole cycle",
+	);
+});
