@@ -200,12 +200,14 @@ _Implemented 2026-12-12; confirmed by the owner on 2026-12-12 (#345)._
   rather than registering a second rollback (found by review,
   2026-12-12).
 - **The context is a `Struct` of closures** (`TransactionContextParams`:
-  `transact` and `current`), so its stack lives in no field anyone can read.
-- **Its cross-package types are allowlisted under #11,** as nun's are: the
-  API names enum's `Result`, `Option` and `Enum` types, primordials'
-  `Struct` and issue's `Issue`, which seshat doesn't re-export
-  (`SESHAT_PRIVATE_TYPE_REFS` in `scripts/ci/src/readiness/allowlisted.ts`;
-  accepted by the owner, 2026-12-12).
+  `transact`, `current` and `rollingBack`), so its stack lives in no field
+  anyone can read.
+- **Its cross-package types need no allowlist.** The API names enum's
+  `Result`, `Option` and `Enum` types, primordials' `Struct` and issue's
+  `Issue`, which seshat doesn't re-export. The owner accepted an allowlist
+  for them (2026-12-12), but none was ever added: doc lint runs once over
+  every package's export set, so a type a sibling package exports counts
+  as exported, as it does on JSR.
 
 ## 10. `seshat/ForeignContext` is reserved, not raised by the core
 
@@ -272,7 +274,7 @@ the main `Option` from `@sekhmet/enum/option`, since the transaction feature
 has no main/mini split. Each recognizes its panic exactly as its guard did
 and returns `Some` of the issue's value, or `None`, and never throws. The
 guards are removed, with no alias. The rule and its reasons are panic's
-decision 9 (#346, on main; `docs/decisions/panic.md` once main is merged in):
+decision 9 (#346, `docs/decisions/panic.md`):
 a guard narrowed to a mini `Issue`,
 so a main caller had to write `Issue.fromMini(p.cause).value()` to reach the
 info.

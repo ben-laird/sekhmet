@@ -94,8 +94,9 @@ code names it. Terms Sekhmet's packages share, such as
 
 - **Rollback reason** (`RollbackReason`, `@sekhmet/seshat/rollback-reason`):
   why a transaction rolled back. `Aborted(err)`: its body returned `Err`;
-  `Panicked(payload)`: it threw, or returned a thenable (the payload is then
-  the `seshat/AsyncBody` panic).
+  `Panicked(payload)`: it threw, or returned a thenable or something that is
+  not a `Result` (the payload is then the `seshat/AsyncBody` or
+  `seshat/NotAResult` panic).
 - **Failed rollback** (`seshat/RollbackFailed`, `RollbackFailedInfo`,
   `rollbackFailedInfo`): one or more undo-log entries threw. Every entry
   still ran; the panic's info holds the rollback reason and each failure, in

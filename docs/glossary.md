@@ -291,7 +291,7 @@ each coded `<package>/<Name>`:
 | `breaker`  | `breaker/InvalidRetryTimes`, `breaker/MissingRecovery`                                                                                                                                                       |
 | `atum`     | `atum/RunawayFlush`, `atum/WriteInMemo`, `atum/CircularMemo`, `atum/Unowned`, `atum/NotPlainData`, `atum/ReaderWrite`, `atum/DraftEscaped`, `atum/NestedUpdate`, `atum/AsyncRecipe`                          |
 | `nun`      | `nun/InvalidDelay`, `nun/InvalidAdvance`, `nun/RunawayTimeline`, `nun/InvalidBatchSize`, `nun/InvalidBatchWait`, `nun/InvalidSnapshotDepth`, `nun/ForeignView`, `nun/BoundarySkippedWork`, `nun/TracerThrew` |
-| `seshat`   | `seshat/RollbackFailed`, `seshat/CommitHooksThrew`, `seshat/AsyncBody`, `seshat/NotAResult`, `seshat/TransactionSettled`, `seshat/NotInnermost`, `seshat/WriteDuringRollback`                                |
+| `seshat`   | `seshat/RollbackFailed`, `seshat/CommitHooksThrew`, `seshat/SettleHooksThrew`, `seshat/AsyncBody`, `seshat/NotAResult`, `seshat/TransactionSettled`, `seshat/NotInnermost`, `seshat/WriteDuringRollback`     |
 | `thoth`    | `thoth/InvalidKeep`, `thoth/NotInnermostSpan`                                                                                                                                                                |
 
 ### Recovery
