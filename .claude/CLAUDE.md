@@ -34,7 +34,9 @@ CI_AI=true deno task ci
 #   assertion and doc-commented constant in *.test.ts; deno lint --fix)
 # - Type checking
 # - Documentation lint: one run over every package's export set, so a type
-#   from a sibling package counts as exported, as it does on JSR
+#   from a sibling package counts as exported, as it does on JSR; a private
+#   type named only in a sealed slot (`readonly [sealed]: Sealed<Kernel>`)
+#   is tier 3 by design and skipped (patterns.md, "Access tiers")
 # - Publish readiness: README/LICENSE, exports, a @module doc on every
 #   published entrypoint, a code example in every published README, no
 #   external imports, tests excluded from publish, Given/When/Then
