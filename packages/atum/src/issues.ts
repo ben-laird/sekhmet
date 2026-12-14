@@ -159,3 +159,21 @@ export function asyncRecipe(): never {
 		}),
 	);
 }
+
+/**
+ * Panics with `atum/AsyncEffect`: an effect's body returned a thenable,
+ * whose reads after an `await` would go untracked and whose throws would
+ * be lost.
+ *
+ * @returns Never
+ */
+export function asyncEffect(): never {
+	return raiseToPanic(
+		issue<undefined>({
+			value: undefined,
+			code: "atum/AsyncEffect",
+			message: "An effect's body returned a thenable; it must be synchronous.",
+			hint: "Start async work from the body without returning it, and write what it settles to a signal: an effect tracks only what its body reads before it returns.",
+		}),
+	);
+}
