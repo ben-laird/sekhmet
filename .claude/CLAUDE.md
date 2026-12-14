@@ -45,7 +45,8 @@ CI_AI=true deno task ci
 #   (american-english),
 #   README/JSDoc import specifiers, no module-level mutable
 #   state in schema and nun source, no todo from @sekhmet/workflow in package
-#   source (known failures: scripts/ci/src/readiness/allowlisted.ts;
+#   source, no `as` cast in package source beyond the ones
+#   scripts/ci/src/readiness/as-casts.ts lists (as-casts) (known failures: scripts/ci/src/readiness/allowlisted.ts;
 #   after a migration, `deno task readiness:ratchet` drops fixed entries)
 # - Docs Site: assembles the docs site and fails on a dead link between pages
 #   (`deno task docs:assemble --check`)

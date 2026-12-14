@@ -149,12 +149,11 @@ function quiet(thenable: object): void {
 function ignore(): void {}
 
 /**
- * Hands out a store's node or view at the static type it describes: the
- * one place a store asserts a type. A node is cloned, and a view proxied,
- * from a value of type `T` at runtime, which TypeScript can't follow, so
- * the overload states what the implementation can't prove.
+ * Hands out a store's node, view or draft at the static type it describes:
+ * the one place a store asserts a type.
  */
-function described<T>(value: object): T;
-function described(value: object): unknown {
-	return value;
+function described<T>(value: object): T {
+	// The one sanctioned kind of `as` (.claude/patterns.md): a clone or a Proxy
+	// over an empty shell is a `T` at runtime, which TypeScript can't relate
+	return value as T;
 }

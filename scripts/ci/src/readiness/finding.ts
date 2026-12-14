@@ -24,6 +24,8 @@
  *   doc) has a code example, as JSR's score asks
  * - `american-english`: `.ts` and `.md` files use American, not British,
  *   spellings (#351)
+ * - `as-casts`: package source keeps only the `as` casts listed in
+ *   `as-casts.ts`, the one sanctioned kind and the legacy debt
  * - `doc-lint`: one `deno doc --lint` over every package's export set
  * - `allowlist`: an allowlist entry that no longer matches a finding
  */
@@ -43,6 +45,7 @@ export type CheckId =
 	| "module-doc"
 	| "readme-examples"
 	| "american-english"
+	| "as-casts"
 	| "doc-lint"
 	| "allowlist";
 

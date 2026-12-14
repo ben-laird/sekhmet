@@ -3,6 +3,7 @@ import {
 	checkAmericanEnglish,
 	isAmericanEnglishCheckedPath,
 } from "./american-english.ts";
+import { checkAsCasts } from "./as-casts.ts";
 import { checkAssertionMessages } from "./assertion-messages.ts";
 import type { CheckId, Finding } from "./finding.ts";
 import { checkGivenWhenThen } from "./given-when-then.ts";
@@ -78,6 +79,7 @@ export const STATIC_CHECKS: ReadonlySet<CheckId> = new Set<CheckId>([
 	"module-doc",
 	"readme-examples",
 	"american-english",
+	"as-casts",
 ]);
 
 /**
@@ -151,6 +153,7 @@ export function docLintMembers(workspace: Workspace): Member[] {
  *   `assertion-messages`, `test-forms`
  * - every `README.md`, and JSDoc in package source: `specifiers`
  * - non-test source under a stateless root: `module-state`
+ * - non-test package source: `as-casts`
  * - non-test source of every package but `@sekhmet/workflow`: `todo`
  * - every `.ts` and `.md` file but release history, scratch and the
  *   assembled docs site: `american-english`
@@ -210,6 +213,7 @@ export function staticFindings(files: WorkspaceFiles): Finding[] {
 			}
 		} else {
 			findings.push(...checkImports({ path, text, views }));
+			findings.push(...checkAsCasts({ path, text, views }));
 			findings.push(
 				...checkSpecifiers({ path, text: views.comments, packages: byName }),
 			);

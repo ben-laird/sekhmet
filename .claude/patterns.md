@@ -1050,6 +1050,26 @@ and every package shares that convention. _Confirmed by the owner,
   parameters, never from a phantom like `declare readonly "~types"?: …`
   (`docs/decisions/enum.md`, decision 7, 2026-12-02).
 
+### The one sanctioned `as`
+
+Package source has no `as` cast (`as const` is no cast): narrow, parse or
+fix the type instead. One kind is sanctioned (owner, 2026-12-13): the
+static type of a value TypeScript can't relate to what it stands for at
+runtime, such as a Proxy over an empty shell standing for a `T`. Even
+then:
+
+- **One function holds it,** with a why comment, and every caller goes
+  through it: atum's store has `described<T>(value: object): T` in
+  `src/store/kernel.ts`, `return value as T`.
+- **Never an overload or a lying type guard** to hide the assertion: they
+  assert the same thing where a reader can't grep for it.
+- **The readiness check `as-casts` counts it,** from the allowances in
+  `scripts/ci/src/readiness/as-casts.ts`: each file keeps exactly the
+  casts it is allowed. A new cast fails the gate; a new sanctioned one
+  needs an entry in `SANCTIONED_CASTS` with its reason, which review
+  checks against this rule. The older casts are `LEGACY_CASTS`, debt that
+  only goes down (`.claude/rules/legacy.md`).
+
 ### Extracting variant information
 
 ```ts ignore
