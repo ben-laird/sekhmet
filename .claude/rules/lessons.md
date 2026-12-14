@@ -65,6 +65,25 @@ Rules learned from corrections in this repo. Each carries a one-line _why_.
   when the test removes it, and the removal fails with os error 66. _Why: the
   commit gate's tests flaked this way at least seven times before #132's fix
   (2026-11-28 to 2026-12-01)._
+- **A rule decided in a package's decision record also goes in `legacy.md` or
+  `patterns.md`,** which load as rules; a decision record alone doesn't reach
+  agents. Before adding a type-level device (a phantom member, a brand, a
+  helper type), check `docs/decisions/` for one that was retired. _Why: enum
+  decision 7 banned compiler-only members such as `"~types"` (2026-12-02), but
+  it lived only in enum's record, and the nun redesign reintroduced one that
+  two reviews missed (2026-12-08)._
+- **Agents write in their own worktrees; the owner dogfoods in the main
+  checkout.** The owner prefers that no subagent writes in the main checkout,
+  dogfood scenarios included; override it only for a reason you can state.
+  The main session may work there, though delegating usually makes that moot.
+  To put an agent's work in front of the owner, free its branch once the agent
+  has finished (`git worktree remove <tree>`, or
+  `git -C <tree> switch --detach`; git won't check out one branch in two
+  trees), then `git switch <branch>` in the main checkout, which must be clean.
+  Ask first if it's dirty or another session is writing there. _Why: the owner
+  couldn't see nun's round-two scenarios under `.claude/worktrees/`
+  (2026-12-08), and wants to dogfood in the IDE without agents writing there
+  (2026-12-09)._
 - **Sekhmet writes American English,** in docs, comments, identifiers, tests
   and commit messages: color, behavior, canceled, "the other way around".
   Readiness `american-english` flags British spellings in `.ts` and `.md`
