@@ -11,8 +11,12 @@ export type {
 	ErrorConversion,
 	Feature,
 	FeatureBase,
+	Field,
+	FromMiniConverter,
 	FunctionFeature,
 	JointMethod,
+	MainDefault,
+	MainImport,
 	MethodDoc,
 	NamespaceProperty,
 	Payloads,
@@ -27,5 +31,7 @@ export { decodeDocJson } from "./src/doc.ts";
 export { toFieldMethodForm, toMethodForm } from "./src/example.ts";
 export type * from "./src/generate.ts";
 export { GENERATED_HEADER, generateMain } from "./src/generate.ts";
+export type * from "./src/graph.ts";
+export { decodeModuleGraph, moduleResolver } from "./src/graph.ts";
 export type { Result } from "./src/result.ts";
 export { isStale } from "./src/stale.ts";
