@@ -383,8 +383,9 @@ export function isRollingBack(context: TransactionContext): boolean {
  *   roll back
  * @returns What `run` returned, as a main `Result`
  * @throws What `run` threw, after the rollback; `seshat/AsyncBody`,
- *   `seshat/NotAResult`, `seshat/RollbackFailed`, `seshat/CommitHooksThrew` or a single commit
- *   hook's throw, as above
+ *   `seshat/NotAResult`, `seshat/RollbackFailed`, `seshat/CommitHooksThrew`
+ *   or a single commit hook's throw, and `seshat/SettleHooksThrew` or a
+ *   single settle hook's throw, as above
  *
  * @example
  * ```ts
