@@ -281,6 +281,9 @@ by the owner (2026-12-14, #373), Q8 reworded to match R32 and R33._
   not enums or plain values. Freezing every enum would cost the hot paths 3
   to 6% (decision 2's measurements). _Reworded by the owner (2026-12-14,
   #373): it read "inspection outputs only", but views were already frozen._
+  A view that can't be frozen (a Proxy, such as atum's store view, which
+  must report keys that change) refuses writes and freezing instead (atum
+  S13; owner, 2026-12-14, #373).
 - **Where the reach walk lives (Q11):** `tests/support/reach.ts`, the root
   suite's helpers. How a package's own tests import it (the `@~/` root
   alias, or a move) is settled in phase 1, the first to need it. _Settled
