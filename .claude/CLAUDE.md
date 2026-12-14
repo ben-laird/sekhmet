@@ -129,7 +129,7 @@ Packages (`packages/`):
   own source map (`src/edges.ts`). A write pushes `void` marks down nun edges (an
   edge is a nun subscription); reads pull to validate (Clean/Check/Dirty),
   so a diamond runs its effect once per change. A memo whose compute
-  throws caches the panic (an `Outcome`'s `Panicked`, `src/graph.ts`),
+  throws caches the panic (a `Settled` record's `Panicked`, `src/cell.ts`),
   reported once by the realm's boundary; every read, `peek` included,
   rethrows that same `Panic` without recomputing, until a source changes
   (phase 5, P27 to P31). Effects flush when a write
@@ -156,7 +156,7 @@ Packages (`packages/`):
   `StoreWriter<in out T>`'s `update(recipe)` mutates a copy-on-write
   `Draft`, cloning what's assigned in, then commits pure-then-applied
   under a hold (one flush), enlisting each moved record and changed cell
-  in an open transaction (`set` and `reconcile` are phase 3). Its panics
+  in an open transaction (`set` and `reconcile` are store phase 3). Its panics
   carry issues: `atum/RunawayFlush`, `atum/WriteInMemo`,
   `atum/CircularMemo`, `atum/Unowned` (an effect or eager memo with no
   owner), and the store's

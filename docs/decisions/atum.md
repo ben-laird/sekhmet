@@ -267,7 +267,7 @@ of cats would hand a cat-only step a dog. The writer is
 writer is narrowed: a `SignalWriter<Animal>` is a
 `SignalWriter<Cat, Animal>`, not a `SignalWriter<Cat>`. The alternatives
 were an invariant writer (losing O10's variance) or `update` off the writer
-(losing O10's method). For the owner to confirm.
+(losing O10's method).
 
 A store's writer is the exception, and invariant: `StoreWriter<in out T>`
 (S3, owner, 2026-12-13), since its draft reads and writes.
@@ -279,7 +279,7 @@ Owner-confirmed (2026-12-12). What `signal` returns is named `SignalPair<T>`, no
 like the combined type O10 removed. Examples and tests with one signal may
 destructure `{ reader, writer }`; with several, they keep each pair whole
 and write `celsius.reader.get()` and `celsius.writer.set(25)`, as nun's
-docs write `metrics.sender.send(…)`. For the owner to confirm.
+docs write `metrics.sender.send(…)`.
 
 ## Transactions (seshat's phase 6, #345)
 
@@ -797,12 +797,12 @@ has three forms, all over one commit path:
   old and new trees share what didn't change. The recipe returns `void`,
   and its return is ignored: replacing is `set`'s job.
 - `set(next)`: a whole replace that skips any subtree whose identity
-  didn't change (phase 3).
+  didn't change (store phase 3).
 - `reconcile({ value, key })`: a keyed replace for fresh server data,
-  keeping matched rows' proxies (phase 3).
+  keeping matched rows' proxies (store phase 3).
 
-Phases 1 and 2 build `update`; `set` and `reconcile` aren't declared until
-phase 3 builds them.
+Store phases 1 and 2 build `update`; `set` and `reconcile` aren't declared
+until store phase 3 builds them.
 
 ### S3. The writer is invariant: `StoreWriter<in out T>` (owner, 2026-12-13)
 
@@ -884,7 +884,7 @@ container (a reorder, a `splice`), or in a container rebuilt from it
 anywhere else, or a second time (by key order: the first key keeps the
 lineage), it is cloned, a new node with no record, as any outside value
 is: lineage needs a tree. Parent pointers, which would let a move keep its identity,
-wait for phase 4 and a scenario that needs them.
+wait for store phase 4 and a scenario that needs them.
 
 ### S8. A cell's label is the path it was first read through (for the owner to confirm)
 
@@ -900,11 +900,11 @@ A store with no label leaves its cells unlabeled, as `signal` does.
 
 Built as recommended (OQ-9). A store reader's `meta.node()` is the node of
 the store's commit cell, labeled with the store's label, which ticks once
-per update that changed the tree. No computation reads it in phase 1, so
+per update that changed the tree. No computation reads it in store phase 1, so
 it has no listeners; the per-path `meta.nodeAt(select)`, a main
-`Option<GraphNode>`, waits for phase 5.
+`Option<GraphNode>`, waits for store phase 5.
 
-### Made while building phase 1 (2026-12-13, for the owner to confirm)
+### Made while building store phase 1 (2026-12-13, for the owner to confirm)
 
 Each of S10 to S17 (and S18, below) is a first choice made while building, flagged for the
 owner to accept or replace.
@@ -979,9 +979,9 @@ first"), so an update during a rollback panics with
 `seshat/WriteDuringRollback` even if it would change nothing, and the
 realm's rollback runs after the store's.
 
-### Built in phase 2: transactions (2026-12-13)
+### Built in store phase 2: transactions (2026-12-13)
 
-Phase 2 needed no new mechanism, only S6's apply step: under an open
+Store phase 2 needed no new mechanism, only S6's apply step: under an open
 transaction each record whose node moves enlists, keyed by the record,
 with a participant that puts its `current` back, and each field cell and
 the commit cell enlist through `write`, as a signal's cell does. Keyed
@@ -1005,7 +1005,7 @@ Inside one that is not enough: a node with no record, copied by an
 update, has no lineage to roll back, so a view first read inside the
 transaction would get a record for the tentative copy and, after a
 rollback, keep reading the data the rollback undid (found while building
-phase 2; the scenario "a view first read inside an aborted transaction
+store phase 2; the scenario "a view first read inside an aborted transaction
 reads the old data after" pins it). So under a transaction, prepare gives
 each written node with no record a new one, registered for its base at
 apply, and its move enlists like any other. The cost is one empty record
@@ -1086,7 +1086,7 @@ one it replaces, an array of primitives rebuilt by spread
 reader of that key reruns. Continuing the slot's lineage for any
 same-kind container would cover those, but it would also follow an index
 rather than an item (`[x, ...d.items]` would hand row 0's lineage to
-`x`), so it waits for `reconcile` (phase 3). Only the assigned container
+`x`), so it waits for `reconcile` (store phase 3). Only the assigned container
 continues; a plain container nested in it is cloned.
 
 ## Seams for later
@@ -1123,10 +1123,11 @@ continues; a plain container nested in it is cloned.
   `tests/memo-panics.test.ts`).
 - Phase 6: `hold`, `changes`, and the benchmark that decides whether a
   lifetime-free low-level nun export is needed.
-- Stores (#359), after phases 1 and 2 (`update`, and transactions): `set`
-  and `reconcile` (phase 3), moves across containers (phase 4), the
-  access-tier reach walk and `meta.nodeAt` (phase 5), thoth tracing
-  (phase 6), and the benchmark against a signal with memo selectors, cell
-  retirement, `Map`/`Set` and opaque leaves (phase 7).
+- Stores (#359), after store phases 1 and 2 (`update`, and transactions):
+  `set` and `reconcile` (store phase 3), moves across containers (store
+  phase 4), the access-tier reach walk and `meta.nodeAt` (store phase 5),
+  thoth tracing (store phase 6), and the benchmark against a signal with
+  memo selectors, cell retirement, `Map`/`Set` and opaque leaves (store
+  phase 7).
 - Stores: benchmark a dictionary probed for many absent keys, whose
   record keeps a cell per miss (S5), before deciding on cell retirement.

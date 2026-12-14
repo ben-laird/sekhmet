@@ -221,7 +221,7 @@ draft, is validated and cloned, and anything else panics with
 `atum/NotPlainData`. The how-to
 [Keep nested state in a store](./docs/stores.md) shows each part. The
 whole-value `set(next)` and the keyed `reconcile({ value, key })` come
-in a later phase.
+in a later store phase.
 
 ## Ubiquitous language
 
@@ -256,7 +256,8 @@ reported, again by the next read.
 Misuse panics with an issue as the cause:
 
 - `atum/WriteInMemo`: a memo's compute wrote a signal.
-- `atum/CircularMemo`: a memo read itself while computing.
+- `atum/CircularMemo`: a memo's compute read a memo in a cycle with it:
+  itself, or a memo whose own refresh is still under way below it.
 - `atum/Unowned`: an effect was made outside a `root` or an effect's run.
 - `atum/RunawayFlush`: a flush ran 100 passes with effects still queued,
   as when an effect writes a signal it reads without converging.
@@ -280,6 +281,13 @@ Later phases of #342: the bridges between streams and state (`hold`,
   next. A row moved to another list in a draft is copied, losing its view's
   identity; a store's cells are never cleaned up while their node lives;
   and it holds no `Map`, `Set` or class instance.
+- **Deep chains.** Refreshing a memo recurses into its sources, so a
+  chain of about 1,500 memos read at once overflows the stack.
+- **A cycle that catches its own panic settles by read order.** In
+  `a = try b catch 0` and `b = a + 1`, reading `a` first gives `0` and
+  leaves `b` with `atum/CircularMemo`; reading `b` first gives `1` and
+  `0`. Each keeps what it settled until a source outside the cycle
+  changes (P32).
 
 ## Design record
 
