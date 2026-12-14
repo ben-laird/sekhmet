@@ -2,15 +2,18 @@
  * The source map: an edge is a nun subscription, so a cell's observer count
  * is how many computations read it now. A new edge opens before an old one
  * closes, a detached memo serves its cache, and an effect that ends its own
- * owner mid-run closes the edges that run opened. A switched branch and a
- * detaching memo are counted in the public scenarios, through each
- * reader's `meta.node()` (`tests/dynamic-dependencies.test.ts`,
- * `tests/shopping-cart.test.ts`).
+ * owner mid-run closes the edges that run opened. A pinned memo (an eager
+ * one) neither detaches nor attaches twice as readers come and go. A
+ * switched branch, a detaching and restarting memo and an eager memo are
+ * counted in the public scenarios, through each reader's `meta.node()`
+ * (`tests/dynamic-dependencies.test.ts`, `tests/shopping-cart.test.ts`,
+ * `tests/lazy-detach.test.ts`).
  */
 
 import { definePanicRuntime } from "@sekhmet/panic";
 import { assertEquals } from "@std/assert";
 import type { Cell } from "./cell.ts";
+import { attach, release } from "./edges.ts";
 import { effect } from "./effect.ts";
 import { peek, read, write } from "./graph.ts";
 import { memoCell } from "./memo.ts";
@@ -169,5 +172,75 @@ Deno.test("an effect that ends its own owner mid-run closes the edges that run o
 		[observers(phase), observers(other)],
 		[0, 0],
 		"a disposed effect should hold no edge, old or new",
+	);
+});
+
+Deno.test("release detaches an unobserved memo, but not a pinned one", () => {
+	// Given: two attached memos over one signal, observed by nobody, one pinned
+	const { state } = world();
+	const base = numberCell({ state, initial: 1 });
+	const lazy = memoCell<number>({
+		state,
+		compute: () => read(base),
+		equals: Object.is,
+	});
+	const pinned = memoCell<number>({
+		state,
+		compute: () => read(base),
+		equals: Object.is,
+	});
+	pinned.pinned = true;
+	for (const cell of [lazy, pinned]) {
+		attach(cell.computation);
+		peek(cell);
+	}
+	const before = observers(base);
+
+	// When: both are released
+	release(lazy);
+	release(pinned);
+
+	// Then: the lazy one let go, Clean at the write clock, and the pinned one held on
+	assertEquals(before, 2, "both should listen to the signal once attached");
+
+	assertEquals(observers(base), 1, "only the pinned memo should still listen");
+
+	assertEquals(
+		[lazy.computation.attached, lazy.validatedAt],
+		[false, state.writes],
+		"a Clean memo should detach at the write clock, so a read skips the pull",
+	);
+
+	assertEquals(pinned.computation.attached, true, "a pin should keep it");
+});
+
+Deno.test("a reader arriving at a pinned memo doesn't attach it twice", () => {
+	// Given: a pinned, attached memo with no observer
+	const { world: w, state } = world();
+	const base = numberCell({ state, initial: 1 });
+	const pinned = memoCell<number>({
+		state,
+		compute: () => read(base),
+		equals: Object.is,
+	});
+	pinned.pinned = true;
+	attach(pinned.computation);
+	peek(pinned);
+
+	// When: an effect reads it, then is disposed
+	const reader = root({
+		realm: w,
+		run: () => effect({ realm: w, run: () => void read(pinned) }),
+	});
+	const whileRead = [observers(base), observers(pinned)];
+	reader.lifetime.end();
+
+	// Then: its signal kept one edge throughout
+	assertEquals(whileRead, [1, 1], "the reader should not resubscribe it");
+
+	assertEquals(
+		[observers(base), observers(pinned)],
+		[1, 0],
+		"the reader leaving should not detach a pinned memo",
 	);
 });

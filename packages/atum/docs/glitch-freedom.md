@@ -244,5 +244,12 @@ assertEquals(
 );
 ```
 
+The counts follow a memo's laziness: when its last observer leaves, it
+and its sources drop to no listeners, a read while detached pulls without
+adding one, and the next tracked read attaches it again, revalidating its
+cache rather than recomputing. An eager memo listens to its sources while
+its owner lives, observed or not, and holds a lazy memo it reads attached
+with it.
+
 atum keeps its own map of which memo reads which cell, so the graph shows
 each cell's listeners but not the memos that pull from it lazily.

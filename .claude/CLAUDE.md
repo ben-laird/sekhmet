@@ -115,7 +115,8 @@ Packages (`packages/`):
   nun's `channel` does: a covariant `SignalReader` with `get`/`peek` and a
   contravariant `SignalWriter` with `set`/`update`), lazy `memo` (a
   `SignalReader`; detached when
-  unobserved, keeping its cache and the versions it saw), `eagerMemo` (a
+  unobserved, keeping its cache and the versions it saw, and attached
+  again by the next tracked read), `eagerMemo` (a
   `SignalReader` kept warm: owned like an effect, attached while its owner
   lives, refreshed at each flush after a change, a lazy memo once its
   owner ends; P26), `effect` (owned

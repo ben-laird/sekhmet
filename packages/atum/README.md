@@ -1,10 +1,11 @@
 # @sekhmet/atum
 
 > **Prototype.** Unpublished (`"publish": false`) while its design settles in
-> [#342](https://github.com/ben-laird/sekhmet/issues/342). Phases 1 to 3 are
+> [#342](https://github.com/ben-laird/sekhmet/issues/342). Phases 1 to 4 are
 > built: the realm, signals, lazy memos, effects, `batch` and owners,
-> dynamic dependencies, and from phase 4 `eagerMemo` and owners that run
-> before the effects they own; writes take part in `@sekhmet/seshat` transactions
+> dynamic dependencies, and phase 4: `eagerMemo`, owners that run before
+> the effects they own, and lazy detach and restart counted through nun's
+> event graph; writes take part in `@sekhmet/seshat` transactions
 > ([#345](https://github.com/ben-laird/sekhmet/issues/345)). Stores, read
 > field by field, are being built in
 > [#359](https://github.com/ben-laird/sekhmet/issues/359): `update` is,

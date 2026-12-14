@@ -59,7 +59,8 @@ says why each term is shaped the way it is.
 - **Lazy**: computing nothing until read, and listening only while read. A
   memo that something tracks is _attached_; when the last reader lets go it
   _detaches_ (closes its edges) but keeps its cache and the versions it saw,
-  so its next read only _revalidates_.
+  so its next read only _revalidates_; the next tracked read _attaches_ it
+  again (its restart). Each reader's `meta.node().listeners()` counts it.
 - **Equality cut-off** (`equals`, `Object.is` by default): a write of an
   equal value changes nothing, and a recompute to an equal value keeps the
   old version, so the change stops there.

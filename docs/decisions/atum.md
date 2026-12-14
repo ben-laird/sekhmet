@@ -7,7 +7,7 @@ Status: **Proposed** (2026-12-12). The package is an unpublished prototype
 (`"publish": false`) on `feat/342-atum`, branched from
 `feat/113-nun-integration` (main has no nun yet).
 [#342](https://github.com/ben-laird/sekhmet/issues/342) is the tracker; this
-file is the source of truth for the decisions. Phases 1 to 3 of the design's
+file is the source of truth for the decisions. Phases 1 to 4 of the design's
 plan are built, and atum takes part in `@sekhmet/seshat` transactions
 (seshat's phase 6, [#345](https://github.com/ben-laird/sekhmet/issues/345),
 P17 to P23); the owner's decisions below are settled, and every choice
@@ -501,6 +501,20 @@ named it). Built so:
   eager memo over a view tracks per field like any computation and
   refreshes only for the fields it read (`tests/store-owners.test.ts`).
 
+### Lazy detach and restart, counted
+
+No new mechanism: O7's laziness, shown from the public API through each
+reader's `meta.node().listeners()` (P24) in `tests/lazy-detach.test.ts`. A
+memo's last observer leaving leaves it and its source with no listener; a
+read while detached pulls a fresh value without adding one; the next
+tracked read attaches it again, and its cache spares the recompute when no
+source changed; one observer leaving of two keeps it attached. An eager
+memo listens while owned, observed or not, and holds a lazy memo it reads
+attached until its owner ends (the design's "eager below lazy keeps the
+lazy chain attached"). `src/edges.test.ts` keeps the pin's internals: a
+pinned memo neither detaches when released nor attaches twice when a
+reader arrives.
+
 ## Store (#359)
 
 A store is a tree of plain data read field by field: a reader of a store
@@ -851,8 +865,9 @@ continues; a plain container nested in it is cloned.
   branch leaves the old source with no listener, and a detaching memo
   leaves its source and itself with none (`tests/shopping-cart.test.ts`).
   `src/edges.test.ts` keeps the internal orderings a scenario can't see.
-- Phase 4: owner ordering (P25) and `eagerMemo` (P26) are done. Lazy
-  detach and restart counted through nun's audience is next.
+- Phase 4 is done (2026-12-13): owner ordering (P25), `eagerMemo` (P26),
+  and lazy detach and restart counted through nun's event graph
+  (`tests/lazy-detach.test.ts`).
 - Phase 5: a throwing memo caching `Panicked`, reported once.
 - Phase 6: `hold`, `changes`, and the benchmark that decides whether a
   lifetime-free low-level nun export is needed.
