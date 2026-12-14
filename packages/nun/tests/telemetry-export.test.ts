@@ -152,9 +152,6 @@ const POLICY: ExportPolicy = {
 /** The status an overloaded collector answers with. */
 const OVERLOADED = 503;
 
-/** How many turns of the clock and the event loop a drive may take. */
-const MAX_TURNS = 50;
-
 /** The self-metric a push exporter reports its drops as. */
 const DROPPED = "exporter_dropped_total";
 
@@ -206,32 +203,26 @@ function sleep({
 	});
 }
 
-/** Resolves on a later turn of the event loop. */
-function nextTurn(): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, 0));
-}
-
 /**
- * Plays the virtual clock and lets async code run, turn by turn, until
- * `settles` settles; fails the test if it takes more than `MAX_TURNS`.
+ * Runs one of the virtual clock's async drives, which let async code catch
+ * up before the clock moves on, and fails the test unless `settles` has
+ * settled by the time the drive is done: `runAsync()` to play the whole
+ * timeline, `advanceByAsync(0)` to catch up without moving the clock.
  */
 async function driveUntil<T>({
-	scheduler,
+	drive,
 	settles,
 }: {
-	readonly scheduler: VirtualScheduler;
+	readonly drive: () => Promise<void>;
 	readonly settles: Promise<T>;
 }): Promise<T> {
 	let settled = false;
 	const watched = settles.finally(() => {
 		settled = true;
 	});
-	for (let turn = 0; turn < MAX_TURNS && !settled; turn += 1) {
-		scheduler.run();
-		await nextTurn();
-	}
+	await drive();
 
-	assert(settled, `the drive should settle within ${MAX_TURNS} turns`);
+	assert(settled, "the work should settle by the end of the drive");
 
 	return watched;
 }
@@ -664,14 +655,12 @@ Deno.test("a push exporter ships a full batch at once, and a partial one on the 
 			pushExporter({ name: "otlp", pipeline, transport: otlp.transport }),
 		],
 	});
-	const [exporter] = sdk.exporters;
 
 	// When: four points are recorded at once, then the clock runs on
 	for (const name of ["a", "b", "c", "d"]) {
 		sdk.metrics.send(metric({ name, value: 1 }));
 	}
-	await driveUntil({ scheduler, settles: nextTurn() });
-	await driveUntil({ scheduler, settles: exporter.caughtUp() });
+	await scheduler.runAsync();
 
 	// Then: the first three shipped at 0ms, and the fourth when its batch
 	// had waited 50ms
@@ -704,7 +693,10 @@ Deno.test("a refused batch is retried with doubling backoff, then given up", asy
 	for (const name of ["a", "b", "c", "d", "e", "f"]) {
 		sdk.metrics.send(metric({ name, value: 1 }));
 	}
-	await driveUntil({ scheduler, settles: exporter.caughtUp() });
+	await driveUntil({
+		drive: () => scheduler.runAsync(),
+		settles: exporter.caughtUp(),
+	});
 
 	// Then: a+b+c shipped on its third attempt, after waits of 100ms and
 	// 200ms, and d+e+f was given up after three more
@@ -756,7 +748,10 @@ Deno.test("a full queue drops batches, and the count comes back as a self-metric
 		sdk.metrics.send(metric({ name: `m${i}`, value: i }));
 	}
 	stalled.open();
-	await driveUntil({ scheduler, settles: exporter.caughtUp() });
+	await driveUntil({
+		drive: () => scheduler.advanceByAsync(0),
+		settles: exporter.caughtUp(),
+	});
 
 	// Then: the first batch shipped, the six points behind it were dropped,
 	// and the count reached the pull exporter through the stream
@@ -767,7 +762,10 @@ Deno.test("a full queue drops batches, and the count comes back as a self-metric
 		"the scrape should show the six dropped points",
 	);
 
-	await driveUntil({ scheduler, settles: sdk.shutdown() });
+	await driveUntil({
+		drive: () => scheduler.advanceByAsync(0),
+		settles: sdk.shutdown(),
+	});
 
 	const report = await exporter.drained;
 

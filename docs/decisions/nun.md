@@ -933,6 +933,36 @@ was the other half of P16's testing story.
   constructor's `turn` option, with the `MessageChannel` turn
   (`macrotaskTurn`) as the default, rather than hard-coded.
 
+_Amended (owner, 2026-12-13, #113): the default turn checks that a message
+is a macrotask._ The claim above that the compat suites passed on workerd
+was wrong: there, `macrotaskTurn`'s own test failed, and a drive could move
+the clock with continuations still pending. workerd dispatches a
+`MessageChannel` message as a microtask queued by `postMessage`. Probed
+under Miniflare (compatibility date 2026-07-30), the message arrived after
+a chain of one `await` but before chains of two, three or a hundred, while
+`setTimeout(0)` waited out a hundred, unclamped, and `setImmediate` is
+absent. The owner chose detection by behavior over `setTimeout(0)`
+everywhere (which gives up the speed above) and over sniffing the runtime:
+
+- **`macrotaskTurn` became `defineMacrotaskTurn()`,** which makes a `Turn`.
+  The turn remembers what it found, and that memory lives in the turn
+  function, never in module state, so it has to be made. The rename makes
+  the call visibly a factory: `await macrotaskTurn()` on a function that
+  returns a function would compile, resolve at once, and wait for nothing.
+  Each `VirtualScheduler` built without a `turn` makes its own.
+- **Each turn checks the message.** Before posting it, the turn starts a
+  sentinel two promise links long. When the message arrives, a macrotask's
+  arrival finds it finished. A microtask dispatch queued by `postMessage`
+  comes after the first link and before the second, so one link would pass
+  the check on workerd. If the sentinel hasn't finished, the turn finishes
+  with `setTimeout(0)`, which waits out the whole chain, and the turn
+  function uses `setTimeout(0)` from then on. Without `MessageChannel`, it
+  uses `setTimeout(0)` from the start.
+- **The constructor's `turn` option stays,** for wrapping a made turn (to
+  count turns) or replacing it.
+- **The compat suites pass on all six runtimes** (Node, Bun, Chromium,
+  Firefox, WebKit and workerd), the 100-deep turn test included.
+
 ### R24. A merge ends when its primary arms end (owner, 2026-12-12, #340; amends D8, R3)
 
 Round 4's dogfood (E2) merged metrics, spans and the exporters' own
@@ -1920,6 +1950,9 @@ _Amended (2026-12-12, #339, R23):_ `VirtualScheduler` gains
 `run()` included, panics with `nun/RunawayTimeline` past
 `VIRTUAL_TASK_LIMIT` tasks. Its constructor takes `{ turn }`, what the
 async drives await between tasks (`macrotaskTurn` by default).
+_Amended (2026-12-13, #113, R23):_ the default is a fresh
+`defineMacrotaskTurn()`, which checks that a message is a macrotask and
+falls back to `setTimeout(0)` where it isn't (workerd).
 
 ### P17. The async edge
 

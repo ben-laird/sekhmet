@@ -249,7 +249,10 @@ assertEquals(handled, ["a@40", "b@140"]);
 ```
 
 Only the virtual clock moves: a macrotask turn is a message on a
-`MessageChannel`, which takes microseconds of real time. A continuation
+`MessageChannel`, which takes microseconds of real time. On a runtime that
+delivers such a message before the continuations have run (workerd), the
+turn notices on its first try and waits with `setTimeout(0)` instead,
+which workerd doesn't clamp. A continuation
 that waits on something outside the scheduler (a real `fetch`, a file, a
 real timer) isn't covered: give that dependency a fake that resolves on the
 virtual scheduler.
@@ -257,21 +260,21 @@ virtual scheduler.
 ### Supplying your own turn
 
 The turn is passed in, as the clock is: `new VirtualScheduler({ turn })`
-takes any `() => Promise<void>`, and `macrotaskTurn` is the default. Wrap
-the default to watch the drive work, or replace it on a runtime without
-`MessageChannel`. A turn has to let every continuation run before it
-resolves, so a replacement should still be a macrotask, not a fixed count
-of `await Promise.resolve()`:
+takes any `() => Promise<void>`, and a fresh `defineMacrotaskTurn()` is
+the default. Make one and wrap it to watch the drive work. A turn has to
+let every continuation run before it resolves, so a replacement should
+still be a macrotask, not a fixed count of `await Promise.resolve()`:
 
 ```ts
 import { assertEquals } from "@std/assert";
-import { macrotaskTurn, VirtualScheduler } from "@sekhmet/nun";
+import { defineMacrotaskTurn, VirtualScheduler } from "@sekhmet/nun";
 
+const macrotask = defineMacrotaskTurn();
 let turns = 0;
 const scheduler = new VirtualScheduler({
 	turn: () => {
 		turns++;
-		return macrotaskTurn();
+		return macrotask();
 	},
 });
 scheduler.schedule({ work: () => {}, delay: 10 });
