@@ -13,14 +13,14 @@ import { type ScheduleFn, Scheduler } from "@sekhmet/effect/scheduler";
  * dispatches its turns with `schedule`. Build one per test, so no fiber of
  * one test shares a scheduler with another's.
  *
- * @param schedule When the scheduler runs its turns: `sync()` runs a fiber
- *   inside the call that forks or resumes it, `microtask()` and
+ * @param schedule When the scheduler runs its turns: `sync` runs a fiber
+ *   inside the call that forks or resumes it, `microtask` and
  *   `macrotask()` on a later tick
  * @returns The runtime, to pass to `fork`
  *
  * @example
  * ```ts ignore
- * const runtime = effectRuntime(sync());
+ * const runtime = effectRuntime(sync);
  * const fiber = fork(runtime, Success(42));
  * ```
  */

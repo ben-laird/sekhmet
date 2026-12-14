@@ -16,7 +16,7 @@ import { Effect, Failure, Success } from "./mod.ts";
 function runSync<T, E>(effect: mini.Effect<void, T, E>): FiberResult<T, E> {
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	let outcome: FiberResult<T, E> | undefined;
 	fork(runtime, effect).join((result) => {

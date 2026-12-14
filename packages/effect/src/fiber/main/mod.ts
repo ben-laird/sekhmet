@@ -18,7 +18,7 @@
  *
  * const runtime = new Runtime({
  * 	input: undefined,
- * 	config: { scheduler: new Scheduler({ schedule: sync() }) },
+ * 	config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  *
  * const results: unknown[] = [];
@@ -89,7 +89,7 @@ export class Fiber<I, T, E> extends mini.Fiber<I, T, E> {
 	 *
 	 * const runtime = new Runtime({
 	 *   input: undefined,
-	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 *   config: { scheduler: new Scheduler({ schedule: sync }) },
 	 * });
 	 * const fiber = fork(runtime, forever);
 	 * const endedCanceled: boolean[] = [];
@@ -124,7 +124,7 @@ export class Fiber<I, T, E> extends mini.Fiber<I, T, E> {
 	 *
 	 * const runtime = new Runtime({
 	 *   input: undefined,
-	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 *   config: { scheduler: new Scheduler({ schedule: sync }) },
 	 * });
 	 * const fiber = fork(runtime, Success(42));
 	 *
@@ -162,7 +162,7 @@ export class Fiber<I, T, E> extends mini.Fiber<I, T, E> {
 	 *
 	 * const runtime = new Runtime({
 	 * 	input: undefined,
-	 * 	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 * 	config: { scheduler: new Scheduler({ schedule: sync }) },
 	 * });
 	 * const fiber = fork(runtime, Failure("offline"));
 	 * // An effect that waits for the fiber and reads the main FiberError
@@ -202,7 +202,7 @@ export class Fiber<I, T, E> extends mini.Fiber<I, T, E> {
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const fiber = fork(runtime, Success(42));
  *

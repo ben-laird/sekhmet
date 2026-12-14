@@ -10,7 +10,7 @@ import { sync } from "@/src/scheduler/schedules.ts";
 
 const ctx = new Runtime({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 }).createContext();
 
 Deno.test("Effect is a Struct around its effect function", () => {

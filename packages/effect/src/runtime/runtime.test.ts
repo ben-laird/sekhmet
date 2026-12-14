@@ -59,7 +59,7 @@ function deepEffect(depth: number): miniEffect.Effect<void, number, never> {
 Deno.test("Runtime.createContext() shares the runtime's config", () => {
 	// Given: a runtime with a config
 	const config: RuntimeConfig = {
-		scheduler: new Scheduler({ schedule: sync() }),
+		scheduler: new Scheduler({ schedule: sync }),
 	};
 	const runtime = new Runtime({ input: 1, config });
 
@@ -87,7 +87,7 @@ Deno.test("ExecutionContext.fork() runs the effect with the given input", () => 
 
 	const ctx = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	}).createContext();
 	const echo = new miniEffect.Effect<string, string, never>((input) => {
 		return Ready(miniResult.Ok(input));
@@ -110,7 +110,7 @@ Deno.test("ExecutionContext.fork() reuses the parent's config for the child", ()
 	const CHILD_INPUT = "child-input";
 
 	const config: RuntimeConfig = {
-		scheduler: new Scheduler({ schedule: sync() }),
+		scheduler: new Scheduler({ schedule: sync }),
 	};
 	const ctx = new Runtime({ input: 0, config }).createContext();
 
@@ -154,7 +154,7 @@ Deno.test("Effects receive a context that can fork siblings", () => {
 	});
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 
 	// When: running the parent
@@ -259,7 +259,7 @@ Deno.test("Runtime panics on an invalid fiber stepBudget", async (t) => {
 		await t.step(Object.is(stepBudget, -0) ? "-0" : String(stepBudget), () => {
 			// When: a runtime is built with the budget
 			const config: RuntimeConfig = {
-				scheduler: new Scheduler({ schedule: sync() }),
+				scheduler: new Scheduler({ schedule: sync }),
 				fiberConfig: { stepBudget },
 			};
 			const panic = assertThrows(
@@ -324,7 +324,7 @@ Deno.test("Runtime accepts a positive integer or Infinity as its fiber stepBudge
 			const runtime = new Runtime({
 				input: undefined,
 				config: {
-					scheduler: new Scheduler({ schedule: sync() }),
+					scheduler: new Scheduler({ schedule: sync }),
 					fiberConfig: { stepBudget },
 				},
 			});

@@ -28,8 +28,8 @@ about `deno test` itself was checked on Deno 2.9.
 
 ## The smallest test
 
-Fork the effect on a `sync()` scheduler, and collect what `join` hands you. On
-`sync()` the fiber runs inside `fork`, so an effect that waits for nothing has
+Fork the effect on a `sync` scheduler, and collect what `join` hands you. On
+`sync` the fiber runs inside `fork`, so an effect that waits for nothing has
 ended by the next line:
 
 ```ts
@@ -51,7 +51,7 @@ function start<I, T, E>({
 }): { fiber: Fiber<I, T, E>; results: Result<T, FiberError<E>>[] } {
 	const runtime = new Runtime<I>({
 		input,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	const results: Result<T, FiberError<E>>[] = [];
 	const fiber = fork(runtime, effect);
@@ -106,7 +106,7 @@ Deno.test("an assertion inside join is only logged", () => {
 	using errorLog = stub(console, "error");
 	const runtime = new Runtime<void>({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	const waiting = new Effect<void, number, never>(() => Async(() => {}));
 	const fiber = fork(runtime, waiting);
@@ -163,7 +163,7 @@ function start<I, T, E>({
 }): { fiber: Fiber<I, T, E>; results: Result<T, FiberError<E>>[] } {
 	const runtime = new Runtime<I>({
 		input,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	const results: Result<T, FiberError<E>>[] = [];
 	const fiber = fork(runtime, effect);
@@ -288,7 +288,7 @@ function start<I, T, E>({
 }): { fiber: Fiber<I, T, E>; results: Result<T, FiberError<E>>[] } {
 	const runtime = new Runtime<I>({
 		input,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	const results: Result<T, FiberError<E>>[] = [];
 	const fiber = fork(runtime, effect);
@@ -378,7 +378,7 @@ function sleep(ms: number): Effect<void, string, never> {
 function start<I, T, E>({
 	effect,
 	input,
-	schedule = sync(),
+	schedule = sync,
 }: {
 	effect: Effect<I, T, E>;
 	input: I;
@@ -422,7 +422,7 @@ Deno.test("a sleep ends when its time is up, and not before", () => {
 	assertEquals(results, [Ok("rested")], "the sleep should end on time");
 });
 
-Deno.test("on microtask(), a tick right after the fork comes too early", async () => {
+Deno.test("on microtask, a tick right after the fork comes too early", async () => {
 	/** How long the sleep lasts, in milliseconds. */
 	const SLEEP_MS = 300;
 
@@ -431,7 +431,7 @@ Deno.test("on microtask(), a tick right after the fork comes too early", async (
 	const { results } = start({
 		effect: sleep(SLEEP_MS),
 		input: undefined,
-		schedule: microtask(),
+		schedule: microtask,
 	});
 
 	// When: the time passes, and only then the microtasks run
@@ -448,8 +448,12 @@ Deno.test("on microtask(), a tick right after the fork comes too early", async (
 	assertEquals(results, [Ok("rested")], "the sleep should end");
 });
 
-for (const schedule of [sync, microtask, macrotask]) {
-	Deno.test(`two sleeps in a row end on ${schedule.name}()`, async () => {
+for (const [name, schedule] of Object.entries({
+	sync,
+	microtask,
+	macrotask: macrotask(),
+})) {
+	Deno.test(`two sleeps in a row end on ${name}`, async () => {
 		/** How long each sleep lasts, in milliseconds. */
 		const SLEEP_MS = 100;
 
@@ -458,7 +462,7 @@ for (const schedule of [sync, microtask, macrotask]) {
 		const { results } = start({
 			effect: sleep(SLEEP_MS).andThen(() => sleep(SLEEP_MS)),
 			input: undefined,
-			schedule: schedule(),
+			schedule,
 		});
 
 		// When: every timer has run
@@ -476,11 +480,11 @@ for (const schedule of [sync, microtask, macrotask]) {
 }
 ```
 
-On `sync()`, `time.tick(ms)` is enough. On a schedule that yields, the timer
+On `sync`, `time.tick(ms)` is enough. On a schedule that yields, the timer
 starts in a later turn, so use `settle`, or `await time.tickAsync(ms)` to stop at
 a moment. `settle` never returns while a timer keeps starting itself again.
 
-`await time.runAllAsync()` doesn't replace `settle`: on `microtask()` it returns
+`await time.runAllAsync()` doesn't replace `settle`: on `microtask` it returns
 before the first timer has started, and the fiber still waits.
 
 ### The mistake: no fake time, or a clock nobody moves
@@ -490,7 +494,7 @@ before the first timer has started, and the fiber still waits.
 | awaits a ten-second fiber, with no `FakeTime`           | it takes the ten seconds                                                                | the same                                        |
 | awaits the fiber under `FakeTime`, and never ticks      | it fails: `Promise resolution is still pending but the event loop has already resolved` | the same                                        |
 | asserts inside `join` under `FakeTime`, and never ticks | **it passes**: the callback never runs                                                  | **it still passes**                             |
-| creates the `FakeTime` after the fork, on `sync()`      | `tick` does nothing, since the timer is a real one                                      | it fails, if the timer still runs at the end    |
+| creates the `FakeTime` after the fork, on `sync`        | `tick` does nothing, since the timer is a real one                                      | it fails, if the timer still runs at the end    |
 | forks and returns, leaving a real timer running         | **it passes**, and the timer may fire during another test                               | it fails, and so does a test the timer fires in |
 
 The sanitizers are off by default. Turn them on for every test in `deno.json`:
@@ -572,7 +576,7 @@ function start<I, T, E>({
 }): { fiber: Fiber<I, T, E>; results: Result<T, FiberError<E>>[] } {
 	const runtime = new Runtime<I>({
 		input,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	const results: Result<T, FiberError<E>>[] = [];
 	const fiber = fork(runtime, effect);
@@ -646,7 +650,7 @@ Deno.test("a rejected promise fails the fiber", async () => {
 });
 ```
 
-A promise answers in a microtask, even on `sync()`, so the last test waits for the
+A promise answers in a microtask, even on `sync`, so the last test waits for the
 fiber before it asserts.
 
 A throw inside a timer's callback is outside the fiber, which goes on waiting.
@@ -687,7 +691,7 @@ function start<I, T, E>({
 }): { fiber: Fiber<I, T, E>; results: Result<T, FiberError<E>>[] } {
 	const runtime = new Runtime<I>({
 		input,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	const results: Result<T, FiberError<E>>[] = [];
 	const fiber = fork(runtime, effect);
@@ -741,7 +745,7 @@ import { Err, type Result } from "@sekhmet/enum/result";
 function start<I, T, E>({
 	effect,
 	input,
-	schedule = sync(),
+	schedule = sync,
 }: {
 	effect: Effect<I, T, E>;
 	input: I;
@@ -798,7 +802,7 @@ Deno.test("a fiber canceled before its first turn runs nothing", async () => {
 	const { fiber, results } = start({
 		effect: listen,
 		input: undefined,
-		schedule: microtask(),
+		schedule: microtask,
 	});
 
 	// When: it is canceled at once, and its turn comes
@@ -885,7 +889,7 @@ function start<I, T, E>({
 }): { fiber: Fiber<I, T, E>; results: Result<T, FiberError<E>>[] } {
 	const runtime = new Runtime<I>({
 		input,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	const results: Result<T, FiberError<E>>[] = [];
 	const fiber = fork(runtime, effect);
@@ -988,7 +992,7 @@ Deno.test("a failure cancels the other call", () => {
 });
 ```
 
-With timers, the clock shows it too. On `sync()`, two zipped sleeps of 10 and
+With timers, the clock shows it too. On `sync`, two zipped sleeps of 10 and
 30 ms have ended after `time.tick(30)`.
 
 To test two fibers of your own, fork both on **one** runtime, so that they share a
@@ -1154,7 +1158,7 @@ function start<I, T, E>({
 }): { fiber: Fiber<I, T, E>; results: Result<T, FiberError<E>>[] } {
 	const runtime = new Runtime<I>({
 		input,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	const results: Result<T, FiberError<E>>[] = [];
 	const fiber = fork(runtime, effect);
@@ -1295,7 +1299,7 @@ function start<T, E>({
 	const runtime = new Runtime({
 		input: INPUT,
 		config: {
-			scheduler: new Scheduler({ schedule: sync() }),
+			scheduler: new Scheduler({ schedule: sync }),
 			fiberConfig: { stepBudget },
 		},
 	});
@@ -1435,7 +1439,7 @@ Deno.test("a fiber that hangs says why", () => {
 	const noTurns: ScheduleFn = () => {};
 
 	// When: each is forked
-	const suspended = fork(runtimeOn(sync()), waiting);
+	const suspended = fork(runtimeOn(sync), waiting);
 	const queued = fork(runtimeOn(noTurns), Success(1));
 
 	// Then: the first waits on its Async, and the second to start
@@ -1450,8 +1454,8 @@ Deno.test("a fiber that hangs says why", () => {
 | `Queued`                                | no turn has run                      | crank a turn, or let the schedule's microtask or timer run            |
 | `Suspended`                             | its `Async` hasn't called `resolve`  | tick the clock, answer the call, or find the path that never resolves |
 | `Promise resolution is still pending …` | you awaited a fiber nothing can end  | the same; a check of `results` says which assertion failed            |
-| `fork` never returns                    | a loop that never waits, on `sync()` | set a `timeout`, or [crank it](#crank-a-fiber-by-hand) with a bound   |
-| `fork` returns, and no timer fires      | the same loop, on `microtask()`      | the same                                                              |
+| `fork` never returns                    | a loop that never waits, on `sync`   | set a `timeout`, or [crank it](#crank-a-fiber-by-hand) with a bound   |
+| `fork` returns, and no timer fires      | the same loop, on `microtask`        | the same                                                              |
 | it ends, after the real time            | no `FakeTime` when the timer started | [create it before the fork](#timers)                                  |
 
 A test that hangs while it awaits under `FakeTime` never gives the real clock

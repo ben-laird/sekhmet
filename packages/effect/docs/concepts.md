@@ -84,7 +84,7 @@ const greet = new Effect<Config, string, never>((config) =>
 
 const runtime = new Runtime({
 	input: { greeting: "Hello" },
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const results: unknown[] = [];
@@ -228,7 +228,7 @@ is the only one, else with the others in one
 `Panic (effect/TasksThrew)`, whose issue holds every throw in the order
 the tasks ran. It leaves
 through the call that dispatched the turn when the schedule runs that turn at
-once: `run` on `sync()`, and on `throttled()` also `resume` for a `"Resumed"`
+once: `run` on `sync`, and on `throttled()` also `resume` for a `"Resumed"`
 turn between yields, called from a fiber's `Async` resolver. When the schedule
 runs the turn later, it leaves through the event loop. A
 fiber catches what its effect throws, and ends `Panicked` when a step hands it
@@ -238,12 +238,16 @@ neither leaves the turn. Each of these panics carries an
 
 | Schedule      | Next turn runs                                                                                                                                        |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sync()`      | immediately, in the same call stack (stack-safe)                                                                                                      |
-| `microtask()` | in a microtask (`queueMicrotask`)                                                                                                                     |
+| `sync`        | immediately, in the same call stack (stack-safe)                                                                                                      |
+| `microtask`   | in a microtask (`queueMicrotask`)                                                                                                                     |
 | `macrotask()` | in a macrotask (`setTimeout`, optional `delay`)                                                                                                       |
 | `adaptive()`  | microtask when the queue is deep (`busyThreshold`, default 16), else macrotask                                                                        |
 | `throttled()` | synchronously, except every `turnsPerTick` turns (default 4) it yields a macrotask; a `"Started"` turn it would run synchronously runs on a microtask |
 | `batched()`   | microtask after a full turn (`fullTurnThreshold`, default 64), else macrotask; a `"Started"` turn always a microtask                                  |
+
+`sync` and `microtask` take no options, so each is a schedule itself: pass it
+uncalled (`schedule: microtask`). The others are factories that build one from
+their options (`schedule: macrotask({ delay })`).
 
 `sync` suits tests and scripts: a fork runs to completion (or to its first
 `Async`) before `fork` returns. Every other built-in schedule returns from
@@ -262,7 +266,7 @@ dispatched:
 
 A schedule that runs a `"Started"` turn at once runs the new work inside the
 call that started it, so `fork` returns after its effect has run, as on
-`sync()`. `throttled` runs that turn on a microtask instead, and lets a
+`sync`. `throttled` runs that turn on a microtask instead, and lets a
 `"Resumed"` one carry on at once; `batched` runs every `"Started"` turn on a
 microtask, so a burst of new work starts the same way whatever ran before, and
 backs a `"Resumed"` turn off to a macrotask after a light turn, so a fiber
@@ -315,7 +319,7 @@ const wait = new Effect<void, never, never>(() =>
 
 const runtime = new Runtime({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const results: unknown[] = [];

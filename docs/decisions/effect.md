@@ -86,7 +86,7 @@ to a separate issue (owner, 2026-11-30).
 
 A fiber `stepBudget` of `0`, a negative number or `NaN` took no step and
 rescheduled the fiber every turn; a scheduler's ran no task and dispatched
-another empty turn. Either way the loop never ended, and on `sync()` `fork`
+another empty turn. Either way the loop never ended, and on `sync` `fork`
 never returned. A bad budget is a programming error, so it panics
 (`InvalidStepBudget`, the budget as its cause; _superseded_ by
 [decision 15](#15-effects-panics-carry-an-issue-owner-2026-12-03-164): now
@@ -501,7 +501,7 @@ only queued its task, so every fiber forked afterwards hung. Now each task's
 throw is caught, the rest of the batch runs, and the turn loop goes on. What the
 tasks threw is rethrown once the scheduler is `Idle` or its next turn is
 dispatched (`Scheduled`), so the throw still reaches whoever ran the turn:
-`run`'s caller on `sync()`, the event loop on a schedule that yields. One throw
+`run`'s caller on `sync`, the event loop on a schedule that yields. One throw
 leaves unchanged; several leave as one plain `AggregateError` (_superseded_
 by [decision 15](#15-effects-panics-carry-an-issue-owner-2026-12-03-164): one
 `Panic (effect/TasksThrew)`), as
@@ -510,7 +510,7 @@ does with its dependents' throws. Reporting the throw some other way, such as
 through a `PanicBoundary`, is left to #249. _Decided by the owner, 2026-12-02
 (#215)._
 
-**The throw leaves after the burst.** On `sync()`, or any schedule that calls
+**The throw leaves after the burst.** On `sync`, or any schedule that calls
 back synchronously, the turns that run without a yield run first, then the
 throw leaves `run`. Before, it left at once and stopped the scheduler.
 
@@ -666,3 +666,20 @@ package (step 4):
   values' records are named `<Code>Info` (`InvalidStepBudgetInfo`,
   `NotAContinuationInfo`, `TasksThrewInfo`) but not exported, since no guard
   narrows to them and no doc reads them (owner, 2026-12-04).
+
+## 16. `sync` and `microtask` are schedules, not factories (owner, 2026-12-13, #364)
+
+`sync()` and `microtask()` took no options and held no state, yet were
+factories. Forgetting the call compiled: a function with no parameters that
+returns a value is assignable to `ScheduleFn`, so
+`new Scheduler({ schedule: microtask })` type-checked, and the scheduler called
+`microtask(runStep, ctx)`, which ignored its arguments and returned a function
+nobody ran. Fibers never stepped, and nothing said why. The four strategies
+that take options (`macrotask`, `adaptive`, `throttled`, `batched`) fail to
+type-check when passed uncalled, so they had no such hole.
+
+The owner decided to make `sync` and `microtask` plain, frozen `ScheduleFn`
+constants: `schedule: microtask` is now the correct form and `microtask()` a
+type error, so the mistake can't be written. The four with options stay
+factories. Pre-1.0, there is no alias: `sync()` becomes `sync` and
+`microtask()` becomes `microtask`.

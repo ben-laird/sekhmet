@@ -65,7 +65,7 @@ Deno.test("a fiber waiting on a dispatch signal resumes with the dispatched valu
 	const orders = new DispatchController<string>({ panics });
 	const unsubscribed: boolean[] = [];
 	const worker = fork(
-		effectRuntime(sync()),
+		effectRuntime(sync),
 		awaitDispatch({ signal: orders.signal, unsubscribed }),
 	);
 	const received = fiberToVow(worker);
@@ -101,7 +101,7 @@ Deno.test("an AbortSignal from toAbortSignal cancels a fiber, and canceling a wa
 	const { panics, reported } = recordingPanicRuntime();
 	const shutdown = new DispatchController<string>({ panics });
 	const abort = shutdown.signal.toAbortSignal();
-	const runtime = effectRuntime(sync());
+	const runtime = effectRuntime(sync);
 
 	// Given: a worker waiting on orders, and a server running until canceled
 	const orders = new DispatchController<string>({ panics });
@@ -156,7 +156,7 @@ Deno.test("under sync, a finalizer that dispatches again wakes the next fiber be
 	const HANDOFF = "parsed order #1";
 
 	const { panics, reported } = recordingPanicRuntime();
-	const runtime = effectRuntime(sync());
+	const runtime = effectRuntime(sync);
 	const parse = new DispatchController<string>({ panics });
 	const ship = new DispatchController<string>({ panics });
 	const unsubscribed: boolean[] = [];

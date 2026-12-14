@@ -29,7 +29,7 @@ Deno.test("fork creates and runs a fiber", () => {
 	const effect = miniEffect.Success(VALUE);
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 
 	// When: we fork the effect
@@ -89,7 +89,7 @@ Deno.test("async effect suspends and resumes", async () => {
 
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 
 	// When: we fork the async effect
@@ -377,7 +377,7 @@ Deno.test("cancel does nothing on an already-complete fiber", () => {
 	const effect = miniEffect.Success(42);
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 
 	// When: we fork (which completes immediately) then cancel
@@ -428,7 +428,7 @@ Deno.test("cancel calls cleanup function for suspended fiber", async () => {
 
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 
 	// When: we fork (suspends on async) then cancel
@@ -507,7 +507,7 @@ Deno.test("runtime provides input to effects", () => {
 	});
 	const runtime = new Runtime({
 		input: INPUT,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 
 	// When: we fork the effect
@@ -553,7 +553,7 @@ Deno.test("Success creates an effect that completes with Ok", () => {
 	const effect = miniEffect.Success(VALUE);
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 
 	// When: we fork the effect
@@ -597,7 +597,7 @@ Deno.test("Failure creates an effect that completes with Err", () => {
 	const effect = miniEffect.Failure(ERROR);
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 
 	// When: we fork the effect
@@ -657,7 +657,7 @@ Deno.test("Effect can be constructed with custom logic", () => {
 	});
 	const runtime = new Runtime({
 		input: INPUT,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 
 	// When: we fork the effect with valid input
@@ -703,7 +703,7 @@ Deno.test("map transforms success value", () => {
 	const effect = miniEffect.Success(VALUE);
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 
 	// When: we map the value to double it
@@ -748,7 +748,7 @@ Deno.test("map preserves errors", () => {
 	const effect = miniEffect.Failure(ERROR);
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 
 	// When: we map the value
@@ -803,7 +803,7 @@ Deno.test("mapError transforms error value", () => {
 	const effect = miniEffect.Failure(ERROR);
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 
 	// When: we map the error to its length
@@ -858,7 +858,7 @@ Deno.test("mapError preserves success", () => {
 	const effect = miniEffect.Success(VALUE);
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 
 	// When: we map the error
@@ -914,7 +914,7 @@ Deno.test("and sequences two effects", () => {
 
 	const runtime = new Runtime({
 		input: INPUT,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 
 	// When: we chain them with 'and'
@@ -962,7 +962,7 @@ Deno.test("andThen chains effects with computed next step", () => {
 	const initial = miniEffect.Success(VALUE);
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 
 	// When: we chain multiple operations
@@ -1010,7 +1010,7 @@ Deno.test("or provides fallback on error", () => {
 	const effect = miniEffect.Failure(ERROR);
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 
 	// When: we provide a fallback using 'or'
@@ -1060,7 +1060,7 @@ Deno.test("orElse provides computed fallback on error", () => {
 	const effect = miniEffect.Failure("not found");
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 
 	// When: we map the error to a number and provide fallback
@@ -1112,7 +1112,7 @@ Deno.test("deeply nested map operations", () => {
 
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 
 	// When: we run the deeply nested effect
@@ -1159,7 +1159,7 @@ Deno.test("a finalizer that cancels its completing fiber does not change the res
 	// {}
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	const fiber = fork(
 		runtime,
@@ -1205,7 +1205,7 @@ Deno.test("completion isolates throwing finalizers and logs each throw", () => {
 	// {}
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	const fiber = fork(
 		runtime,
@@ -1255,7 +1255,7 @@ Deno.test("an async step that resolves synchronously completes the fiber", () =>
 
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	const effect = new miniEffect.Effect<void, number, never>(() => {
 		return Async((resolve) => {
@@ -1279,7 +1279,7 @@ Deno.test("an async step's resolver is one-shot", () => {
 	// Given: a fiber that resumes from a first async step into a second one
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	let first:
 		| ((c: Continuation<miniEffect.EffectResult<string, never>>) => void)

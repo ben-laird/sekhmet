@@ -284,8 +284,10 @@ only queues the task, and the next turn is `"Continued"`.
 
 ### Built-in schedules
 
-The schedule functions the package provides: `sync` (now, in the same call
-stack, stack-safe), `microtask`, `macrotask` (with an optional `delay`),
+The schedules the package provides. `sync` (now, in the same call stack,
+stack-safe) and `microtask` take no options, so each is a `ScheduleFn` itself,
+passed uncalled (`schedule: sync`); the rest are factories that build one from
+their options: `macrotask` (with an optional `delay`),
 `adaptive` (a microtask when the queue is at least `busyThreshold` deep, else a
 macrotask), `throttled` (a macrotask every `turnsPerTick` turns, else now,
 except that a `"Started"` turn it would run now runs on a microtask, so `fork`

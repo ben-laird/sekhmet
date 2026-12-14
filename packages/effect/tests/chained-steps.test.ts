@@ -43,7 +43,7 @@ function forkAndCollect<T, E>(
 	const results: Result<T, FiberError<E>>[] = [];
 	const runtime = new Runtime<void>({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	fork(runtime, effect).join((result) => void results.push(result));
 	return results;

@@ -40,7 +40,7 @@ import { Scheduler, sync } from "@sekhmet/effect/scheduler";
 
 const runtime = new Runtime({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 ```
 
@@ -61,7 +61,7 @@ import * as mini from "@sekhmet/enum/core/mini";
 
 const runtime = new Runtime({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const fiber = fork(
@@ -111,7 +111,7 @@ import { Ok, type Result } from "@sekhmet/enum/result";
 
 const runtime = new Runtime({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: microtask() }) },
+	config: { scheduler: new Scheduler({ schedule: microtask }) },
 });
 
 const result = await new Promise<Result<number, FiberError<never>>>((resolve) =>
@@ -153,7 +153,7 @@ const sleep = (ms: number) =>
 
 const runtime = new Runtime({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const result = await new Promise<Result<number, FiberError<never>>>((resolve) =>

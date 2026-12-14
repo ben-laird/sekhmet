@@ -50,7 +50,7 @@ import { awaitResult } from "./await-result.ts";
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const results: unknown[] = [];
  * join(fork(runtime, both), (result) => results.push(result));
@@ -185,7 +185,7 @@ export interface ZipWithParams<I, T, E, U, V> {
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const results: unknown[] = [];
  * join(fork(runtime, summary), (result) => results.push(result));
@@ -224,7 +224,7 @@ export function zipWith<I, T, E, U, V>(
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const fiber = fork(runtime, Success(4));
  * // An effect that waits for the fiber and continues with its value

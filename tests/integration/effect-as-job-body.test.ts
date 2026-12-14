@@ -95,7 +95,7 @@ async function deployWith<T, E>({
 	readonly signal?: AbortSignal;
 	readonly onStart?: () => void;
 }): Promise<JobEnd<T>> {
-	const runtime = effectRuntime(sync());
+	const runtime = effectRuntime(sync);
 	const { job } = defineJobs(() => ({}));
 	const deploy = job({
 		name: "deploy",
