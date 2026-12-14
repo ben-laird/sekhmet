@@ -211,9 +211,22 @@ _Built 2026-12-13 (#356, phase 2), as T5's recommendation; for the owner
 to confirm._
 
 - **`trace.receiver()`** hands out a new main nun `Receiver<TraceEvent>`
-  on each call, over an untraced channel of the recorder's: it hears every
-  event recorded from then on, in order. Closing it stops it; the
-  recorder drops a channel whose send is refused.
+  on each call, over an untraced channel of the recorder's, in order.
+  _Corrected 2026-12-14 (owner, #362):_ it hears what is delivered after
+  its first `subscribe`, not after `trace.receiver()`, since a channel
+  keeps nothing for a subscriber still to come; so a receiver made inside
+  a delivery of a traced node can hear `end` records whose `begin` it
+  never heard.
+- **The recorder lets go of an unobserved consumer** (owner, 2026-12-14,
+  #362). The receiver is the channel's `closeWhenUnobserved()` view, so
+  once every subscription to it has ended (unsubscribed, or detached for
+  throwing) it closes, and the recorder drops its outlet and closes the
+  channel; a later `subscribe` hears only its end (call `trace.receiver()`
+  again). Closing it does the same. Before, the recorder dropped an outlet
+  only when its send was refused, so a receiver whose subscribers had all
+  left was fed for as long as the recorder lived. A receiver never
+  subscribed at all is still fed, into a channel nobody hears, until it
+  is closed.
 - **Recording is synchronous; delivery waits for quiet.** An event is
   logged as it happens, and queued for consumers. The queue drains only
   when no span is open: after an instant recorded outside any span (an
@@ -249,8 +262,10 @@ to confirm._
 - **Isolated.** The channel is a nun channel built with the recorder's
   `panics`, so a consumer that throws is reported once and detached (nun
   P11), and the other consumers, and the traced graph, carry on.
-- **Free when nobody listens:** with no consumer the recorder queues
-  nothing.
+- **Free when nobody listens:** with no receiver open the recorder queues
+  nothing, and a receiver whose subscriptions have all ended is dropped
+  (above). A receiver asked for and never subscribed costs a send per
+  event until it is closed.
 - **A receiver is a view, but of the trace, not of the graph.** T3 says
   nothing reachable from the trace's read side is a node or a view; the
   receiver `receiver()` returns is a view of the recorder's own,

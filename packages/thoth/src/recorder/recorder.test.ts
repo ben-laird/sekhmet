@@ -521,3 +521,59 @@ Deno.test("keep holds the newest events in order as the ring wraps around, more 
 		"since should read the kept events after the mark",
 	);
 });
+
+Deno.test("a trace receiver whose subscriptions have all ended closes, and the recorder stops feeding it", () => {
+	// Given: a traced channel, and a trace receiver with one subscriber
+	const panics = definePanicRuntime();
+	const { tracer, trace } = tracing({ panics });
+	const { sender, receiver } = channel<number>({ panics, tracer });
+	receiver.subscribe(() => {});
+	const consumer = trace.receiver();
+	const first = consumer.subscribe(() => {});
+
+	// When: its subscriber leaves, someone subscribes again, and a value is sent
+	first.close();
+	const heard: string[] = [];
+	consumer.subscribe((signal) => {
+		heard.push(signal.isNext() ? "event" : "end");
+	});
+	sender.send(1);
+
+	// Then: the receiver had closed, so the later subscriber heard only its end
+	assertEquals(
+		heard,
+		["end"],
+		"a later subscriber should hear only the closed receiver's end",
+	);
+
+	assertEquals(
+		consumer.lifetime().phase().isEnded(),
+		true,
+		"the receiver should have closed once its last subscription ended",
+	);
+});
+
+Deno.test("a trace receiver never subscribed is fed until it is closed", () => {
+	// Given: a traced channel, and a trace receiver nobody has subscribed to yet
+	const panics = definePanicRuntime();
+	const { tracer, trace } = tracing({ panics });
+	const { sender, receiver } = channel<number>({ panics, tracer });
+	receiver.subscribe(() => {});
+	const consumer = trace.receiver();
+	sender.send(1);
+
+	// When: someone subscribes, and another value is sent
+	const act = trace.mark("act");
+	const ids: number[] = [];
+	consumer.subscribe((signal) => {
+		signal.inspect((event) => void ids.push(event.id));
+	});
+	sender.send(2);
+
+	// Then: it hears what is delivered after its subscribe, and none of what came before
+	assertEquals(
+		ids,
+		trace.since(act).map((event) => event.id),
+		"a receiver should hear the events delivered after its first subscribe",
+	);
+});

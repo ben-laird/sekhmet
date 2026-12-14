@@ -429,10 +429,11 @@ Packages (`packages/`):
   `@sekhmet/nun` (atum later, #356): `tracing({ panics, keep?, scheduler? })` returns
   `{ tracer, trace }`, the tracer going to `channel({ panics, tracer })`.
   The `trace` reads `events()`, `mark(label)`, `since(mark)` and
-  `receiver()` (a main nun receiver of events from then on, over an
-  untraced channel, drained once no span of its nodes is open (quiet is per
-  recorder), or in a task on the optional `scheduler`, trampolined, a
-  throwing consumer isolated): frozen
+  `receiver()` (a main nun receiver of events from its first `subscribe`
+  on, over an untraced channel, drained once no span of its nodes is open
+  (quiet is per recorder), or in a task on the optional `scheduler`,
+  trampolined, a throwing consumer isolated, closed and dropped once its
+  subscriptions have all ended): frozen
   `TraceEvent`s, plain envelopes (`id`, `phase` `"instant" | "begin" |
   "end"`, `parent?` from the span stack, `causes`) around a record enum
   with a `toJSON` (nun's `NunRecord`, or thoth's `ThothRecord`: `Mark`,

@@ -29,10 +29,14 @@ in [nun's glossary](https://github.com/ben-laird/sekhmet/blob/main/packages/nun/
   recording nothing.
 
 - **Consumer** (`trace.receiver()`): whatever subscribes to a receiver of
-  the trace's events. It hears each event recorded after it asked, in
-  order, once the graph is quiet, through an untraced nun channel built
-  with the recorder's `panics`, so one that throws is reported and
-  detached alone.
+  the trace's events. It hears what is delivered after its first
+  `subscribe` (not after it asked), in order, once the graph is quiet,
+  through an untraced nun channel built with the recorder's `panics`, so
+  one that throws is reported and detached alone. One made inside a
+  delivery of a traced node can hear `end` records whose `begin` it never
+  heard. Once every subscription to the receiver has ended, it closes and
+  the recorder stops feeding it; a receiver never subscribed is fed until
+  it is closed.
 - **Quiet**: no span of the recorder's own nodes open. Consumers hear
   the trace only then: after an event recorded outside any span, or when
   an outermost span ends, never in the middle of a send or a delivery of

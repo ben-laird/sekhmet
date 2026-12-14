@@ -166,8 +166,8 @@ which keeps only the newest `keep` events.
 
 ## 6. Watch it live
 
-`trace.receiver()` hands out a nun receiver of every event recorded from
-then on. It hears them once the recorder is **quiet**, when no span of its
+`trace.receiver()` hands out a nun receiver of every event delivered
+after its first `subscribe`. It hears them once the recorder is **quiet**, when no span of its
 nodes is open: a send's events arrive together, after the send is over,
 never in the middle of a delivery of a traced node. So a consumer may act on the graph it watches; what
 it causes is recorded at once, and heard after the batch it is hearing.
@@ -198,7 +198,9 @@ assertEquals(heard, ["subscriber heard 1", "Sent", "Delivery"]);
 ```
 
 A consumer that throws is reported through the recorder's `panics` and
-detached; the other consumers, and the graph, carry on.
+detached; the other consumers, and the graph, carry on. Once every
+subscription to a receiver has ended, it closes and the recorder stops
+feeding it: ask for a new one with `trace.receiver()`.
 
 Quiet is per recorder: it knows only the spans of the nodes it traces.
 Here the consumer ran inside `sender.send`, once the send's deliveries

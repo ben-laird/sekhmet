@@ -49,7 +49,7 @@ assertEquals(begun[1]?.causes[0], begun[0]?.id);
 - **Nothing in a trace grants access.** No event, and nothing handed to a
   tracer, is a node, a view or a subscription: records name nodes by id.
 - **Watch it live.** `trace.receiver()` is a nun receiver of the events
-  recorded from then on, delivered once the recorder is quiet: never in
+  delivered after its first `subscribe`, once the recorder is quiet: never in
   the middle of a delivery of a node it traces, so a consumer can send
   into the graph it watches, and a consumer that throws is reported and
   detached alone. Quiet is per recorder; pass `tracing({ panics,

@@ -99,9 +99,14 @@ export interface Trace {
 	/** The events recorded after the one with id `mark`, in order. */
 	readonly since: (mark: EventId) => readonly TraceEvent[];
 	/**
-	 * A new receiver of every event recorded from now on, in order,
-	 * delivered once this recorder is quiet: no span of a node it traces is
-	 * open. By default the drain runs at that moment, so a consumer never
+	 * A new receiver of the trace's events, in order, delivered once this
+	 * recorder is quiet: no span of a node it traces is open. It hears what
+	 * is delivered after its first `subscribe`, not after this call: a
+	 * channel keeps nothing for a subscriber still to come. So one made
+	 * inside a delivery of a traced node can hear `end` records whose
+	 * `begin` it never heard.
+	 *
+	 * By default the drain runs at that moment, so a consumer never
 	 * runs inside a delivery or a send of this recorder's nodes, but it can
 	 * run inside an untraced node's delivery, or one traced by another
 	 * recorder, that sent into a traced node; and with one recorder it runs
@@ -109,6 +114,11 @@ export interface Trace {
 	 * before `send` returns. Given a `scheduler`, the drain waits for its
 	 * next task instead, so a consumer never runs inside any delivery. A
 	 * consumer that throws is reported and detached alone.
+	 *
+	 * Once every subscription to it has ended (unsubscribed, or detached
+	 * for throwing), the receiver closes and the recorder stops feeding it,
+	 * so a later `subscribe` hears only its end: call `trace.receiver()`
+	 * again. One never subscribed is fed until it is closed.
 	 */
 	readonly receiver: () => Receiver<TraceEvent>;
 	/**
@@ -233,6 +243,14 @@ export function tracing(options: TracingOptions): Tracing {
 	let nextEvent = 1;
 	let nextSubject = 1;
 
+	// Stops feeding an outlet, once; the drain may still hold it in its copy
+	const drop = (outlet: Sender<TraceEvent>): void => {
+		const at = outlets.indexOf(outlet);
+		if (at === -1) return;
+		outlets.splice(at, 1);
+		outlet.close();
+	};
+
 	// Trampolined: events a consumer causes queue behind the batch it hears
 	const drain = (): void => {
 		if (draining) return;
@@ -244,9 +262,7 @@ export function tracing(options: TracingOptions): Tracing {
 				event = pending.shift()
 			) {
 				for (const outlet of [...outlets]) {
-					if (outlet.send(event).isErr()) {
-						outlets.splice(outlets.indexOf(outlet), 1);
-					}
+					if (outlet.send(event).isErr()) drop(outlet);
 				}
 			}
 		} finally {
@@ -366,8 +382,11 @@ export function tracing(options: TracingOptions): Tracing {
 			const { sender, receiver } = channel<TraceEvent>({
 				panics: options.panics,
 			});
+			// Closes once its last subscription ends, or when its holder closes it
+			const consumer = receiver.closeWhenUnobserved();
 			outlets.push(sender);
-			return receiver;
+			consumer.lifetime().defer(() => drop(sender));
+			return consumer;
 		},
 		idOf: (handle: Identity["handle"]) => {
 			const subject = identities.get(handle);
