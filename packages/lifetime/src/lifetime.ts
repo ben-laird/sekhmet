@@ -48,6 +48,7 @@ import {
 	WouldCycle,
 } from "./adoption/main/mod.ts";
 import { causeOf, type EndReport } from "./end-report.ts";
+import { wouldCycle } from "./ownership.ts";
 import {
 	Alive,
 	Ended,
@@ -229,6 +230,8 @@ export class Lifetime<T = void, C = void> {
 	#value: Option<T>;
 	readonly #stack: Entry<C>[] = [];
 	#owner: OwnerLink<C> | undefined;
+	/** Whether it has ever adopted a child; until then it owns nothing */
+	#hasAdopted = false;
 	readonly #endingController: DispatchController<C>;
 	readonly #endedController: DispatchController<EndReport<C>>;
 
@@ -548,7 +551,14 @@ export class Lifetime<T = void, C = void> {
 		if (child.#owner !== undefined) {
 			return AlreadyOwned();
 		}
-		if (this.#ownedBy(child)) {
+		if (
+			wouldCycle({
+				parent: this,
+				owners: this.#owner,
+				child,
+				childHasAdopted: child.#hasAdopted,
+			})
+		) {
 			return WouldCycle();
 		}
 		if (!child.phase().isAlive()) {
@@ -564,6 +574,7 @@ export class Lifetime<T = void, C = void> {
 					remove();
 				};
 				remove = this.#push(childEntry({ child, fromParent, panics, release }));
+				this.#hasAdopted = true;
 				child.#owner = {
 					owner: this,
 					up: () => this.#owner,
@@ -632,23 +643,6 @@ export class Lifetime<T = void, C = void> {
 				return ParentEnded();
 			},
 		});
-	}
-
-	/** Whether `candidate` is this lifetime or one of its owners. */
-	#ownedBy(candidate: object): boolean {
-		if (candidate === this) {
-			return true;
-		}
-		for (
-			let link: OwnerLink<unknown> | undefined = this.#owner;
-			link !== undefined;
-			link = link.up()
-		) {
-			if (link.owner === candidate) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 	/** Its own dispose cause, or its owner's mapped into it. */
