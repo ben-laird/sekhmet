@@ -478,8 +478,10 @@ back in force, in a new form._
   handed either type. `andThen` and `orElse` take the plain receiver again, and
   `and` and `or` differ from it only by `Erased`, which accepts more.
 
-- **Not yet in this form:** `Outcome` and `Recovery` (#267, #268), the
-  terminals (`unwrapOr`, `unwrapOrElse`), and #237's other methods. The other
+- **Not yet in this form (#237):** `Outcome`'s `and`, `andThen` and
+  `andThenOk`; `Recovery`'s `orElse`, `andThen` and `when`, then deleting
+  gen-main's `constrained`; the terminals (`unwrapOr`, `unwrapOrElse`); and
+  #237's other methods. The other
   mini functions that take a plain receiver where a predicate can narrow it
   still infer it position by position.
 - **Tests:** `infers-as-mini.test.ts` beside `Option`'s and `Result`'s main, and
