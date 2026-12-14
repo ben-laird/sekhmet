@@ -458,6 +458,18 @@ pass) runs early too, so the rule holds across passes, not just within
 one. A child the owner's re-run disposed does nothing; one it kept (the
 owner validated `Clean`, or didn't make it again) runs after it.
 
+The walk costs nothing while no owner is queued (fixed after review,
+2026-12-13: as first built, every queued work walked its whole owner
+chain, so 2,000 leaves under an 800-deep chain spent most of a flush
+walking). Each owner's work counts the live works it owns (`adopt`,
+released when the owned work ends), and the realm's flush counts the
+works that are queued and own something (`queuedOwners`), kept in step by
+every change to an owner's queued flag, a rollback's restore included.
+While that count is zero, no work can have a queued owner, so a pass runs
+each work without walking up. With the walk gone, the depth cost left in
+that probe is `@sekhmet/lifetime`'s: a child lifetime under an 800-deep
+chain costs about 18 times one under a root.
+
 The alternative was to sort each pass by owner depth: simpler, but blind
 to an owner marked during the pass, and it reorders unrelated effects.
 

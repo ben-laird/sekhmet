@@ -11,7 +11,7 @@ import type { Lifetime } from "@sekhmet/lifetime";
 import { poll } from "@sekhmet/vow/mini";
 import type { MemoCell } from "./cell.ts";
 import { attach, release } from "./edges.ts";
-import { enqueue, type QueuedWork } from "./flush.ts";
+import { enqueue, type OwnerWork, type QueuedWork } from "./flush.ts";
 import { peek, read, rearm } from "./graph.ts";
 import { unowned } from "./issues.ts";
 import { type MemoOptions, memoCell } from "./memo.ts";
@@ -128,7 +128,8 @@ export function eagerMemoCell<T>({
 	if (parent === undefined) unowned();
 	let queued = false;
 	// Cleared on disposal, so a reader kept after its owner holds no owner alive
-	let owner: QueuedWork | undefined = ownerWork;
+	let owner: OwnerWork | undefined = ownerWork;
+	let disown: (() => void) | undefined = ownerWork?.adopt();
 
 	const cell = memoCell({
 		state,
@@ -168,7 +169,7 @@ export function eagerMemoCell<T>({
 			queued = false;
 			rearm(cell.computation);
 		},
-		get owner(): QueuedWork | undefined {
+		get owner(): OwnerWork | undefined {
 			return owner;
 		},
 		isQueued: () => queued,
@@ -183,6 +184,8 @@ export function eagerMemoCell<T>({
 		dispose: () => {
 			cell.pinned = false;
 			owner = undefined;
+			disown?.();
+			disown = undefined;
 			whenSettled({ state, run: () => release(cell) });
 		},
 		first: () => void peek(cell),

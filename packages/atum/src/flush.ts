@@ -37,11 +37,78 @@ export interface QueuedWork {
 	readonly drop: () => void;
 	/**
 	 * The work of the effect whose run made this one, which disposes it on
-	 * its next run; `undefined` under a `root`.
+	 * its next run; `undefined` under a `root`, and once this one ended.
 	 */
-	readonly owner: QueuedWork | undefined;
+	readonly owner: OwnerWork | undefined;
 	/** Whether it is queued now, waiting for a pass to run it. */
 	readonly isQueued: () => boolean;
+}
+
+/** An effect's work, which can own the works made in its run. */
+export interface OwnerWork extends QueuedWork {
+	/**
+	 * Counts one more live work this one owns, until the returned function
+	 * is called (once; later calls do nothing).
+	 *
+	 * @returns What stops counting it
+	 */
+	readonly adopt: () => () => void;
+}
+
+/**
+ * An owner's queued flag and its count of live works it owns, which keep
+ * the flush's {@linkcode Flush.queuedOwners} in step: an owner counts there
+ * while it is queued and owns something.
+ */
+export interface OwnerQueue {
+	/** Whether it is queued now. */
+	readonly isQueued: () => boolean;
+	/**
+	 * Sets the queued flag.
+	 *
+	 * @param queued Whether it is queued now
+	 */
+	readonly setQueued: (queued: boolean) => void;
+	/** As {@linkcode OwnerWork.adopt}. */
+	readonly adopt: () => () => void;
+}
+
+/**
+ * A new owner's queue state, not queued and owning nothing.
+ *
+ * @param flush The flush whose count of queued owners it keeps in step
+ * @returns The owner's queue state
+ */
+export function ownerQueue(flush: Flush): OwnerQueue {
+	let queued = false;
+	let owned = 0;
+	const change = (step: () => void): void => {
+		const before = queued && owned > 0;
+		step();
+		const after = queued && owned > 0;
+		if (before !== after) flush.queuedOwners += after ? 1 : -1;
+	};
+	return {
+		isQueued: () => queued,
+		setQueued: (next) => {
+			change(() => {
+				queued = next;
+			});
+		},
+		adopt: () => {
+			change(() => {
+				owned++;
+			});
+			let counted = true;
+			return () => {
+				if (!counted) return;
+				counted = false;
+				change(() => {
+					owned--;
+				});
+			};
+		},
+	};
 }
 
 /** The facts of an `atum/RunawayFlush` issue. */
@@ -68,6 +135,11 @@ export interface Flush {
 	holds: number;
 	/** The effects marked since the last pass, in the order they were marked. */
 	queue: QueuedWork[];
+	/**
+	 * How many queued works own a live work now. While none does, no work
+	 * has a queued owner, so a pass runs each work without walking up.
+	 */
+	queuedOwners: number;
 	/** Defers a flush; runs it at once when absent. */
 	readonly scheduleFlush: ((flush: () => void) => void) | undefined;
 }
@@ -86,6 +158,7 @@ export function flushState(
 		scheduled: false,
 		holds: 0,
 		queue: [],
+		queuedOwners: 0,
 		scheduleFlush,
 	};
 }
@@ -149,7 +222,7 @@ function runPasses(flush: Flush): void {
 			const ran = new Set<QueuedWork>();
 			for (const work of pass) {
 				if (ran.has(work)) continue;
-				runOwnersFirst({ work, ran });
+				runOwnersFirst({ flush, work, ran });
 			}
 		}
 	} finally {
@@ -163,12 +236,20 @@ function runPasses(flush: Flush): void {
  * never runs on the change that replaces it, and one it keeps runs after.
  */
 function runOwnersFirst({
+	flush,
 	work,
 	ran,
 }: {
+	readonly flush: Flush;
 	readonly work: QueuedWork;
 	readonly ran: Set<QueuedWork>;
 }): void {
+	ran.add(work);
+	// No queued work owns anything, so no owner of this one is queued
+	if (flush.queuedOwners === 0) {
+		work.run();
+		return;
+	}
 	const owners: QueuedWork[] = [];
 	for (let owner = work.owner; owner !== undefined; owner = owner.owner) {
 		if (owner.isQueued()) owners.push(owner);
@@ -177,7 +258,6 @@ function runOwnersFirst({
 		ran.add(owner);
 		owner.run();
 	}
-	ran.add(work);
 	work.run();
 }
 

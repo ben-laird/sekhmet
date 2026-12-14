@@ -14,7 +14,7 @@ import { effect } from "./effect.ts";
 import { Disposed } from "./effect-end/main/mod.ts";
 import { FLUSH_PASS_LIMIT } from "./flush.ts";
 import { memo } from "./memo.ts";
-import { type Realm, realm } from "./realm.ts";
+import { type Realm, realm, stateOf } from "./realm.ts";
 import { batch, root } from "./scope.ts";
 import { signal } from "./signal.ts";
 
@@ -487,4 +487,55 @@ Deno.test("a batch whose body throws rolls its writes back, runs no effect, then
 	assertEquals(s.reader.peek(), 0, "the batch's write should be rolled back");
 
 	assertEquals(seen, [0], "no effect should run for a rolled-back batch");
+});
+
+Deno.test("the flush's count of queued owners follows marks, rollbacks and flushes", () => {
+	// Given: a parent effect, reading `a`, that owns a child reading `b`
+	const { world } = watchedRealm();
+	const { flush } = stateOf(world);
+	const a = signal({ realm: world, initial: 0 });
+	const b = signal({ realm: world, initial: 0 });
+	root({
+		realm: world,
+		run: () => {
+			effect({
+				realm: world,
+				run: () => {
+					a.reader.get();
+					effect({ realm: world, run: () => void b.reader.get() });
+				},
+			});
+		},
+	});
+	const counts: number[] = [];
+
+	// When: a batch marks both and throws, then another marks both and commits
+	try {
+		batch({
+			realm: world,
+			run: () => {
+				a.writer.set(1);
+				b.writer.set(1);
+				counts.push(flush.queuedOwners);
+				throw new Error("roll back");
+			},
+		});
+	} catch {
+		counts.push(flush.queuedOwners);
+	}
+	batch({
+		realm: world,
+		run: () => {
+			a.writer.set(2);
+			b.writer.set(2);
+		},
+	});
+	counts.push(flush.queuedOwners);
+
+	// Then: the queued parent counted while marked, and nothing once rolled back or flushed
+	assertEquals(
+		counts,
+		[1, 0, 0],
+		"only a queued owner with a live child should count",
+	);
 });

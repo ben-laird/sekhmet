@@ -13,7 +13,7 @@ import { poll } from "@sekhmet/vow/mini";
 import type { Color, Computation } from "./cell.ts";
 import { abandonRun, beginRun, detach, endRun } from "./edges.ts";
 import { Disposed, type EffectEnd, Panicked } from "./effect-end/main/mod.ts";
-import { enqueue, type QueuedWork } from "./flush.ts";
+import { enqueue, type OwnerWork, ownerQueue } from "./flush.ts";
 import { rearm, sourcesChanged } from "./graph.ts";
 import { unowned } from "./issues.ts";
 import { type Realm, stateOf, within } from "./realm.ts";
@@ -106,9 +106,10 @@ export function effect({ realm, run }: EffectOptions): Effect {
 	const lifetime: Lifetime = owner.child({ value: undefined });
 	const ended = new DispatchController<EffectEnd>({ panics: state.panics });
 	let alive = true;
-	let queued = false;
+	const queue = ownerQueue(state.flush);
 	// Cleared once it ends, so a handle kept after its owner holds no owner alive
-	let ownedBy: QueuedWork | undefined = ownerWork;
+	let ownedBy: OwnerWork | undefined = ownerWork;
+	let disown: (() => void) | undefined = ownerWork?.adopt();
 	let current: Lifetime | undefined;
 
 	const computation: Computation = {
@@ -123,8 +124,8 @@ export function effect({ realm, run }: EffectOptions): Effect {
 			if (mark === "Dirty" || computation.color === "Clean") {
 				computation.color = mark;
 			}
-			if (queued) return;
-			queued = true;
+			if (queue.isQueued()) return;
+			queue.setQueued(true);
 			enqueue({ flush: state.flush, work });
 		},
 	};
@@ -132,11 +133,11 @@ export function effect({ realm, run }: EffectOptions): Effect {
 	// Its participant in a transaction that marks it: puts back its color and queued flag
 	const marked = (): { readonly rollback: () => void } => {
 		const color: Color = computation.color;
-		const wasQueued = queued;
+		const wasQueued = queue.isQueued();
 		return {
 			rollback: () => {
 				computation.color = color;
-				queued = wasQueued;
+				queue.setQueued(wasQueued);
 			},
 		};
 	};
@@ -146,6 +147,8 @@ export function effect({ realm, run }: EffectOptions): Effect {
 		if (!alive) return;
 		alive = false;
 		ownedBy = undefined;
+		disown?.();
+		disown = undefined;
 		whenSettled({ state, run: () => detach(computation) });
 		ended.dispatch(end);
 	};
@@ -184,7 +187,7 @@ export function effect({ realm, run }: EffectOptions): Effect {
 	};
 
 	const step = (): void => {
-		queued = false;
+		queue.setQueued(false);
 		const caught = expectReady(
 			poll(state.panics.catchUnwind(body)),
 			"a synchronous effect run settles at once",
@@ -195,17 +198,18 @@ export function effect({ realm, run }: EffectOptions): Effect {
 		}
 	};
 
-	const work: QueuedWork = {
+	const work: OwnerWork = {
 		run: step,
 		// Keeps its color, and rearms the memos that marked it, so the next change re-queues it
 		drop: () => {
-			queued = false;
+			queue.setQueued(false);
 			rearm(computation);
 		},
-		get owner(): QueuedWork | undefined {
+		get owner(): OwnerWork | undefined {
 			return ownedBy;
 		},
-		isQueued: () => queued,
+		isQueued: queue.isQueued,
+		adopt: queue.adopt,
 	};
 
 	lifetime.ending.whenDispatched(() => void finish(Disposed()));
