@@ -2034,8 +2034,8 @@ delivers mini.
   `asyncIterator` option for the main class's `[Symbol.asyncIterator]`.
   _Superseded by D5 (2026-12-08): `iterate` is gone, main's hand-written
   `values` returns a main `ended`, and the async-iterator conversion left
-  gen-main; the callback conversion stays, for `let`._
-- `let` hands its function a main `Receiver` too, from the same callback
+  gen-main; the callback conversion stays, for `let` (`through` since R34)._
+- `let` (`through` since R34) hands its function a main `Receiver` too, from the same callback
   conversion.
 
 ### P19. No buffer config, no default scheduler
