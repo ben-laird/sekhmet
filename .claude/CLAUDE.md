@@ -115,7 +115,10 @@ Packages (`packages/`):
   nun's `channel` does: a covariant `SignalReader` with `get`/`peek` and a
   contravariant `SignalWriter` with `set`/`update`), lazy `memo` (a
   `SignalReader`; detached when
-  unobserved, keeping its cache and the versions it saw), `effect` (owned
+  unobserved, keeping its cache and the versions it saw), `eagerMemo` (a
+  `SignalReader` kept warm: owned like an effect, attached while its owner
+  lives, refreshed at each flush after a change, a lazy memo once its
+  owner ends; P26), `effect` (owned
   by a `root` or another effect's run; `onCleanup` per run; ends
   `Disposed` or `Panicked`, isolated, through `ended`, a `DispatchSignal`
   of `EffectEnd`, a main/mini feature at `@sekhmet/atum/effect-end`),
@@ -150,7 +153,8 @@ Packages (`packages/`):
   under a hold (one flush), enlisting each moved record and changed cell
   in an open transaction (`set` and `reconcile` are phase 3). Its panics
   carry issues: `atum/RunawayFlush`, `atum/WriteInMemo`,
-  `atum/CircularMemo`, `atum/Unowned`, and the store's
+  `atum/CircularMemo`, `atum/Unowned` (an effect or eager memo with no
+  owner), and the store's
   `atum/NotPlainData` (`{ path, found }`), `atum/ReaderWrite`
   (`{ path }`), `atum/DraftEscaped`, `atum/NestedUpdate` and
   `atum/AsyncRecipe`. Its decision

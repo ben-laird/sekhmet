@@ -2,12 +2,15 @@
  * A store's fields are signals underneath, so what holds for signals holds
  * for them: an effect that owns another runs first when one update changes
  * what both read, and its re-run disposes the child before the child can
- * run on the update that replaces it.
+ * run on the update that replaces it; and an eager memo over a field
+ * computes for that field's changes, and no other's.
  *
- * Exercises `@sekhmet/atum`'s `store`, `realm`, `effect` and `root`.
+ * Exercises `@sekhmet/atum`'s `store`, `realm`, `eagerMemo`, `effect` and
+ * `root`.
  */
 
 import {
+	eagerMemo,
 	effect,
 	type Realm,
 	realm,
@@ -90,4 +93,36 @@ Deno.test("one update that logs out never greets the cleared name", () => {
 		[`Hi, ${ADA}`],
 		"the greeting should never run for a name its owner is logging out",
 	);
+});
+
+Deno.test("an eager memo over a store field computes per change of that field only", () => {
+	// Given: an eager memo of the name's initial, kept warm by a root, read by no one
+	const { world, session } = sessionWorld();
+	const initials: string[] = [];
+	const { value: initial } = root({
+		realm: world,
+		run: () => {
+			return eagerMemo({
+				realm: world,
+				compute: () => {
+					const letter = session.reader.get().name.charAt(0);
+					initials.push(letter);
+					return letter;
+				},
+			});
+		},
+	});
+
+	// When: the login changes, then the name
+	session.writer.update((draft) => {
+		draft.loggedIn = false;
+	});
+	session.writer.update((draft) => {
+		draft.name = "Grace";
+	});
+
+	// Then: it computed at creation and for the name, never for the login
+	assertEquals(initials, ["A", "G"], "only the field it read should rerun it");
+
+	assertEquals(initial.peek(), "G", "a read should find it warm");
 });

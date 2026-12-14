@@ -174,6 +174,11 @@ revalidates by pulling: it asks its sources whether they changed, and
 recomputes only if one did. The realm counts writes, so a detached memo
 read twice with no write in between doesn't even ask.
 
+An `eagerMemo` is the other way around. It is owned, like an effect, and
+stays attached while its owner lives, whoever reads it: a write marks it,
+and the flush refreshes it, so a later read finds it warm. Its owner's end
+lets go of its edges, and from then on it is a lazy memo.
+
 ## When effects run
 
 A `set` outside any transaction flushes on its own, and `batch` (a

@@ -5,7 +5,8 @@
  * - **Cells.** A `signal` holds a value you write, and hands out a
  *   `SignalReader` and a `SignalWriter` (`set`, `update`); a `memo` derives
  *   one from what it reads, lazily, caches it, and hands out a
- *   `SignalReader`. A reader reads with `get()` (tracked) or `peek()`
+ *   `SignalReader`; an `eagerMemo` is owned and kept warm, recomputed after
+ *   each change with nothing reading it. A reader reads with `get()` (tracked) or `peek()`
  *   (untracked).
  * - **Effects.** An `effect` re-runs when something it read changed, once
  *   per change, never seeing half of one, and ends `Panicked` on its own if
@@ -52,6 +53,7 @@
  * @module
  */
 
+export { eagerMemo } from "./src/eager-memo.ts";
 export {
 	type Effect,
 	type EffectOptions,

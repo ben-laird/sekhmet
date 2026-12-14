@@ -52,6 +52,10 @@ says why each term is shaped the way it is.
   `memo`.
 - **Memo** (`SignalReader<T>`, `memo({ realm, compute, equals? })`): a
   cell derived from what its `compute` reads. It is _lazy_.
+- **Eager memo** (`SignalReader<T>`, `eagerMemo({ realm, compute,
+  equals? })`): a memo kept _warm_: owned like an effect, it computes at
+  once and at each flush after a change, read or not, and stays attached
+  while its owner lives. Its owner's end makes it a lazy memo.
 - **Lazy**: computing nothing until read, and listening only while read. A
   memo that something tracks is _attached_; when the last reader lets go it
   _detaches_ (closes its edges) but keeps its cache and the versions it saw,
@@ -91,9 +95,9 @@ says why each term is shaped the way it is.
   at once, then once per change of what it read.
 - **Run** (`EffectRun`): one execution of an effect's body, handed
   `onCleanup`. Each run gets its own lifetime, which the next run ends first.
-- **Owner**: the lifetime that owns an effect made now: a `root`'s, or the
-  run of the effect it was made in. Ending an owner disposes what it owns.
-  An effect made with no owner is a panic (`atum/Unowned`).
+- **Owner**: the lifetime that owns an effect (or an eager memo) made now:
+  a `root`'s, or the run of the effect it was made in. Ending an owner disposes what it owns.
+  An effect or eager memo made with no owner is a panic (`atum/Unowned`).
 - **Owners first**: the flush's order. Before an effect runs, every queued
   effect that owns it runs, outermost first, so a child never runs on a
   change its owner's re-run replaces (and disposes) it for.

@@ -85,12 +85,12 @@ export function memo<T>({
 }
 
 /**
- * Internal: builds a memo's cell, the plain record {@linkcode memo} reads
- * through. Tests use it to see the cell's edges.
+ * Internal: builds a memo's cell, the plain record {@linkcode memo} and
+ * `eagerMemo` read through. Tests use it to see the cell's edges.
  *
  * @template T The type of the value
- * @param options The realm's state, the compute, the equality, and its
- *   node's label
+ * @param options The realm's state, the compute, the equality, its node's
+ *   label, and what else hears each mark (an eager memo queues itself)
  * @returns The cell
  */
 export function memoCell<T>({
@@ -98,11 +98,13 @@ export function memoCell<T>({
 	compute,
 	equals,
 	label,
+	heard,
 }: {
 	readonly state: RealmState;
 	readonly compute: (previous: Option<T>) => T;
 	readonly equals: Equals<T>;
 	readonly label?: string | undefined;
+	readonly heard?: () => void;
 }): MemoCell<T> {
 	const marks = channel<void>({ panics: state.panics, label });
 	const cell: MemoCell<T> = {
@@ -123,6 +125,7 @@ export function memoCell<T>({
 				if (mark === "Dirty" || computation.color === "Clean") {
 					computation.color = mark;
 				}
+				heard?.();
 				if (cell.forwarded) return;
 				cell.forwarded = true;
 				marks.sender.send();
@@ -130,6 +133,7 @@ export function memoCell<T>({
 		},
 		validatedAt: -1,
 		computing: false,
+		pinned: false,
 		forwarded: false,
 		marks,
 		compute,

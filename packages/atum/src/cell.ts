@@ -73,6 +73,11 @@ export interface MemoCell<T> {
 	/** Whether it is computing now: reading itself then is a cycle. */
 	computing: boolean;
 	/**
+	 * Whether an owner keeps it attached with no observer: an eager memo,
+	 * until its owner ends it.
+	 */
+	pinned: boolean;
+	/**
 	 * Whether it has forwarded a mark its readers haven't pulled yet: it
 	 * forwards one mark, then nothing until a read refreshes it.
 	 */

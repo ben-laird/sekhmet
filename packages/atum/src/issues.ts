@@ -50,7 +50,7 @@ export function unowned(): never {
 		issue<undefined>({
 			value: undefined,
 			code: "atum/Unowned",
-			message: "An effect was made with no owner.",
+			message: "An effect or an eager memo was made with no owner.",
 			hint: "Make it inside root's run, or inside another effect's run; a memo's compute owns nothing.",
 		}),
 	);

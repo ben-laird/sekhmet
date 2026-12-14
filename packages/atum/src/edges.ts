@@ -214,7 +214,8 @@ function subscribe({
 		subscription.close();
 		if (edge.subscription === subscription) edge.subscription = undefined;
 	});
-	if (first && source.kind === "memo") {
+	// An eager memo is attached with no observer, and up to date on its own
+	if (first && source.kind === "memo" && !source.computation.attached) {
 		journalMemo(source);
 		attach(source.computation);
 		// Read just now, so up to date until the next mark
@@ -248,9 +249,20 @@ function close({
 	readonly subscription: Subscription;
 }): void {
 	subscription.close();
-	if (source.kind !== "memo") return;
-	if (source.marks.receiver.meta.audience().observers() > 0) return;
-	const clean = source.computation.color === "Clean";
-	detach(source.computation);
-	source.validatedAt = clean ? source.realm.writes : -1;
+	if (source.kind === "memo") release(source);
+}
+
+/**
+ * Detaches a memo that nothing observes and no owner pins, keeping its
+ * cache and the versions it saw: a `Clean` one records the write clock, so
+ * a read with no write since skips the pull.
+ *
+ * @param cell The memo
+ */
+export function release(cell: MemoCell<unknown>): void {
+	if (cell.pinned || !cell.computation.attached) return;
+	if (cell.marks.receiver.meta.audience().observers() > 0) return;
+	const clean = cell.computation.color === "Clean";
+	detach(cell.computation);
+	cell.validatedAt = clean ? cell.realm.writes : -1;
 }
