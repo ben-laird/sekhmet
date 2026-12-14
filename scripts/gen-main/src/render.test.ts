@@ -124,6 +124,36 @@ Deno.test("renderTypeParams applies modifiers, constraints and defaults", () => 
 	assertEquals(rendered, "<const K extends string, U = never>");
 });
 
+Deno.test("renderTypeParams renders defaults with the context's defaults", () => {
+	// Given: a parameter defaulting to a named type, and a context that spells defaults as main
+	const typeParams = [
+		{
+			name: "R",
+			constraint: undefined,
+			default: {
+				kind: "ref",
+				name: "Ending",
+				args: [],
+				resolution: { kind: "local" },
+			} as const,
+		},
+	];
+	const context: RenderContext = {
+		...CONTEXT,
+		defaults: { ...CONTEXT, reference: (ref) => `main.${ref.name}` },
+	};
+
+	// When: rendering them
+	const rendered = renderTypeParams({ typeParams, context });
+
+	// Then: the default is spelled by the defaults context
+	assertEquals(
+		rendered,
+		"<R = main.Ending>",
+		"the default should name the main type",
+	);
+});
+
 Deno.test("renderParam marks optional and rest parameters", () => {
 	// Given: an optional and a rest parameter
 	const optional = {

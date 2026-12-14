@@ -24,6 +24,26 @@ export interface WrapTarget {
 	readonly views?: boolean;
 }
 
+/** Names main's examples import from another feature's main entrypoint. */
+export interface MainImport {
+	/** The main entrypoint (e.g. `@sekhmet/nun/ending`); its mini is `…/mini`. */
+	readonly entrypoint: string;
+	/** The names to import from main (e.g. `Done`, `Closed`). */
+	readonly names: readonly string[];
+}
+
+/**
+ * A type that a type parameter's default names as its main class: main
+ * hands out values whose type argument is the main class, so a default
+ * written in main (`Signal<T>`) should mean it too.
+ */
+export interface MainDefault {
+	/** The mini type's name, as the default names it (e.g. `Ending`). */
+	readonly type: string;
+	/** The module exporting the main class, as the generated file imports it. */
+	readonly from: string;
+}
+
 /**
  * How a primary class carries views: own properties holding the children
  * a value was built from (`Schema<I, O, E> & ObjectView<S>`). With it, main
@@ -59,6 +79,24 @@ export interface FeatureBase {
 	readonly uncurry?: readonly string[];
 	/** Mini exports left out of main (e.g. names that clash in a kitchen-sink barrel). */
 	readonly omit?: readonly string[];
+	/**
+	 * Omitted mini exports whose main form another entrypoint exports, by
+	 * name: main's examples import them from there (nun's `channel`, from
+	 * `@sekhmet/nun/channel`).
+	 */
+	readonly relocate?: Readonly<Record<string, string>>;
+	/**
+	 * Names that main's examples import from another feature's main
+	 * entrypoint instead of its mini one, so a main example is main
+	 * throughout (nun's `Signal` examples import `Done` from
+	 * `@sekhmet/nun/ending`). The other names stay on mini.
+	 */
+	readonly mainImports?: readonly MainImport[];
+	/**
+	 * Types that type parameter defaults name as their main class (nun's
+	 * `Signal<T, R = Ending>` defaults to main `Ending` in main).
+	 */
+	readonly mainDefaults?: readonly MainDefault[];
 	/** A runnable example for the module doc (doc-tested). */
 	readonly example?: string;
 	/**
@@ -136,6 +174,47 @@ export interface NamespaceProperty {
 }
 
 /**
+ * A readonly field of the main class, set once as an instance is built:
+ * the class declares `readonly <name>: <type> = <init>(this);`, so reading
+ * it allocates nothing (nun's `meta`). The type and the function come from
+ * a hand-written module, which may import the generated class back.
+ */
+export interface Field {
+	/** The field's name (e.g. `meta`). */
+	readonly name: string;
+	/** The field's type, a name `from` exports, applied to no type arguments. */
+	readonly type: string;
+	/**
+	 * The function `from` exports that builds the field's value, called once
+	 * with the new instance, its params already set.
+	 */
+	readonly init: string;
+	/** The module exporting `type` and `init`, relative to the generated file. */
+	readonly from: string;
+	/** The field's description, its doc comment. */
+	readonly doc: string;
+}
+
+/**
+ * A hand-written function that main's `fromMini` hands a mini instance to,
+ * in place of rebuilding it from its params, and whose overloads and docs
+ * it takes, the way a borrow reads a method's signature from its function
+ * (nun's `Receiver`, whose view makes its ends main). `fromMini` keeps
+ * returning a main instance as it is, and declares one static overload per
+ * overload of the function, which takes the instance alone and returns the
+ * main class. In the function's types, a name imported from the generated
+ * module is the main class's own, one imported from the feature's mini
+ * barrel is spelled `mini.X`, and the rest are imported by type, under the
+ * function's own local names.
+ */
+export interface FromMiniConverter {
+	/** The function's name, which the generated module imports. */
+	readonly function: string;
+	/** The module exporting it, relative to the repository root. */
+	readonly module: string;
+}
+
+/**
  * Methods the primary class takes from another feature's mini barrel: a
  * function that belongs to that feature but reads best chained (a schema's
  * `.optional()`). The generated module imports the barrel as `namespace`.
@@ -185,10 +264,36 @@ export interface ClassFeature extends FeatureBase {
 	readonly mappers?: readonly (string | undefined)[];
 	/** Methods taken from other features' mini barrels. */
 	readonly borrows?: readonly Borrow[];
+	/**
+	 * The function `fromMini` converts a mini instance with, and takes its
+	 * overloads from (not with `payloads`); see {@linkcode FromMiniConverter}.
+	 */
+	readonly fromMini?: FromMiniConverter;
 	/** How the primary carries views (only with `construct: "params"`). */
 	readonly views?: Views;
+	/**
+	 * A method of the primary, called with no arguments, whose iterator the
+	 * main class's `[Symbol.asyncIterator]` returns, overriding mini's, so
+	 * `for await` over a main value gets what that method hands out (nun's
+	 * `values`). Each of the method's parameters must be optional.
+	 */
+	readonly asyncIterator?: string;
+	/**
+	 * Readonly fields of the main class, each set once as an instance is
+	 * built (only with `construct: "params"`, whose instance holds its params
+	 * from the start).
+	 */
+	readonly fields?: readonly Field[];
 	/** Variant payloads main spells as main records (only with `construct: "variant"`). */
 	readonly payloads?: Payloads;
+	/**
+	 * Whether a method with a typed `this` passes its type arguments to mini
+	 * explicitly, as one with `payloads` does. For a primary whose main
+	 * class mini can't infer from: inferring through an enum held in it
+	 * (nun's `Receiver` holds `Signal`s, whose `Next` and `Ended` both hold
+	 * one payload) mixes the variants' payloads.
+	 */
+	readonly bindTypeArgs?: boolean;
 	/**
 	 * `self`-first functions of this feature emitted in the receiver-
 	 * constrained form even though their receiver passes distinct, bare type
@@ -338,8 +443,14 @@ export interface FunctionFeature extends FeatureBase {
 	readonly mappers?: never;
 	/** Absent: there is no primary class to take methods. */
 	readonly borrows?: never;
+	/** Absent: there is no primary class to convert. */
+	readonly fromMini?: never;
 	/** Absent: there is no primary class to carry views. */
 	readonly views?: never;
+	/** Absent: there is no primary class to iterate. */
+	readonly asyncIterator?: never;
+	/** Absent: there is no primary class to hold fields. */
+	readonly fields?: never;
 	/** Absent: there is no primary class whose variants carry payloads. */
 	readonly payloads?: never;
 	/** Absent: there is no primary class to constrain a receiver of. */
