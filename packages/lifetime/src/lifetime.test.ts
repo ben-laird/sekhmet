@@ -1444,6 +1444,103 @@ Deno.test("Lifetime is invariant in its cause, since end takes a C", () => {
 	);
 });
 
+/** A database connection, the value a lifetime holds in the void-default tests. */
+interface Db {
+	readonly port: number;
+}
+
+Deno.test("a plain Lifetime holds nothing and ends with end()", () => {
+	// Given: a plain lifetime, its value and cause both void by default
+	const { panics } = recordingPanics();
+	const scope: Lifetime = new Lifetime({ value: undefined, panics });
+	const heard: unknown[] = [];
+	scope.defer((cause) => {
+		heard.push(cause);
+	});
+
+	// When: it ends with no argument
+	const ended = scope.end();
+
+	// Then: it has ended, and its cleanup heard no cause
+	assertEquals(
+		ended.poll(),
+		Ready(Ok(undefined)),
+		"a plain lifetime should end cleanly with no cause",
+	);
+
+	assertEquals(
+		heard,
+		[undefined],
+		"the cleanup should run once, with no cause",
+	);
+});
+
+Deno.test("a Lifetime<Db> holds a value and ends with end()", () => {
+	// Given: a lifetime holding a connection, its cause void by default
+	/** The port the connection listens on. */
+	const PORT = 5432;
+
+	const { panics } = recordingPanics();
+	const db: Lifetime<Db> = new Lifetime({ value: { port: PORT }, panics });
+
+	// When: its value is read, then it ends with no argument
+	const port = db.with((conn) => conn.port);
+	db.end();
+
+	// Then: the value was there while alive, and gone once ended
+	assertEquals(port, Some(PORT), "the value should be readable while alive");
+
+	assertEquals(
+		db.value(),
+		None(),
+		"the value should be gone once the lifetime ends",
+	);
+});
+
+Deno.test("a Lifetime<Db, string> still requires its cause", () => {
+	// Given: a lifetime holding a connection, with a string cause
+	/** The cause the lifetime ends with. */
+	const CAUSE = "shutdown";
+
+	const { panics } = recordingPanics();
+	const db = new Lifetime<Db, string>({ value: { port: 5432 }, panics });
+
+	// When: an end without a cause is written, but never run
+	const endWithoutCause = (): void => {
+		// @ts-expect-error: a string cause can't be left out
+		db.end();
+	};
+	db.end(CAUSE);
+
+	// Then: the type checker refused it, and the explicit end carried the cause
+	assert(
+		typeof endWithoutCause === "function",
+		"the refused call should stay unrun",
+	);
+
+	assertEquals(
+		db.ended.poll(),
+		Ready(Ok(CAUSE)),
+		"the lifetime should end with the cause it was given",
+	);
+});
+
+Deno.test("a Lifetime<Db, string> isn't a plain Lifetime", () => {
+	// Given: a lifetime holding a connection, with a string cause
+	const { panics } = recordingPanics();
+	const db = new Lifetime<Db, string>({ value: { port: 5432 }, panics });
+
+	// When: it's used where a plain lifetime is expected
+	// @ts-expect-error: a plain Lifetime's end() would give it no cause, and Db isn't void
+	const plain: Lifetime = db;
+
+	// Then: the type checker refused it (the runtime value is unchanged)
+	assert(
+		Object.is(plain, db),
+		"the refused assignment should leave the runtime value unchanged",
+	);
+});
+
 Deno.test("a long synchronous teardown doesn't grow the stack", () => {
 	// Given: a lifetime with many sync cleanups
 	/** Enough sync cleanups to overflow a recursive teardown's stack. */
