@@ -11,8 +11,8 @@
  * - **Effects.** An `effect` re-runs when something it read changed, once
  *   per change, never seeing half of one, and ends `Panicked` on its own if
  *   its body panics. Effects are owned: a `root`, or the run of the effect
- *   they were made in, which runs before them when one change reaches
- *   both.
+ *   they were made in, which runs before them while it is queued in the
+ *   same pass, or marked by an effect earlier in that pass.
  * - **Push marks, pull values.** A write sends a `void` mark down nun's
  *   edges; values stay in the cells. A read pulls: it asks its sources, in
  *   order, whether they changed, and recomputes only if one did.

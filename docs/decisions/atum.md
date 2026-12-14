@@ -484,7 +484,12 @@ named it). Built so:
   memo's compute too. It gets a child lifetime of its owner, so ending the
   owner, or the owner effect's next run, disposes it, and P25's order
   applies: its queued refresh carries its owner's work, so an owner whose
-  re-run replaces it runs first and it never computes on that change.
+  re-run replaces it runs first, and its own queued refresh never runs on
+  that change. A reader that pulls it first still recomputes it: an effect
+  not owned by that owner, queued earlier in the pass, reads the old eager
+  memo before the owner's re-run disposes it, as it would a lazy memo
+  (corrected after review, 2026-12-13: this once said it never computes on
+  that change).
 - **Pinned.** A memo cell gains `pinned`: while its owner lives it stays
   attached with no observer (its source edges open, counted by each
   source's `listeners()`), and a reader's arrival or departure neither

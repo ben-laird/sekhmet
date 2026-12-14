@@ -5,8 +5,9 @@
  * pass, until the queue is empty.
  *
  * Owners run first: before a piece of work runs, every queued owner above
- * it runs, top-down, so an effect never runs on state the re-run of an
- * effect that owns it is about to replace (and dispose it with).
+ * it runs, top-down, whether queued in the same pass or marked by an effect
+ * earlier in that pass, so a work's own run never comes before the re-run
+ * of an owner that is about to replace (and dispose) it.
  *
  * This module knows nothing of transactions: `src/transaction.ts` decides
  * when to {@linkcode settle}, and the graph only {@linkcode enqueue}s.
@@ -233,7 +234,7 @@ function runPasses(flush: Flush): void {
 /**
  * Runs `work`, after every queued owner above it, outermost first: an
  * owner's re-run disposes what its last run made, so a child it replaces
- * never runs on the change that replaces it, and one it keeps runs after.
+ * doesn't run for the change that replaces it, and one it keeps runs after.
  */
 function runOwnersFirst({
 	flush,

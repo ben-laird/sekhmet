@@ -65,8 +65,9 @@ export interface Effect {
  *   transaction such as a `batch`, once the outermost commits), after every
  *   memo it reads is consistent: it never sees half of a change.
  * - **Owners first.** An effect made in another's run never runs while that
- *   owner is queued: the owner runs first, and its re-run disposes the
- *   child, so a child never runs on a change its owner replaces it for.
+ *   owner is queued, whether queued in the same pass or marked by an effect
+ *   earlier in that pass: the owner runs first, and its re-run disposes the
+ *   child it replaces.
  * - **Its first run holds the flush.** Writes it makes flush once, when
  *   `effect` returns. Made inside an open transaction, it runs at once as
  *   part of it, seeing its tentative values, and a rollback disposes it.

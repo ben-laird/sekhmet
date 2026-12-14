@@ -27,7 +27,7 @@ needs.
   recomputes after each change even with nothing reading it.
 - An **effect** runs a side effect, again whenever something it read
   changed: **once per change**, never seeing half of one, and after the
-  effect that owns it, if one change reaches both.
+  effect that owns it, while that owner is queued in the same pass.
 - A **realm** is one reactive world. It knows which computation is reading
   now, so `a.get()` subscribes with no module-level state.
 - A **transaction** makes writes tentative: reads see them, effects wait,

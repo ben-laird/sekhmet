@@ -100,8 +100,9 @@ says why each term is shaped the way it is.
   a `root`'s, or the run of the effect it was made in. Ending an owner disposes what it owns.
   An effect or eager memo made with no owner is a panic (`atum/Unowned`).
 - **Owners first**: the flush's order. Before an effect runs, every queued
-  effect that owns it runs, outermost first, so a child never runs on a
-  change its owner's re-run replaces (and disposes) it for.
+  effect that owns it runs, outermost first, whether queued in the same
+  pass or marked by an effect earlier in that pass, so a child's own run
+  never comes before the re-run that replaces (and disposes) it.
 - **Root** (`root({ realm, run })`, `Root<T>`): a new owner with no
   parent, run untracked.
 - **Effect end** (`EffectEnd`, `@sekhmet/atum/effect-end`): how an effect

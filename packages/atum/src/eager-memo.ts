@@ -36,8 +36,10 @@ const { freeze } = Object;
  *   `SignalReader`.
  * - **Owned.** Its owner's end disposes it: it stops recomputing, and from
  *   then on it is a lazy memo, detached once nothing reads it, its cache
- *   kept. Made in an effect's run, it is replaced by that effect's next run,
- *   which runs first when one change reaches both.
+ *   kept. Made in an effect's run, it is replaced by that effect's next run:
+ *   while that owner is queued, its own queued refresh waits for the owner
+ *   to run first, so that refresh never runs on the change that replaces
+ *   it. A reader that pulls it first still recomputes it.
  * - **Transactions.** A write inside a transaction marks it, and it
  *   recomputes when the outermost commits; a rollback recomputes nothing.
  *   Made inside a transaction that rolls back, it is disposed.
