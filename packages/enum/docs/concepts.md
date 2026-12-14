@@ -159,6 +159,35 @@ The main `Enum` class from `@sekhmet/enum/core` has `match` as a method
 `Enum`, not the main one, so they have no `match` method: use the `match`
 function from `@sekhmet/enum/core/mini`, which accepts any enum.
 
+`match` also takes a union of one enum family whose members disagree on their
+type parameters, such as a ternary of two `Result`s with different errors. It
+reads the union as one enum, so the `Err` arm gets both errors. One family
+means one set of kinds (`OneFamily`): a union of a `Result` and an `Option` is
+rejected.
+
+```ts
+import { assertEquals } from "@std/assert";
+import { match } from "@sekhmet/enum/core/mini";
+import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
+
+type NotFound = { kind: "NotFound" };
+type Denied = { kind: "Denied" };
+
+const lookup = (
+	role: string,
+): Result<string, NotFound> | Result<string, Denied> => {
+	if (role === "admin") return Ok<string, NotFound>("Ada");
+	return Err<string, Denied>({ kind: "Denied" });
+};
+
+const said = match(lookup("guest"))({
+	Ok: (name) => name,
+	Err: (error) => error.kind, // error: NotFound | Denied
+});
+
+assertEquals(said, "Denied", "a guest's lookup should be denied");
+```
+
 ## Main and mini
 
 Each feature ships twice:

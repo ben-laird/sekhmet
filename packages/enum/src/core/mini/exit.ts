@@ -6,7 +6,14 @@
  */
 
 import { getStructParams } from "@sekhmet/primordials/struct";
-import type { Enum, Isolate, Kinds, SomeVariant, Values } from "./core.ts";
+import type {
+	Enum,
+	InferEnum,
+	Isolate,
+	Kinds,
+	SomeVariant,
+	Values,
+} from "./core.ts";
 
 /**
  * Extracts the value from an enum variant.
@@ -34,9 +41,81 @@ export function unionKinds<T extends SomeVariant>(self: Enum<T>): Kinds<T> {
  */
 export function match<T extends SomeVariant>(
 	self: Enum<T>,
+): <U>(arms: MatchArms<T, U>) => U;
+/**
+ * Creates a pattern matching function for a union of one enum family
+ * ({@linkcode OneFamily}) whose members disagree on their type parameters,
+ * such as `Result<X, A> | Result<X, B>`. It reads the union as one enum,
+ * `Result<X, A | B>`: its arms are read from every member, so the `Err` arm
+ * gets `A | B`. A union of enums with different kinds is rejected.
+ *
+ * @example
+ * ```ts
+ * import { assertEquals } from "@std/assert";
+ * import { match } from "@sekhmet/enum/core/mini";
+ * import { Err, Ok, type Result } from "@sekhmet/enum/result/mini";
+ *
+ * const lookup = (id: number): Result<string, "NotFound"> | Result<string, "Denied"> => {
+ *   if (id > 0) return Ok<string, "NotFound">("ada");
+ *   return Err<string, "Denied">("Denied");
+ * };
+ *
+ * const said = match(lookup(0))({
+ *   Ok: (name) => name,
+ *   Err: (error) => `failed: ${error}`, // "NotFound" | "Denied"
+ * });
+ *
+ * assertEquals(said, "failed: Denied");
+ * ```
+ *
+ * @param self The union of enums to match against
+ * @returns A function that accepts match arms and returns the result of the matched handler
+ */
+export function match<S extends Enum<SomeVariant>>(
+	self: OneFamily<S>,
+): <U>(arms: MatchArms<InferEnum<S>, U>) => U;
+export function match<T extends SomeVariant>(
+	self: Enum<T>,
 ): <U>(arms: MatchArms<T, U>) => U {
 	return (arms) => arms[unionKinds(self)](...toTupleValueUnsafely(self));
 }
+
+/**
+ * `S` when it is one enum or a union of one enum family, and `never`
+ * otherwise. One family means one set of kinds: every member of the union
+ * has the same kinds (`Result<X, A> | Result<X, B>`, `Option<A> |
+ * Option<B>`), whatever its type parameters. `Result<X, A> | Option<B>` is
+ * two families.
+ *
+ * @example
+ * ```ts
+ * import { assertType, type IsExact } from "@std/testing/types";
+ * import type { OneFamily } from "@sekhmet/enum/core/mini";
+ * import type { Option } from "@sekhmet/enum/option/mini";
+ * import type { Result } from "@sekhmet/enum/result/mini";
+ *
+ * type Errors = Result<string, "A"> | Result<string, "B">;
+ * assertType<IsExact<OneFamily<Errors>, Errors>>(true);
+ *
+ * type Mixed = Result<string, "A"> | Option<string>;
+ * assertType<IsExact<OneFamily<Mixed>, never>>(true);
+ * ```
+ *
+ * @template S The enum, or union of enums
+ * @template Whole The whole union, which `S` distributes over
+ */
+export type OneFamily<
+	S extends Enum<SomeVariant>,
+	Whole extends Enum<SomeVariant> = S,
+> = [
+	S extends S
+		? [Kinds<InferEnum<Whole>>] extends [Kinds<InferEnum<S>>]
+			? never
+			: S
+		: never,
+] extends [never]
+	? Whole
+	: never;
 
 /**
  * A record of handler functions for pattern matching, one for each variant kind.
