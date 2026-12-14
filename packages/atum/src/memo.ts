@@ -140,6 +140,8 @@ export function memoCell<T>({
 		},
 		validatedAt: -1,
 		computing: false,
+		validating: false,
+		cycle: [],
 		pinned: false,
 		forwarded: false,
 		marks,

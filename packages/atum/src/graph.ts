@@ -96,6 +96,8 @@ export function read<T>(cell: SignalCell<T> | MemoCell<T>): T {
  */
 export function peek<T>(cell: SignalCell<T> | MemoCell<T>): T {
 	if (cell.kind === "signal") return cell.value;
+	// A compute that reads a memo still validating below it closes a cycle
+	if (cell.validating) circularMemo();
 	return unwrap(refresh(cell));
 }
 
@@ -152,17 +154,54 @@ function refreshCell(cell: Cell): void {
  * Brings a memo up to date and returns its cached outcome. Attached, its
  * color says what to do; detached, it hears no marks, so it validates
  * whenever a write happened since it last did.
+ *
+ * In a cycle, validation reaches the memo again: that inner refresh
+ * returns the cache, and the outer one decides. Once it settles, each edge
+ * read from it while it was on the stack takes its final version.
  */
 function refresh<T>(cell: MemoCell<T>): Outcome<T> {
 	if (cell.computing) circularMemo();
 	const { computation, realm } = cell;
 	const { cache } = cell;
-	if (cache !== undefined && !cell.forwarded) {
-		if (computation.attached && computation.color === "Clean") return cache;
-		if (!computation.attached && cell.validatedAt === realm.writes) {
-			return cache;
+	if (cache !== undefined) {
+		if (cell.validating) return cache;
+		if (!cell.forwarded) {
+			if (computation.attached && computation.color === "Clean") return cache;
+			if (!computation.attached && cell.validatedAt === realm.writes) {
+				return cache;
+			}
 		}
 	}
+	try {
+		return revalidate(cell);
+	} finally {
+		if (cell.cycle.length > 0) closeCycle(cell);
+	}
+}
+
+/**
+ * Gives each edge read from a memo while it was computing or validating (a
+ * cycle) the memo's settled version, so the cycle's panic is computed once
+ * per change: read mid-refresh, the edge saw a version about to move on.
+ */
+function closeCycle(cell: MemoCell<unknown>): void {
+	for (const edge of cell.cycle.splice(0)) edge.version = cell.version;
+}
+
+/** Whether a memo's sources changed, with the memo marked as validating. */
+function validate(cell: MemoCell<unknown>): boolean {
+	cell.validating = true;
+	try {
+		return sourcesChanged(cell.computation);
+	} finally {
+		cell.validating = false;
+	}
+}
+
+/** The slow half of {@linkcode refresh}: the memo may change. */
+function revalidate<T>(cell: MemoCell<T>): Outcome<T> {
+	const { computation, realm } = cell;
+	const { cache } = cell;
 	// What follows may change the memo, so a transaction must be able to put it back
 	journalMemo(cell);
 	// Its readers are pulling now, so its next mark must reach them
@@ -174,14 +213,14 @@ function refresh<T>(cell: MemoCell<T>): Outcome<T> {
 	}
 	if (computation.attached) {
 		if (computation.color === "Clean") return cache;
-		if (computation.color === "Check" && !sourcesChanged(computation)) {
+		if (computation.color === "Check" && !validate(cell)) {
 			computation.color = "Clean";
 			return cache;
 		}
 		return recompute(cell);
 	}
 	if (cell.validatedAt === realm.writes) return cache;
-	const fresh = sourcesChanged(computation) ? recompute(cell) : cache;
+	const fresh = validate(cell) ? recompute(cell) : cache;
 	cell.validatedAt = realm.writes;
 	return fresh;
 }

@@ -410,3 +410,123 @@ Deno.test("an equals that throws is cached as the compute's panic", () => {
 
 	assertEquals(computes, 2, "the cached panic should spare a recompute");
 });
+
+/** A realm whose panic hook collects what it reports, and the reports. */
+function reportingRealm(): {
+	readonly world: Realm;
+	readonly reports: unknown[];
+} {
+	const panics = definePanicRuntime();
+	const reports: unknown[] = [];
+	panics.setHook(({ payload }) => void reports.push(payload));
+	return { world: realm({ panics }), reports };
+}
+
+Deno.test("a memo that reads itself computes once per change, reported once", () => {
+	/** What the memo computes once it stops reading itself. */
+	const SETTLED = 5;
+
+	// Given: a detached memo that reads itself while `loops` is true, read once
+	const { world, reports } = reportingRealm();
+	const loops = signal({ realm: world, initial: true });
+	const unrelated = signal({ realm: world, initial: 0 });
+	const holder: { self?: SignalReader<number> } = {};
+	let computes = 0;
+	const loop = memo({
+		realm: world,
+		compute: () => {
+			computes++;
+			return loops.reader.get() ? (holder.self?.get() ?? 0) + 1 : SETTLED;
+		},
+	});
+	holder.self = loop;
+	const first = thrownBy(() => loop.get());
+
+	// When: an unrelated signal is written and it is read again, then it stops looping
+	unrelated.writer.set(1);
+	const second = thrownBy(() => loop.get());
+	const computedWhileLooping = computes;
+	loops.writer.set(false);
+	const settled = loop.get();
+
+	// Then: one compute and one report for the loop, the same panic twice, then a recompute
+	assert(first instanceof Panic, "a self-read should panic");
+
+	assert(second === first, "an unrelated write should keep the cached panic");
+
+	assertEquals(computedWhileLooping, 1, "the loop should compute once");
+
+	assertEquals(reports, [first], "the panic should be reported once");
+
+	assertEquals(
+		settled,
+		SETTLED,
+		"a change to what it read should recompute it",
+	);
+
+	assertEquals(computes, 2, "the change should cost one compute");
+});
+
+Deno.test("two memos in a cycle compute once per change, reported once", () => {
+	/** What `a` computes once it stops reading `b`. */
+	const A_ALONE = 10;
+
+	/** What `b` adds to `a`. */
+	const B_OFFSET = 100;
+
+	// Given: `a` reads `b` while `cycles` is true, and `b` reads `a`; `a` read once
+	const { world, reports } = reportingRealm();
+	const cycles = signal({ realm: world, initial: true });
+	const unrelated = signal({ realm: world, initial: 0 });
+	const holder: { b?: SignalReader<number> } = {};
+	const computes = { a: 0, b: 0 };
+	const a = memo({
+		realm: world,
+		compute: () => {
+			computes.a++;
+			return cycles.reader.get() ? (holder.b?.get() ?? 0) + 1 : A_ALONE;
+		},
+	});
+	const b = memo({
+		realm: world,
+		compute: () => {
+			computes.b++;
+			return a.get() + B_OFFSET;
+		},
+	});
+	holder.b = b;
+	const first = thrownBy(() => a.get());
+
+	// When: unrelated writes come between reads of each, then the cycle breaks
+	unrelated.writer.set(1);
+	const again = thrownBy(() => a.get());
+	unrelated.writer.set(2);
+	const fromB = thrownBy(() => b.get());
+	const whileCycling = { ...computes };
+	cycles.writer.set(false);
+	const broken = b.get();
+
+	// Then: one compute each and one report for the cycle, one panic for every read
+	assert(first instanceof Panic, "a cycle should panic");
+
+	assert(
+		again === first && fromB === first,
+		"every read should meet the one panic",
+	);
+
+	assertEquals(whileCycling, { a: 1, b: 1 }, "each memo should compute once");
+
+	assertEquals(reports, [first], "the panic should be reported once");
+
+	assertEquals(
+		broken,
+		A_ALONE + B_OFFSET,
+		"breaking the cycle should recompute both",
+	);
+
+	assertEquals(
+		computes,
+		{ a: 2, b: 2 },
+		"the change should cost one compute each",
+	);
+});

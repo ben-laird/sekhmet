@@ -60,6 +60,7 @@ export function track({
 	if (known !== undefined) {
 		known.version = source.version;
 		run.edges.push(known);
+		inCycle({ edge: known, source });
 		return;
 	}
 	const edge: Edge = {
@@ -70,6 +71,22 @@ export function track({
 	reader.bySource.set(source, edge);
 	if (reader.attached) subscribe({ edge, reader });
 	run.edges.push(edge);
+	inCycle({ edge, source });
+}
+
+/**
+ * Hands an edge read from a memo still refreshing (a cycle, which panicked
+ * with `atum/CircularMemo`) to that memo, which gives it its settled version.
+ */
+function inCycle({
+	edge,
+	source,
+}: {
+	readonly edge: Edge;
+	readonly source: Cell;
+}): void {
+	if (source.kind !== "memo") return;
+	if (source.computing || source.validating) source.cycle.push(edge);
 }
 
 /**

@@ -79,6 +79,16 @@ export interface MemoCell<T> {
 	/** Whether it is computing now: reading itself then is a cycle. */
 	computing: boolean;
 	/**
+	 * Whether it is validating now: a compute reading it then is a cycle,
+	 * and validation reaching it again returns its cache.
+	 */
+	validating: boolean;
+	/**
+	 * The edges read from it while it was computing or validating (a cycle),
+	 * which take its version once its refresh settles.
+	 */
+	readonly cycle: Edge[];
+	/**
 	 * Whether an owner keeps it attached with no observer: an eager memo,
 	 * until its owner ends it.
 	 */
