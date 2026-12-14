@@ -555,3 +555,59 @@ Deno.test("a setter planted on Object.prototype for the struct key never hears a
 		"nothing the setter heard should construct a receiver",
 	);
 });
+
+Deno.test("a holder can't plant a method or a meta on a shared receiver or subscription", () => {
+	/** The value the other holder sends and should hear. */
+	const VALUE = 7;
+
+	// Given: receivers and subscriptions of each form nun built, each shared by two holders
+	const { panics } = quietRuntime();
+	const { probe, calls } = recorder();
+	const shared = channel<number>({ panics });
+	const source = mini.channel<number>({ panics });
+	const mainSubscription = shared.receiver.map(String).subscribe(() => {});
+	const miniSubscription = mini.subscribe(source.receiver, () => {});
+	const views: object[] = [
+		shared.receiver,
+		shared.receiver.map(String),
+		shared.receiver.meta.audience().presence(),
+		source.receiver,
+		mini.map(source.receiver, String),
+		main.Receiver.fromMini(source.receiver),
+		mainSubscription,
+		mainSubscription.ended,
+		miniSubscription,
+		miniSubscription.ended,
+	];
+
+	// When: one holder tries to plant a method and a meta on each, and the other subscribes
+	const planted = views.map((view) => {
+		return [
+			Reflect.defineProperty(view, "subscribe", { value: probe }),
+			Reflect.set(view, "meta", { node: probe, audience: probe }),
+			Reflect.set(view, "close", probe),
+		];
+	});
+	const heard: number[] = [];
+	shared.receiver.subscribe((signal) => {
+		if (signal.isNext()) heard.push(signal.unwrap());
+	});
+	shared.sender.send(VALUE);
+
+	// Then: each is frozen, nothing was planted, and the other holder heard the value
+	assertEquals(
+		views.map((view) => Object.isFrozen(view)),
+		views.map(() => true),
+		"every receiver and subscription nun built should be frozen",
+	);
+
+	assertEquals(
+		planted,
+		views.map(() => [false, false, false]),
+		"no holder should plant a method or a meta",
+	);
+
+	assertEquals(calls, [], "no planted function should run");
+
+	assertEquals(heard, [VALUE], "the other holder should hear its value");
+});

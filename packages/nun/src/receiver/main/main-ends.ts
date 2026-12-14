@@ -18,7 +18,7 @@ import {
 } from "@sekhmet/panic/outcome/mini";
 import { Ending } from "@/src/ending/main/mod.ts";
 import { Ending as MiniEnding } from "@/src/ending/mini/core.ts";
-import { openReceiver, receiverParams } from "@/src/kernel/seal.ts";
+import { frozen, openReceiver, receiverParams } from "@/src/kernel/seal.ts";
 import type { Receiver as MiniReceiver } from "@/src/receiver/mini/mod.ts";
 import {
 	Ended,
@@ -112,17 +112,19 @@ export function withMainEnds<T, R>(self: MiniReceiver<T, R>): Receiver<T, R> {
 
 	const kernel = openReceiver(self);
 	const { observe } = kernel;
-	return new Receiver<T, R>(
-		receiverParams({
-			...kernel,
-			observe: ({ observer, into }) => {
-				return observe({
-					into,
-					observer: (signal) => void observer(withMainEnd(signal)),
-				});
-			},
-			closed: mapOption(kernel.closed, toMainEnd),
-		}),
+	return frozen(
+		new Receiver<T, R>(
+			receiverParams({
+				...kernel,
+				observe: ({ observer, into }) => {
+					return observe({
+						into,
+						observer: (signal) => void observer(withMainEnd(signal)),
+					});
+				},
+				closed: mapOption(kernel.closed, toMainEnd),
+			}),
+		),
 	);
 }
 

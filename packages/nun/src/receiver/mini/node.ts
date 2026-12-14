@@ -20,7 +20,7 @@ import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { Ok, resume } from "@sekhmet/panic/outcome/mini";
 import { Closed, Done, type Ending } from "@/src/ending/mini/core.ts";
 import { type Census, censusOf, Nun } from "@/src/kernel/nun.ts";
-import { receiverParams } from "@/src/kernel/seal.ts";
+import { frozen, receiverParams } from "@/src/kernel/seal.ts";
 import {
 	type Headcount,
 	Joined,
@@ -64,16 +64,18 @@ export function receiverOf<T, R>({
 		release();
 	});
 	const census = censusOf(node);
-	return new Receiver<T, R>(
-		receiverParams({
-			observe: (link) => node.observeLink(link),
-			census,
-			audience: miniAudience({ census, panics }),
-			lifetime,
-			panics,
-			closed,
-			tracer: node.tracer(),
-		}),
+	return frozen(
+		new Receiver<T, R>(
+			receiverParams({
+				observe: (link) => node.observeLink(link),
+				census,
+				audience: miniAudience({ census, panics }),
+				lifetime,
+				panics,
+				closed,
+				tracer: node.tracer(),
+			}),
+		),
 	);
 }
 

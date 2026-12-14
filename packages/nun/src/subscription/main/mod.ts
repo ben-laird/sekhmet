@@ -27,6 +27,7 @@ import {
 } from "@sekhmet/enum/core/mini";
 import type { Lifetime } from "@sekhmet/lifetime";
 import type { Ending } from "@/src/ending/main/mod.ts";
+import { frozen } from "@/src/kernel/seal.ts";
 import {
 	SubscriptionStatus,
 	type SubscriptionStatusVariants,
@@ -137,15 +138,17 @@ export class Subscription<out R = Ending> extends mini.Subscription<R> {
 		readonly ended: DispatchSignal<mini.FinalStatus<R>>;
 	}) {
 		super(options);
-		this.ended = options.ended.map((end) => {
-			const final = SubscriptionStatus.fromMini(end);
-			assertEliminated(
-				final,
-				"Active",
-				"an ended subscription should not be Active",
-			);
-			return final;
-		});
+		this.ended = frozen(
+			options.ended.map((end) => {
+				const final = SubscriptionStatus.fromMini(end);
+				assertEliminated(
+					final,
+					"Active",
+					"an ended subscription should not be Active",
+				);
+				return final;
+			}),
+		);
 	}
 
 	/**

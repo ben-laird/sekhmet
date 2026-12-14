@@ -15,6 +15,7 @@ import {
 } from "@sekhmet/panic/outcome/mini";
 import { isolated } from "@/src/kernel/isolated.ts";
 import type { Detach, Feed, Link } from "@/src/kernel/nun.ts";
+import { frozen } from "@/src/kernel/seal.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
 import { isEnded } from "@/src/signal/mini/predicates.ts";
 import { unwrapEnded } from "@/src/signal/mini/unwrap.ts";
@@ -74,19 +75,23 @@ export function attach<T, R>({
 		}
 		return ending ?? Unsubscribed();
 	};
-	const subscription = new Subscription<R>({
-		lifetime,
-		status,
-		ended: lifetime.ending.map(() => {
-			const final = status();
-			assertEliminated(
-				final,
-				"Active",
-				"an ending subscription should not be Active",
-			);
-			return final;
+	const subscription = frozen(
+		new Subscription<R>({
+			lifetime,
+			status,
+			ended: frozen(
+				lifetime.ending.map(() => {
+					const final = status();
+					assertEliminated(
+						final,
+						"Active",
+						"an ending subscription should not be Active",
+					);
+					return final;
+				}),
+			),
 		}),
-	});
+	);
 	const detach = observe({
 		into,
 		observer: (signal) => {

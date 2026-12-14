@@ -13,6 +13,7 @@
 import { Outcome } from "@sekhmet/panic/outcome";
 import { Vow } from "@sekhmet/vow";
 import { map as mapVow } from "@sekhmet/vow/mini";
+import { frozen } from "@/src/kernel/seal.ts";
 import {
 	type Values as MiniValues,
 	type Receiver,
@@ -116,11 +117,13 @@ export function subscribe<T, R>(
 	// already-ended stream's end arrives during mini's `subscribe`
 	let main: Subscription<R> | undefined;
 	const toMain = (subscription: MiniSubscription<R>): Subscription<R> => {
-		main ??= new Subscription<R>({
-			lifetime: subscription.lifetime(),
-			status: () => subscription.status(),
-			ended: subscription.ended,
-		});
+		main ??= frozen(
+			new Subscription<R>({
+				lifetime: subscription.lifetime(),
+				status: () => subscription.status(),
+				ended: subscription.ended,
+			}),
+		);
 		return main;
 	};
 	return toMain(
