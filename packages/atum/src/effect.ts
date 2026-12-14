@@ -107,6 +107,8 @@ export function effect({ realm, run }: EffectOptions): Effect {
 	const ended = new DispatchController<EffectEnd>({ panics: state.panics });
 	let alive = true;
 	let queued = false;
+	// Cleared once it ends, so a handle kept after its owner holds no owner alive
+	let ownedBy: QueuedWork | undefined = ownerWork;
 	let current: Lifetime | undefined;
 
 	const computation: Computation = {
@@ -143,6 +145,7 @@ export function effect({ realm, run }: EffectOptions): Effect {
 	const finish = (end: EffectEnd): void => {
 		if (!alive) return;
 		alive = false;
+		ownedBy = undefined;
 		whenSettled({ state, run: () => detach(computation) });
 		ended.dispatch(end);
 	};
@@ -199,7 +202,9 @@ export function effect({ realm, run }: EffectOptions): Effect {
 			queued = false;
 			rearm(computation);
 		},
-		owner: ownerWork,
+		get owner(): QueuedWork | undefined {
+			return ownedBy;
+		},
 		isQueued: () => queued,
 	};
 

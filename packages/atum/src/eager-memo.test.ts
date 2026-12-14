@@ -2,8 +2,8 @@
  * `eagerMemo`: a memo kept warm. It computes at once, recomputes at each
  * flush after a change with nothing reading it, cuts off on an equal
  * value, stays attached while owned, and its owner's end turns it into a
- * lazy memo. It needs an owner, joins transactions, and isolates a compute
- * that throws at a flush.
+ * lazy memo that holds no owner alive. It needs an owner, joins
+ * transactions, and isolates a compute that throws at a flush.
  */
 
 import { Err } from "@sekhmet/enum/result";
@@ -11,10 +11,10 @@ import { readIssue } from "@sekhmet/issue/issue";
 import { definePanicRuntime, Panic } from "@sekhmet/panic";
 import { transact } from "@sekhmet/seshat";
 import { assertEquals, assertThrows } from "@std/assert";
-import { eagerMemo } from "./eager-memo.ts";
+import { type EagerMemoParts, eagerMemo, eagerMemoCell } from "./eager-memo.ts";
 import { effect } from "./effect.ts";
 import { memo } from "./memo.ts";
-import { type Realm, realm } from "./realm.ts";
+import { type Realm, realm, stateOf } from "./realm.ts";
 import { root } from "./scope.ts";
 import { type SignalPair, type SignalReader, signal } from "./signal.ts";
 
@@ -279,4 +279,42 @@ Deno.test("an eager memo whose compute throws at a flush is reported once, and r
 	assertEquals(reportsAfterThrow, 1, "the throw should be reported once");
 
 	assertEquals(guarded.peek(), START + 2, "it should recompute after");
+});
+
+Deno.test("a disposed eager memo lets go of the effect that owned it", () => {
+	// Given: an eager memo made in an effect's run, which a generation signal replaces
+	const world = quietRealm();
+	const generation = signal({ realm: world, initial: 0 });
+	const made: EagerMemoParts<number>[] = [];
+	root({
+		realm: world,
+		run: () => {
+			effect({
+				realm: world,
+				run: () => {
+					generation.reader.get();
+					made.push(
+						eagerMemoCell({
+							state: stateOf(world),
+							compute: () => START,
+							equals: Object.is,
+						}),
+					);
+				},
+			});
+		},
+	});
+	const whileOwned = made[0]?.work.owner !== undefined;
+
+	// When: the owner reruns, disposing the first memo
+	generation.writer.set(1);
+
+	// Then: the first memo no longer holds its owner's work; the new one does
+	assertEquals(whileOwned, true, "an owned eager memo should know its owner");
+
+	assertEquals(
+		made.map((parts) => parts.work.owner !== undefined),
+		[false, true],
+		"disposal should clear the owner, so a kept reader holds no dead owner alive",
+	);
 });

@@ -5,16 +5,18 @@
  * @module
  */
 
+import type { Option } from "@sekhmet/enum/option";
 import { expectReady } from "@sekhmet/enum/poll/mini";
 import type { Lifetime } from "@sekhmet/lifetime";
 import { poll } from "@sekhmet/vow/mini";
+import type { MemoCell } from "./cell.ts";
 import { attach, release } from "./edges.ts";
 import { enqueue, type QueuedWork } from "./flush.ts";
 import { peek, read, rearm } from "./graph.ts";
 import { unowned } from "./issues.ts";
 import { type MemoOptions, memoCell } from "./memo.ts";
-import { stateOf } from "./realm.ts";
-import { metaOf, type SignalReader } from "./signal.ts";
+import { type RealmState, stateOf } from "./realm.ts";
+import { type Equals, metaOf, type SignalReader } from "./signal.ts";
 import { joinGraph, whenSettled } from "./transaction.ts";
 
 // Read once at load, so a later patch can't skip the freeze (access tiers, rule 7)
@@ -80,10 +82,53 @@ export function eagerMemo<T>({
 	equals = Object.is,
 	label,
 }: MemoOptions<T>): SignalReader<T> {
-	const state = stateOf(realm);
-	const { owner, ownerWork } = state.frame;
-	if (owner === undefined) unowned();
+	const { cell } = eagerMemoCell({
+		state: stateOf(realm),
+		compute,
+		equals,
+		label,
+	});
+	return freeze({
+		get: () => read(cell),
+		peek: () => peek(cell),
+		meta: metaOf(cell),
+	});
+}
+
+/** What {@linkcode eagerMemoCell} builds: the cell, and its queued work. */
+export interface EagerMemoParts<T> {
+	/** The memo's cell, pinned while its owner lives. */
+	readonly cell: MemoCell<T>;
+	/** The refresh it queues at a flush; its `owner` is cleared on disposal. */
+	readonly work: QueuedWork;
+}
+
+/**
+ * Internal: builds an eager memo's cell and work, computes it once, and
+ * ties it to the owner now. Tests use it to see that disposal lets go of
+ * the owner.
+ *
+ * @template T The type of the value
+ * @param options The realm's state, the compute, the equality, and its
+ *   node's label
+ * @returns The cell, and its work
+ */
+export function eagerMemoCell<T>({
+	state,
+	compute,
+	equals,
+	label,
+}: {
+	readonly state: RealmState;
+	readonly compute: (previous: Option<T>) => T;
+	readonly equals: Equals<T>;
+	readonly label?: string | undefined;
+}): EagerMemoParts<T> {
+	const { owner: parent, ownerWork } = state.frame;
+	if (parent === undefined) unowned();
 	let queued = false;
+	// Cleared on disposal, so a reader kept after its owner holds no owner alive
+	let owner: QueuedWork | undefined = ownerWork;
 
 	const cell = memoCell({
 		state,
@@ -123,32 +168,55 @@ export function eagerMemo<T>({
 			queued = false;
 			rearm(cell.computation);
 		},
-		owner: ownerWork,
+		get owner(): QueuedWork | undefined {
+			return owner;
+		},
 		isQueued: () => queued,
 	};
 
-	const lifetime: Lifetime = owner.child({ value: undefined });
-	// Disposal can't be undone: inside a transaction its edges close once the outermost settles
-	lifetime.ending.whenDispatched(() => {
-		cell.pinned = false;
-		whenSettled({ state, run: () => release(cell) });
-	});
-	// Made inside a transaction that rolls back, it was never made
-	joinGraph(state)?.onRollback(() => void lifetime.end());
-
 	cell.pinned = true;
 	attach(cell.computation);
+	ownedBy({
+		state,
+		parent,
+		// Disposal can't be undone: inside a transaction its edges close once the outermost settles
+		dispose: () => {
+			cell.pinned = false;
+			owner = undefined;
+			whenSettled({ state, run: () => release(cell) });
+		},
+		first: () => void peek(cell),
+	});
+	return { cell, work };
+}
+
+/**
+ * Gives an eager memo a child lifetime of `parent`, and runs its first
+ * compute. Kept apart so the lifetime lives in this scope alone: the
+ * memo's own closures never hold it, or through it the owner, once the
+ * memo is disposed.
+ */
+function ownedBy({
+	state,
+	parent,
+	dispose,
+	first,
+}: {
+	readonly state: RealmState;
+	readonly parent: Lifetime;
+	readonly dispose: () => void;
+	readonly first: () => void;
+}): void {
+	const lifetime: Lifetime = parent.child({ value: undefined });
+	lifetime.ending.whenDispatched(() => void dispose());
+	// Made inside a transaction that rolls back, it was never made
+	joinGraph(state)?.onRollback(() => void lifetime.end());
 	let computed = false;
 	try {
-		peek(cell);
+		first();
 		computed = true;
 	} finally {
 		// A first compute that throws leaves nothing pinned behind it
 		if (!computed) lifetime.end();
 	}
-	return freeze({
-		get: () => read(cell),
-		peek: () => peek(cell),
-		meta: metaOf(cell),
-	});
 }

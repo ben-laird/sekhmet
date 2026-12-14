@@ -487,7 +487,11 @@ named it). Built so:
   phase 5's cached `Panicked` will make that one report.
 - **Disposed, it becomes a lazy memo.** Disposal unpins it and, once
   nothing observes it, detaches it, keeping its cache, as a lazy memo does
-  when its last reader leaves. Reading it after still works. The
+  when its last reader leaves. Reading it after still works. Disposal also
+  drops its link to its owner's work, and its lifetime lives outside the
+  memo's own closures, so a reader kept after the owner holds no dead
+  owner, its lifetimes or its owner chain alive (fixed after review,
+  2026-12-13; an ended effect drops its owner link the same way). The
   alternatives were a read that panics after disposal, or closing it for
   good; both make a reader outliving the owner a hazard.
 - **Transactions (P17 to P23).** Its mark handler is a memo's, so it
