@@ -68,6 +68,11 @@ than redefining them:
 - **Arms**: the object of one handler per kind that a match takes
   (`MatchArms<T, U>`). It must name every kind left after narrowing, so adding
   a variant makes each non-exhaustive match a type error.
+- **One family**: a union of enums that all have the same kinds, whatever
+  their type parameters (`Result<X, A> | Result<X, B>`), checked by
+  `OneFamily<S>`. `match` reads one family as one enum, here
+  `Result<X, A | B>`; a union of two families (`Result<X, A> | Option<B>`) is
+  rejected.
 
 ## The enums
 
