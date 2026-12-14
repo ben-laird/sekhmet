@@ -68,9 +68,29 @@ assertEquals(
 | `lifetime.adopt({ child, fromParent? })`               | puts a root on the stack; returns an `Adoption`                                   |
 | `lifetime.child({ value, fromParent? })`               | `new Lifetime` plus `adopt`                                                       |
 | `lifetime.endWhen(signal)`                             | ends the lifetime when an outside `DispatchSignal` dispatches                     |
-| `lifetime.end(cause)`                                  | ends it once, drains the stack LIFO; returns `ended`                              |
+| `lifetime.end(cause)`                                  | ends it once, drains the stack LIFO; returns `ended`; `end()` for a `void` cause  |
 | `lifetime.ending`, `lifetime.ended`                    | signals of the cause, and of the `EndReport` (a main `Result`)                    |
 | `using`, `await using`                                 | end it with its dispose cause; throw a failed cleanup's panic, or one for several |
+
+`T` and `C` default to `void`, so a plain `Lifetime` holds no value and
+ends with no cause: `end()` takes no argument. A `Lifetime<Db>` holds a
+`Db` and ends the same way; only a lifetime with a real cause type needs
+one passed.
+
+```ts
+import { definePanicRuntime } from "@sekhmet/panic";
+import { Lifetime } from "@sekhmet/lifetime";
+import { assert } from "@std/assert";
+
+const scope: Lifetime = new Lifetime({
+	value: undefined,
+	panics: definePanicRuntime(),
+});
+
+scope.end();
+
+assert(scope.phase().isEnded(), "a plain lifetime should end with end()");
+```
 
 Lifetime hands out main values. Its enums, `Phase`, `Registration`,
 `Adoption` and `SetupEnd`, are structured like `Option`: each has a
