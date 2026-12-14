@@ -93,7 +93,7 @@ function fromPromise<T>(start: () => Promise<T>): Effect<unknown, T, unknown> {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 // The mistake: the request starts here, with no fork
@@ -147,7 +147,7 @@ function save(n: number): Effect<unknown, string, never> {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const values: unknown[] = [];
@@ -177,9 +177,9 @@ assertEquals(saved, [1], "andThen should have saved the value");
 ### Nothing has happened when fork returns
 
 You see: the result is empty right after `fork`, or a child hasn't started right
-after `ctx.fork`, even on `sync()`.
+after `ctx.fork`, even on `sync`.
 
-What went wrong: `fork` queues the effect. `sync()` runs the queue at once, but
+What went wrong: `fork` queues the effect. `sync` runs the queue at once, but
 only if it isn't running it already, so a fork from inside an effect waits its
 turn. The other schedules always come back first.
 
@@ -199,7 +199,7 @@ import { getStructParams } from "@sekhmet/primordials/struct";
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 // The mistake: expecting the child to have run
@@ -237,7 +237,7 @@ assertEquals(
 You see: the effect has started, or finished, before the line after `fork` runs.
 
 What went wrong: the schedule runs a turn whose `reason` is `"Started"` at once.
-`sync()` does, and so does a schedule of your own that calls `runStep` for it.
+`sync` does, and so does a schedule of your own that calls `runStep` for it.
 The other built-in schedules always return from `fork` first.
 
 Fix: use one of them, or set up what the effect needs before you fork it.
@@ -276,7 +276,7 @@ async function ranBeforeForkReturned(schedule: ScheduleFn): Promise<boolean[]> {
 }
 
 assertEquals(
-	await ranBeforeForkReturned(sync()),
+	await ranBeforeForkReturned(sync),
 	[true, true, true, true],
 	"sync should run each effect before its fork returns",
 );
@@ -342,7 +342,7 @@ const read = new Effect<void, string, string>(() => {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const results: unknown[] = [];
@@ -404,7 +404,7 @@ const throwsInside = new Effect<void, number, never>(() => {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const results: unknown[] = [];
@@ -434,11 +434,11 @@ You see: `fork` never returns, or timers and I/O never happen.
 
 What went wrong: a loop of `Deferred` or `Chained` steps waits for something that
 can only happen between steps, such as a timer. A step budget lets other _fibers_
-in. It lets the event loop in only if the schedule does, and `sync()` and
-`microtask()` don't.
+in. It lets the event loop in only if the schedule does, and `sync` and
+`microtask` don't.
 
-Run on its own on `sync()`, this never ended: killed after 5 seconds, it had
-printed only `forking`. On `microtask()` it also printed `forked`, and then hung:
+Run on its own on `sync`, this never ended: killed after 5 seconds, it had
+printed only `forking`. On `microtask` it also printed `forked`, and then hung:
 
 ```ts ignore
 let ready = false;
@@ -481,7 +481,7 @@ const waitUntilReady = new Effect<void, string, never>(() => {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const result = await new Promise<Result<string, FiberError<never>>>(
@@ -502,7 +502,7 @@ assertEquals(
 You see: `scheduler.run` throws, or the event loop gets an uncaught error.
 
 What went wrong: a raw task you gave `scheduler.run` threw. The other tasks and
-fibers still run, then the throw leaves the scheduler: out of `run` on `sync()`,
+fibers still run, then the throw leaves the scheduler: out of `run` on `sync`,
 and into the event loop on a schedule that yields. It leaves once the turns that
 ran without a yield are over, unchanged if it is the only one; several leave
 together as one `Panic (effect/TasksThrew)`, whose issue holds them in
@@ -524,7 +524,7 @@ function task(): never {
 	throw boom;
 }
 
-const scheduler = new Scheduler({ schedule: sync() });
+const scheduler = new Scheduler({ schedule: sync });
 assertThrows(
 	() => scheduler.run(task),
 	Error,
@@ -603,7 +603,7 @@ function forkReporting<I, T, E>({
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 fork(runtime, Success(1).map(throws));
@@ -617,7 +617,7 @@ assertEquals(reported, [boom], "a joined fiber's panic should be reported");
 
 ### A try around fork catches nothing
 
-You see: a `catch` around `fork` that never runs, even on `sync()`.
+You see: a `catch` around `fork` that never runs, even on `sync`.
 
 What went wrong: the fiber catches everything its effect throws, and completes
 `Panicked`. A `try` _inside_ an effect has the same trouble with a later step: see
@@ -641,7 +641,7 @@ function throws(): never {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const heard: string[] = [];
@@ -698,7 +698,7 @@ import { Panic } from "@sekhmet/panic";
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 // @ts-expect-error: an async function returns a Promise, not a continuation
@@ -770,7 +770,7 @@ const failing = text.andThen(parse).orElse(() => Success("default"));
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const oks: boolean[] = [];
@@ -808,7 +808,7 @@ function throws(): number {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 const buggy = fork(runtime, Success(1).map(throws));
 
@@ -902,7 +902,7 @@ const once = new Effect<void, string, string>(() => {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const results: unknown[] = [];
@@ -937,7 +937,7 @@ sometimes only logged as `Fiber finalizer threw:`.
 
 What went wrong: on a fiber that is already complete, `join` calls you back at
 once, and your throw goes to whoever called `join`. On one that isn't, the fiber
-calls you later, logs the throw, and goes on to the next callback. On `sync()` it
+calls you later, logs the throw, and goes on to the next callback. On `sync` it
 is often the first.
 
 Until it is fixed: don't throw there. Put what can throw in the effect, with `map` or `andThen`.
@@ -960,7 +960,7 @@ function throws(): never {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const complete = fork(runtime, Success(1));
@@ -1057,7 +1057,7 @@ const closing = new Effect<void, string, never>(() => {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 fork(runtime, leaky);
@@ -1080,8 +1080,8 @@ assertEquals(open, 0, "and after a cancel");
 
 You see: `cancel` from a timer or an event does nothing, and the fiber ends `Ok`.
 
-What went wrong: the fiber completed first. A loop of steps on `sync()` finishes
-before `fork` returns. On `microtask()` it finishes before any timer fires.
+What went wrong: the fiber completed first. A loop of steps on `sync` finishes
+before `fork` returns. On `microtask` it finishes before any timer fires.
 
 Fix: use a schedule that lets the event loop in, such as `macrotask()`. A cancel
 takes effect between two steps, so it can't stop one long `map` callback: split
@@ -1132,12 +1132,8 @@ async function cancelFromTimer(schedule: ScheduleFn): Promise<unknown> {
 }
 
 const finished = Ok("finished");
-assertEquals(await cancelFromTimer(sync()), finished, "sync: too late");
-assertEquals(
-	await cancelFromTimer(microtask()),
-	finished,
-	"microtask: too late",
-);
+assertEquals(await cancelFromTimer(sync), finished, "sync: too late");
+assertEquals(await cancelFromTimer(microtask), finished, "microtask: too late");
 
 assertEquals(
 	await cancelFromTimer(macrotask()),
@@ -1201,7 +1197,7 @@ const ownsItsChild = new Effect<void, never, FiberError<never>>(
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 fork(runtime, leavesItsChild).cancel();
@@ -1344,7 +1340,7 @@ const side = new Effect<void, never, never>(() => {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 const fiber = fork(runtime, zipAll(Array.from({ length: 4001 }, () => side)));
 
@@ -1377,7 +1373,7 @@ import * as miniEnum from "@sekhmet/enum/core/mini";
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 const waiting = new Effect<void, never, never>(() => Async(() => {}));
 const fiber = fork(runtime, waiting);
@@ -1414,7 +1410,7 @@ assertEquals(
 You see: timers, I/O or rendering wait until all the fibers are done.
 
 What went wrong: the schedule stays in microtasks, which run before any timer.
-`microtask()` always does. `adaptive()` does while its queue is deep (16 tasks by
+`microtask` always does. `adaptive()` does while its queue is deep (16 tasks by
 default), and `batched()` after a full turn (64 tasks by default). So the two that
 yield in a small test, or for a fiber that awaits in a loop, stop yielding under
 load.
@@ -1502,7 +1498,7 @@ async function timerFiresWhileAwaiting(schedule: ScheduleFn): Promise<boolean> {
 
 assertEquals(
 	[
-		await timerFiresWhileAwaiting(microtask()),
+		await timerFiresWhileAwaiting(microtask),
 		await timerFiresWhileAwaiting(adaptive()),
 		await timerFiresWhileAwaiting(batched()),
 	],
@@ -1512,7 +1508,7 @@ assertEquals(
 
 assertEquals(
 	[
-		await timerFires({ schedule: microtask(), fibers: 1 }),
+		await timerFires({ schedule: microtask, fibers: 1 }),
 		await timerFires({ schedule: adaptive(), fibers: 1 }),
 		await timerFires({ schedule: adaptive(), fibers: 16 }),
 		await timerFires({ schedule: batched(), fibers: 64 }),
@@ -1637,7 +1633,7 @@ async function endingOrder(stepBudget: number): Promise<string[]> {
 	const runtime = new Runtime<void>({
 		input: undefined,
 		config: {
-			scheduler: new Scheduler({ schedule: microtask() }),
+			scheduler: new Scheduler({ schedule: microtask }),
 			fiberConfig: { stepBudget },
 		},
 	});
@@ -1688,7 +1684,7 @@ const workers = 8;
 assertThrows(
 	() => {
 		return new Scheduler({
-			schedule: sync(),
+			schedule: sync,
 			stepBudget: Math.floor(tasks / workers),
 		});
 	},
@@ -1698,7 +1694,7 @@ assertThrows(
 );
 
 const scheduler = new Scheduler({
-	schedule: sync(),
+	schedule: sync,
 	stepBudget: Math.max(1, Math.floor(tasks / workers)),
 });
 const ran: string[] = [];
@@ -1795,7 +1791,7 @@ const takesAnything = new Effect<unknown, number, never>(() => {
 
 const runtime = new Runtime<Config>({
 	input: { name: "Ada" },
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 const other = fork(runtime, Success(2));
 
@@ -1882,7 +1878,7 @@ const zipped = one.zip(send);
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 const results: unknown[] = [];
 fork(runtime, sent).join((result) => results.push(result));
@@ -1938,7 +1934,7 @@ const recovered = typed.orElse((error) => Success(error.kind));
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 const results: unknown[] = [];
 fork(runtime, recovered).join((result) => results.push(result));
@@ -1995,7 +1991,7 @@ const loaded = new Effect<void, number, unknown>(() => {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 const result = await new Promise<Result<number, FiberError<unknown>>>(
 	(resolve) => {
@@ -2049,7 +2045,7 @@ import { getStructParams } from "@sekhmet/primordials/struct";
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 // The Fiber that ctx.fork hands out
@@ -2144,7 +2140,7 @@ const fails = new Effect<void, number, string>(() => {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 const results: unknown[] = [];
 fork(runtime, fails).join((result) => results.push(result));
@@ -2188,7 +2184,7 @@ const waiting = new Effect<void, number, never>(() => {
 });
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 const fiber = fork(runtime, waiting);
 
@@ -2247,7 +2243,7 @@ function retry(): Effect<unknown, number, string> {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 const results: unknown[] = [];
 fork(runtime, retry()).join((result) => results.push(result));
@@ -2305,7 +2301,7 @@ function loop(): Effect<void, number, never> {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 const results: unknown[] = [];
 fork(
@@ -2376,7 +2372,7 @@ function joinOnce<I, T, E>(
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 const callbacks: (() => void)[] = [];
 const work = new Effect<void, number, never>(() => {

@@ -50,7 +50,7 @@ Deno.test("ending a lifetime cancels the fiber it owns: the cleanup runs and joi
 
 	// Given: a server fiber that runs until canceled, closing its socket then
 	const server = fork(
-		effectRuntime(sync()),
+		effectRuntime(sync),
 		untilCanceled({ onCancel: () => void log.push("close socket") }),
 	);
 	const joined = fiberToVow(server).map((result) => {
@@ -95,7 +95,7 @@ Deno.test("a fiber canceled by its lifetime's end hears a bare Canceled: the cau
 	const { panics } = recordingPanicRuntime();
 	const app = appLifetime(panics);
 	const server = fork(
-		effectRuntime(sync()),
+		effectRuntime(sync),
 		untilCanceled({ onCancel: () => undefined }),
 	);
 	const joined = fiberToVow(server);
@@ -127,7 +127,7 @@ Deno.test({
 		const { panics } = recordingPanicRuntime();
 		const app = appLifetime(panics);
 		const server = fork(
-			effectRuntime(sync()),
+			effectRuntime(sync),
 			untilCanceled({ onCancel: () => undefined }),
 		);
 		const joined = fiberToVow(server);
@@ -170,7 +170,7 @@ Deno.test("a throwing cleanup of a fiber its lifetime cancels goes to console.er
 
 	// Given: a server fiber whose cleanup throws, owned by the app
 	const server = fork(
-		effectRuntime(sync()),
+		effectRuntime(sync),
 		untilCanceled({
 			onCancel: () => {
 				throw CLOSE_FAILED;
@@ -224,7 +224,7 @@ Deno.test({
 		const runtime = new Runtime({
 			input: undefined,
 			config: {
-				scheduler: new Scheduler({ schedule: sync() }),
+				scheduler: new Scheduler({ schedule: sync }),
 				// @ts-expect-error: the runtime takes no panic boundary yet (#212)
 				panics,
 			},

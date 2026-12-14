@@ -1,6 +1,6 @@
 /**
  * `zip` on a yielding schedule: two timed lookups run on their own fibers,
- * scheduled with `microtask()` or `batched()` under fake time. Zip succeeds
+ * scheduled with `microtask` or `batched()` under fake time. Zip succeeds
  * with both values in argument order, whichever finishes first; when one
  * fails it fails at once, without waiting for the other, and cancels it so
  * its cleanup runs. Exercises `@sekhmet/effect`'s effect, effect error,
@@ -28,7 +28,7 @@ type LookupError = "posts unavailable";
 
 /** The yielding schedules each scenario runs on. */
 const SCHEDULES: readonly { name: string; schedule: () => ScheduleFn }[] = [
-	{ name: "microtask", schedule: microtask },
+	{ name: "microtask", schedule: () => microtask },
 	{ name: "batched", schedule: batched },
 ];
 

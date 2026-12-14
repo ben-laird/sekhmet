@@ -4,6 +4,13 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.10.0] - 2026-12-14
+
+### Changed
+
+- **BREAKING** sync and microtask from @sekhmet/effect/scheduler are schedules, not factories: each is a frozen ScheduleFn constant. They took no options and held no state, and passing one uncalled (schedule: microtask) type-checked but never stepped a fiber. Now the uncalled form is the correct one and calling either is a type error. No alias: replace sync() with sync and microtask() with microtask. macrotask, adaptive, throttled and batched, which take options, stay factories. (#364)
+- **BREAKING** Spell Cancelled with one l, in American English (Sekhmet now writes American English throughout). FiberError's Cancelled variant is Canceled: the constructor Canceled(), its kind "Canceled", and the predicate isCanceled (function and method). The error a canceled zip reports reads "Fiber was canceled". No aliases: rename Cancelled to Canceled and isCancelled to isCanceled. Cancellation and CancellationFn keep their names, which are American English already. (#351)
+
 ## [0.9.0] - 2026-12-04
 
 ### Changed

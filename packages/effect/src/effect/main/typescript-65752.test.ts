@@ -30,7 +30,7 @@ interface Fallbacks<T, U, E> {
 function settledValue<T, E>(effect: Effect<void, T, E>): unknown {
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	let value: unknown;
 	fork(runtime, effect).join((result) => {

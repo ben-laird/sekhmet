@@ -34,7 +34,7 @@ import { Effect } from "./effect.ts";
  *
  * const runtime = new Runtime<Deps>({
  *   input: { name: "Ada" },
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const results: unknown[] = [];
  * join(fork(runtime, greet), (result) => results.push(result));
@@ -80,7 +80,7 @@ export function ask<I>(): Effect<I, I, never> {
  *
  * const runtime = new Runtime({
  *   input: { name: "Ada" },
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const results: unknown[] = [];
  * join(fork(runtime, greetUser), (result) => results.push(result));
@@ -127,7 +127,7 @@ export function mapInput<I, T, E, U>(
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const results: unknown[] = [];
  * join(fork(runtime, greetAda), (result) => results.push(result));

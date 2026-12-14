@@ -80,7 +80,7 @@ Deno.test("join() on a complete fiber calls the finalizer immediately", () => {
 	const VALUE = 5;
 
 	const fiber = fork(
-		runtimeWith(sync()),
+		runtimeWith(sync),
 		new Effect<void, number, never>(() => Ready(Ok(VALUE))),
 	);
 	const { finalizer, seen } = recorder<number, never>();
@@ -172,7 +172,7 @@ Deno.test("join() on a pending fiber defers the finalizer until completion", asy
 		const VALUE = "resumed";
 
 		const control = controlledEffect<string>();
-		const fiber = fork(runtimeWith(sync()), control.effect);
+		const fiber = fork(runtimeWith(sync), control.effect);
 		const { finalizer, seen } = recorder<string, string>();
 
 		// When: joining while Suspended and then resuming it
@@ -198,7 +198,7 @@ Deno.test("join() on a pending fiber defers the finalizer until completion", asy
 Deno.test("join() notifies every joiner in registration order", () => {
 	// Given: a suspended fiber with two joiners
 	const control = controlledEffect<number>();
-	const fiber = fork(runtimeWith(sync()), control.effect);
+	const fiber = fork(runtimeWith(sync), control.effect);
 	const order: string[] = [];
 	join(fiber, () => order.push("first"));
 	join(fiber, () => order.push("second"));
@@ -291,7 +291,7 @@ Deno.test("cancel() completes a fiber with Err(Canceled) from any pending state"
 	await t.step("Suspended: the async cleanup runs", () => {
 		// Given: a suspended fiber with a cleanup
 		const control = controlledEffect<number>();
-		const fiber = fork(runtimeWith(sync()), control.effect);
+		const fiber = fork(runtimeWith(sync), control.effect);
 		const { finalizer, seen } = recorder<number, string>();
 		join(fiber, finalizer);
 
@@ -315,7 +315,7 @@ Deno.test("cancel() completes a fiber with Err(Canceled) from any pending state"
 	await t.step("Suspended without a cleanup", () => {
 		// Given: a fiber suspended on an Async that returns no cleanup
 		const fiber = fork(
-			runtimeWith(sync()),
+			runtimeWith(sync),
 			new Effect<void, number, never>(() => Async(() => {})),
 		);
 		const { finalizer, seen } = recorder<number, never>();
@@ -339,7 +339,7 @@ Deno.test("cancel() on a complete fiber is a no-op", () => {
 	const VALUE = 3;
 
 	const fiber = fork(
-		runtimeWith(sync()),
+		runtimeWith(sync),
 		new Effect<void, number, never>(() => Ready(Ok(VALUE))),
 	);
 
@@ -360,7 +360,7 @@ Deno.test("cancel() on a complete fiber is a no-op", () => {
 Deno.test("cancel() is idempotent", () => {
 	// Given: a suspended fiber with a joiner and a cleanup
 	const control = controlledEffect<number>();
-	const fiber = fork(runtimeWith(sync()), control.effect);
+	const fiber = fork(runtimeWith(sync), control.effect);
 	const { finalizer, seen } = recorder<number, string>();
 	join(fiber, finalizer);
 
@@ -385,7 +385,7 @@ Deno.test("cancel() is idempotent", () => {
 Deno.test("a canceled fiber ignores a late async resolution", () => {
 	// Given: a canceled suspended fiber
 	const control = controlledEffect<number>();
-	const fiber = fork(runtimeWith(sync()), control.effect);
+	const fiber = fork(runtimeWith(sync), control.effect);
 	const { finalizer, seen } = recorder<number, string>();
 	join(fiber, finalizer);
 	cancel(fiber);
@@ -405,7 +405,7 @@ Deno.test("cancel() isolates throwing finalizers and logs each throw", () => {
 	// Given: a suspended fiber with two throwing joiners around a healthy one
 	using errorLog = stub(console, "error");
 	const control = controlledEffect<number>();
-	const fiber = fork(runtimeWith(sync()), control.effect);
+	const fiber = fork(runtimeWith(sync), control.effect);
 	const order: string[] = [];
 	const first = new Error("first finalizer failed");
 	const second = new Error("second finalizer failed");
@@ -445,7 +445,7 @@ Deno.test("cancel() isolates throwing finalizers and logs each throw", () => {
 Deno.test("a finalizer that cancels its own fiber does not re-notify joiners", () => {
 	// Given: a suspended fiber whose first joiner re-enters cancel()
 	const control = controlledEffect<number>();
-	const fiber = fork(runtimeWith(sync()), control.effect);
+	const fiber = fork(runtimeWith(sync), control.effect);
 	join(fiber, () => cancel(fiber));
 	const { finalizer, seen } = recorder<number, string>();
 	join(fiber, finalizer);
@@ -472,7 +472,7 @@ Deno.test("cancel() still notifies joiners when the async cleanup throws", () =>
 	using errorLog = stub(console, "error");
 	const cleanupError = new Error("cleanup failed");
 	const fiber = fork(
-		runtimeWith(sync()),
+		runtimeWith(sync),
 		new Effect<void, number, never>(() => {
 			return Async(() => () => {
 				throw cleanupError;

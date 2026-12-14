@@ -82,7 +82,7 @@ Deno.test("a throwing map settles its fiber Panicked, and no panic runtime recor
 	const bug = new Error("tax table missing");
 
 	// When: a fiber runs the throwing map
-	const fiber = forkThrowingMap({ runtime: effectRuntime(sync()), bug });
+	const fiber = forkThrowingMap({ runtime: effectRuntime(sync), bug });
 
 	// Then: the fiber settled Panicked with the bug, which nothing reported
 	assertEquals(
@@ -105,7 +105,7 @@ Deno.test("a throwing finalizer is only logged to console.error, and the other f
 	const ANSWER = 42;
 
 	const { reported } = recordingPanicRuntime();
-	const fiber = fork(effectRuntime(microtask()), Success(ANSWER));
+	const fiber = fork(effectRuntime(microtask), Success(ANSWER));
 	using errorLog = stub(console, "error");
 
 	// Given: a joiner that throws, then one that waits for the result
@@ -145,7 +145,7 @@ Deno.test("a joiner that throws a Panicked payload inside catchUnwind reports it
 	const bug = new Panic({ message: "tax table missing", cause: null });
 
 	// When: a fiber runs the throwing map, watched by the workaround
-	const fiber = forkThrowingMap({ runtime: effectRuntime(sync()), bug });
+	const fiber = forkThrowingMap({ runtime: effectRuntime(sync), bug });
 	const handedOn = reportPanicked({ fiber, panics });
 
 	// Then: the joiner handed the panic on, and the app's hook reported it once
@@ -166,7 +166,7 @@ Deno.test("handing a Panicked payload to resumeUnwind inside catchUnwind reports
 	// Given: an app's recording panic runtime, and a fiber that panicked
 	const { panics, reported } = recordingPanicRuntime();
 	const bug = new Error("tax table missing");
-	const fiber = forkThrowingMap({ runtime: effectRuntime(sync()), bug });
+	const fiber = forkThrowingMap({ runtime: effectRuntime(sync), bug });
 
 	// When: a joiner resumes the payload inside the app's boundary
 	const resumed = fiberToVow(fiber).andThen((result) => {
@@ -203,7 +203,7 @@ Deno.test({
 		const runtime = new Runtime({
 			input: undefined,
 			config: {
-				scheduler: new Scheduler({ schedule: microtask() }),
+				scheduler: new Scheduler({ schedule: microtask }),
 				// @ts-expect-error: the runtime takes no panic boundary yet (#212)
 				panics,
 			},

@@ -82,7 +82,7 @@ export class Fiber<I, T, E> extends Struct<FiberParams<I, T, E>> {}
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const fiber = fork(runtime, Success(42));
  *
@@ -142,7 +142,7 @@ export function join<I, T, E>(
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const fiber = fork(runtime, forever);
  * const endedCanceled: boolean[] = [];

@@ -113,7 +113,7 @@ function countSteps<T, E>(effect: mini.Effect<Input, T, E>): number {
 function syncRuntime(): Runtime<Input> {
 	return new Runtime<Input>({
 		input: 0,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 }
 

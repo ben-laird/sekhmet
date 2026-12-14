@@ -243,7 +243,7 @@ async function settle(): Promise<void> {
 }
 
 Deno.test("zipWith combines both values in argument order, on a yielding schedule", async (t) => {
-	const schedules = { microtask, batched };
+	const schedules = { microtask: () => microtask, batched };
 
 	for (const { form, schedule, first } of matrix({
 		form: FORM_NAMES,
@@ -306,7 +306,7 @@ Deno.test("zipWith fails with the first failure, and releases the other side", a
 					posts: posts.effect,
 					combine,
 				}),
-				schedule: sync(),
+				schedule: sync,
 			});
 
 			// When: the right one fails, then the left one
@@ -353,7 +353,7 @@ Deno.test("zipWith panics when one side does, and releases the other", async (t)
 					posts: side === "posts" ? throwing(BUG) : posts.effect,
 					combine,
 				}),
-				schedule: sync(),
+				schedule: sync,
 			});
 
 			// Then: the throw is the panic, and the waiting side was stopped
@@ -396,7 +396,7 @@ Deno.test("zipWith panics when its function throws, which orElse doesn't see", a
 				effect: combined
 					.orElse(() => Success(USER))
 					.inspectException((exception) => seen.push(exception)),
-				schedule: sync(),
+				schedule: sync,
 			});
 
 			// Then: it is an exception, as a throw in any combinator is
@@ -424,7 +424,7 @@ Deno.test("canceling a zipWith releases both sides and combines nothing", async 
 					posts: posts.effect,
 					combine,
 				}),
-				schedule: sync(),
+				schedule: sync,
 			});
 
 			// When: it is canceled

@@ -20,12 +20,54 @@ async function settle(time: FakeTime): Promise<void> {
 	} while (time.next());
 }
 
+// ─── schedules, not factories ────────────────────────────────────────────────
+
+Deno.test("sync and microtask are schedules themselves, not factories", async () => {
+	// Given: a scheduler on each, passed uncalled
+	const ran: string[] = [];
+	const onSync = new Scheduler({ schedule: sync });
+	const onMicrotask = new Scheduler({ schedule: microtask });
+
+	// When: each runs a step
+	onSync.run(() => ran.push("sync"));
+	onMicrotask.run(() => ran.push("microtask"));
+	await Promise.resolve();
+
+	// Then: both steps ran
+	assertEquals(
+		ran,
+		["sync", "microtask"],
+		"a scheduler on uncalled sync or microtask should run its steps",
+	);
+
+	// Then: calling either is a type error, since neither builds a schedule
+	const calledByMistake = (): void => {
+		// @ts-expect-error: sync is a ScheduleFn, not a factory
+		new Scheduler({ schedule: sync() });
+		// @ts-expect-error: microtask is a ScheduleFn, not a factory
+		new Scheduler({ schedule: microtask() });
+	};
+
+	assertEquals(
+		typeof calledByMistake,
+		"function",
+		"the misuse should only be type-checked, never run",
+	);
+
+	// Then: both shared schedules are frozen
+	assertEquals(
+		[Object.isFrozen(sync), Object.isFrozen(microtask)],
+		[true, true],
+		"sync and microtask should be frozen, so no caller can change them",
+	);
+});
+
 // ─── sync ────────────────────────────────────────────────────────────────────
 
-Deno.test("sync() runs tasks immediately in the same call stack", () => {
-	// Given: a scheduler using sync()
+Deno.test("sync runs tasks immediately in the same call stack", () => {
+	// Given: a scheduler using sync
 	let ran = false;
-	const scheduler = new Scheduler({ schedule: sync() });
+	const scheduler = new Scheduler({ schedule: sync });
 
 	// When: a task is enqueued
 	scheduler.run(() => {
@@ -33,10 +75,10 @@ Deno.test("sync() runs tasks immediately in the same call stack", () => {
 	});
 
 	// Then: the task ran synchronously before run() returned
-	assertEquals(ran, true, "sync() should run a task before run() returns");
+	assertEquals(ran, true, "sync should run a task before run() returns");
 });
 
-Deno.test("sync() completes 10_000 chained tasks without stack overflow", () => {
+Deno.test("sync completes 10_000 chained tasks without stack overflow", () => {
 	// Given: a sync scheduler and a chain of tasks (trampoline stress test)
 	/** Enough chained tasks to overflow the stack without a trampoline. */
 	const TASK_COUNT = 10_000;
@@ -46,7 +88,7 @@ Deno.test("sync() completes 10_000 chained tasks without stack overflow", () => 
 
 	let count = 0;
 	const scheduler = new Scheduler({
-		schedule: sync(),
+		schedule: sync,
 		stepBudget: STEP_BUDGET,
 	});
 
@@ -64,16 +106,16 @@ Deno.test("sync() completes 10_000 chained tasks without stack overflow", () => 
 	assertEquals(
 		count,
 		TASK_COUNT,
-		"sync() should run every chained task without overflowing the stack",
+		"sync should run every chained task without overflowing the stack",
 	);
 });
 
 // ─── microtask ───────────────────────────────────────────────────────────────
 
-Deno.test("microtask() defers task until microtask queue", async () => {
-	// Given: a scheduler using microtask()
+Deno.test("microtask defers task until microtask queue", async () => {
+	// Given: a scheduler using microtask
 	let ran = false;
-	const scheduler = new Scheduler({ schedule: microtask() });
+	const scheduler = new Scheduler({ schedule: microtask });
 
 	// When: a task is enqueued
 	scheduler.run(() => {
@@ -81,21 +123,17 @@ Deno.test("microtask() defers task until microtask queue", async () => {
 	});
 
 	// Then: the task has NOT run synchronously
-	assertEquals(ran, false, "microtask() should not run a task synchronously");
+	assertEquals(ran, false, "microtask should not run a task synchronously");
 
 	// When: we flush the microtask queue
 	await Promise.resolve();
 
 	// Then: the task has run
-	assertEquals(
-		ran,
-		true,
-		"microtask() should run a task once microtasks flush",
-	);
+	assertEquals(ran, true, "microtask should run a task once microtasks flush");
 });
 
-Deno.test("microtask() runs all tasks after flushing", async () => {
-	// Given: a scheduler using microtask() with several tasks
+Deno.test("microtask runs all tasks after flushing", async () => {
+	// Given: a scheduler using microtask with several tasks
 	/** Tasks the seed task enqueues. */
 	const TASK_COUNT = 4;
 
@@ -103,7 +141,7 @@ Deno.test("microtask() runs all tasks after flushing", async () => {
 	const FLUSH_WAIT_MS = 10;
 
 	const results: number[] = [];
-	const scheduler = new Scheduler({ schedule: microtask() });
+	const scheduler = new Scheduler({ schedule: microtask });
 
 	// When: tasks are enqueued from a seed task
 	scheduler.run(() => {
@@ -121,7 +159,7 @@ Deno.test("microtask() runs all tasks after flushing", async () => {
 	assertEquals(
 		results,
 		[1, 2, 3, 4],
-		"microtask() should run every enqueued task, in order",
+		"microtask should run every enqueued task, in order",
 	);
 });
 

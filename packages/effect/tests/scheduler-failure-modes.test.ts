@@ -201,7 +201,7 @@ Deno.test("a task that throws in a turn after a yield doesn't stop later fibers"
 Deno.test("one task's throw leaves run() unchanged on a sync scheduler, after the burst", () => {
 	// Given: a sync scheduler that runs one task per turn, and a task that
 	// enqueues one that throws and one after it
-	const scheduler = new Scheduler({ schedule: sync(), stepBudget: 1 });
+	const scheduler = new Scheduler({ schedule: sync, stepBudget: 1 });
 	const failure = new Error(TASK_FAILURE);
 	const ran: string[] = [];
 	const seed = () => {
@@ -231,7 +231,7 @@ Deno.test("one task's throw leaves run() unchanged on a sync scheduler, after th
 Deno.test("tasks that throw on a sync scheduler throw together once it is idle", () => {
 	// Given: a sync scheduler, and a task that enqueues two that throw around
 	// one that doesn't
-	const scheduler = new Scheduler({ schedule: sync(), stepBudget: 1 });
+	const scheduler = new Scheduler({ schedule: sync, stepBudget: 1 });
 	const ran: string[] = [];
 	const seed = () => {
 		scheduler.run(throwingTask);
@@ -294,7 +294,7 @@ Deno.test("tasks that throw on a sync scheduler throw together once it is idle",
 
 Deno.test("hostile throws from several tasks still leave as one Panic holding them", () => {
 	// Given: a sync scheduler whose two tasks throw objects that throw when read
-	const scheduler = new Scheduler({ schedule: sync() });
+	const scheduler = new Scheduler({ schedule: sync });
 	const first = hostileProxy();
 	const second = hostileProxy();
 
@@ -534,7 +534,7 @@ Deno.test("an invalid stepBudget is refused before any work is scheduled", async
 
 			// Then: it panics
 			assertThrows(
-				() => new Scheduler({ schedule: sync(), stepBudget }),
+				() => new Scheduler({ schedule: sync, stepBudget }),
 				Panic,
 				"a scheduler's stepBudget must be a positive integer or Infinity",
 				"a scheduler should refuse an invalid budget",
@@ -568,7 +568,7 @@ Deno.test("a chain of a thousand left-nested maps completes", () => {
 
 	// When: it runs on a sync scheduler
 	const results = forkAndCollect({
-		scheduler: new Scheduler({ schedule: sync() }),
+		scheduler: new Scheduler({ schedule: sync }),
 		effect: chain,
 	});
 
@@ -585,7 +585,7 @@ Deno.test("a chain of ten thousand left-nested maps completes", () => {
 
 	// When: it runs on a sync scheduler
 	const results = forkAndCollect({
-		scheduler: new Scheduler({ schedule: sync() }),
+		scheduler: new Scheduler({ schedule: sync }),
 		effect: chain,
 	});
 

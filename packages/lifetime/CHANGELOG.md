@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.10.0] - 2026-12-14
+
+### Changed
+
+- **BREAKING** isSetupTeardownPanic is replaced by setupTeardownFailedInfo(thrown: unknown): Option<SetupTeardownFailedInfo>, with the main Option from @sekhmet/enum/option: Some of the issue's value when thrown is the Panic (lifetime/SetupTeardownFailed) start settles with (recognized as before, by its cause issue's code and the info's fields and types, across copies), and None for anything else, never throwing. isSetupTeardownPanic is removed outright, with no alias: replace value(p.cause) after the guard with setupTeardownFailedInfo(p).expect(…) (#346)
+
 ## [0.9.0] - 2026-12-08
 
 ### Changed
