@@ -883,6 +883,17 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   `SchemaInit` and fills in its defaults), copies them instead: the view holds
   the same `parse`, `node` and `annotations`, and since these are immutable
   the copy can't be observed.
+- **Fields.** A Struct-based primary (`construct: "params"`) can declare
+  readonly fields under `fields` in the config: each renders
+  `readonly <name>: <type> = <init>(this);`, so it is built once per
+  instance (a `fromMini` view included) and reading it allocates nothing.
+  The type and its builder come from a hand-written module next to the
+  generated one.
+- **A converting `fromMini`.** Where a view should convert what it hands
+  out, not only share the params, `fromMini` in the config names a
+  hand-written converter (`{ function, module }`): the static declares one
+  overload per overload of it, each with its docs, keeps a main
+  instance, and hands any other to it. Not with `payloads`.
 - **Rule: conversions to another feature's type return that feature's main
   class.** In main, chaining never drops back to mini, even across types:
   `Some(1).okOr("e")` is a main `Result`, `Ok(1).ok()` a main `Option`,
@@ -965,7 +976,8 @@ functions as methods. Mini `Option` still extends mini `Enum`, so a main
   Parameters keep their mini types (they accept main and mini values alike),
   except a method callback's arguments (above), as do positions the generator can't convert without changing behavior:
   other unions, tuples with optional elements, generators with a non-`void` return
-  value, generic function types (their wrapper couldn't stay generic),
+  value, async iterators (converting each step would settle it a microtask
+  later than mini's; write a hand-written main instead), generic function types (their wrapper couldn't stay generic),
   `PromiseLike`s other than `Promise`, and other generic containers.
 - **Import cycles.** Because of that rule, main modules that convert to each
   other import each other (`option/main` ↔ `result/main`; `latch/main` imports

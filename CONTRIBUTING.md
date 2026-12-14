@@ -465,6 +465,11 @@ When the function's prose talks about parameters the method doesn't take, a
 borrow can give the method its own `doc` (description, params, returns,
 example).
 
+A class feature's `fromMini` can convert, not only view: `fromMini:
+{ function, module }` names a hand-written converter, and the generated
+static takes its overloads and docs, the way a borrow reads a method's
+signature, keeps a main instance as it is, and hands any other to it.
+
 A field method can also take one argument: `argument` names the other field
 of the options object that it fills (`or({ left, right })` with
 `field: "left", argument: "right"` becomes `.or(right)`). The argument is
