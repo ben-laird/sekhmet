@@ -357,9 +357,6 @@ the British form of the idiom "the other way around".
   worktrees (`.claude/worktrees/`), `playground/`, the
   assembled docs site (`scripts/docs-site/content/`), and the check's own
   word list and test, which name British forms on purpose.
-- **Pending:** `packages/nun`, `packages/atum` and `packages/seshat` are
-  skipped through the check's `PENDING_PASS` list, keyed to #351, until
-  their own pass on the integration branch deletes it.
 - **Quoting another tool:** a name another tool spells the British way
   (GitHub Actions' `if: cancelled()`) goes in the check's
   `EXTERNAL_NAMES`, which lets that exact text through and nothing else.
