@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] - 2026-12-14
+
+### Changed
+
+- **BREAKING** Spell Cancelled with one l, in American English (Sekhmet now writes American English throughout). JobEnd's Cancelled variant is Canceled (constructor Canceled(), kind "Canceled", isCanceled). JobEvent's is Canceled too, with its payload type CancelledEvent renamed CanceledEvent, its accessor canceled(), and isCanceled, isCanceledAnd, expectCanceled, unwrapCanceled, unwrapCanceledOr and unwrapCanceledOrElse, as functions and methods. The runIf condition cancelled() is canceled() (its dry-run description reads "canceled()"), and the cancelled field of ConditionInput, ShouldRunInput and RunIfInput is canceled. No aliases: rename each one. (#351)
+
 ## [0.10.0] - 2026-12-04
 
 ### Changed
