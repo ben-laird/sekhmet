@@ -15,7 +15,7 @@
  *   `@sekhmet/lifetime` `Lifetime`, owned by nothing; `close()` is
  *   idempotent, and a subscription's status is queryable at any time.
  * - **Combinators on the receiver**: `map`, `filter`, `distinct`, `scan`,
- *   `firstWhere`, `failFast`, `merge`, `debounce`, `batch`, `let`, and the userland envelope
+ *   `firstWhere`, `failFast`, `merge`, `debounce`, `batch`, `through`, and the userland envelope
  *   helpers `stamp` and `unwrap`; write your own with `operator`.
  * - **The event graph, read-only.** A view's `meta.node()` is its node's
  *   `GraphNode` handle: what it reads (`sources()`) and what reads it

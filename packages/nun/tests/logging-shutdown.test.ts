@@ -250,7 +250,7 @@ function startLogging({
 	const records = channel<LogRecord>({ panics });
 	const clock = new VirtualScheduler();
 	const report = ship({
-		batches: records.receiver.let(batch(BATCH_SIZE)),
+		batches: records.receiver.through(batch(BATCH_SIZE)),
 		transport,
 	});
 	app.adopt({ child: records.sender.lifetime(), fromParent: () => undefined });
@@ -286,7 +286,7 @@ Deno.test("a rate limiter passes two records per window, then says what it dropp
 	const scheduler = new VirtualScheduler();
 	const records = channel<LogRecord>({ panics: definePanicRuntime() });
 	const heard = messages(
-		records.receiver.let(
+		records.receiver.through(
 			rateLimit({ limit: LIMIT, window: WINDOW_MS, scheduler }),
 		),
 	);
@@ -325,7 +325,9 @@ Deno.test("shutting down mid-window logs the dropped count before the end", () =
 	const scheduler = new VirtualScheduler();
 	const records = channel<LogRecord>({ panics: definePanicRuntime() });
 	const heard = messages(
-		records.receiver.let(rateLimit({ limit: 1, window: WINDOW_MS, scheduler })),
+		records.receiver.through(
+			rateLimit({ limit: 1, window: WINDOW_MS, scheduler }),
+		),
 	);
 	for (const message of ["first", "second"]) {
 		records.sender.send(record({ level: "info", message, clock: scheduler }));

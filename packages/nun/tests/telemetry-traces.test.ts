@@ -718,7 +718,7 @@ Deno.test("tail sampling keeps a trace that errored or ran slow, and drops a qui
 	// Given: an exporter behind a tail sampler
 	const { tracer, scheduler } = virtualTracer();
 	const kept = collect(
-		tracer.spans.let(
+		tracer.spans.through(
 			tailSample({ slowerThan: SLOW_MS, orphanAfter: ORPHAN_MS, scheduler }),
 		),
 	);
@@ -753,7 +753,7 @@ Deno.test("tail sampling flushes a trace whose root never ends, and what it hold
 	// never end: one child ends at 0ms, another at 500ms
 	const { tracer, scheduler } = virtualTracer();
 	const kept = collect(
-		tracer.spans.let(
+		tracer.spans.through(
 			tailSample({ slowerThan: SLOW_MS, orphanAfter: ORPHAN_MS, scheduler }),
 		),
 	);

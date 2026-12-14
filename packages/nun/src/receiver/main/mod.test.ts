@@ -68,7 +68,7 @@ Deno.test("every combinator method returns a main Receiver, so chains go on", ()
 		.merge([numbers.receiver])
 		.filter((n) => n > 1)
 		.debounce({ delay: 10, scheduler })
-		.let(stamp({ scheduler }))
+		.through(stamp({ scheduler }))
 		.unwrap()
 		.map((n) => n * 100);
 	// {}
@@ -88,7 +88,7 @@ Deno.test("every combinator method returns a main Receiver, so chains go on", ()
 	assertEquals(values, [500], "the value should come through every step");
 });
 
-Deno.test("let(stamp(...)) chains a userland combinator and stays main", () => {
+Deno.test("through(stamp(...)) chains a userland combinator and stays main", () => {
 	// Given: a main channel on virtual time
 	const scheduler = new VirtualScheduler();
 	const { sender, receiver } = channel<string>({
@@ -96,12 +96,16 @@ Deno.test("let(stamp(...)) chains a userland combinator and stays main", () => {
 	});
 
 	// When: it is stamped through let
-	const stamped = receiver.let(stamp({ scheduler }));
+	const stamped = receiver.through(stamp({ scheduler }));
 	const values = valuesOf(stamped);
 	sender.send("a");
 
 	// Then: the result is a main Receiver of envelopes
-	assertInstanceOf(stamped, Receiver, "let should hand out a main Receiver");
+	assertInstanceOf(
+		stamped,
+		Receiver,
+		"through should hand out a main Receiver",
+	);
 
 	assertType<IsExact<typeof stamped, Receiver<Envelope<string>>>>(true);
 
