@@ -246,7 +246,7 @@ Deno.test("a batching sink flushes when a batch fills, and the rest at the end",
 	const scheduler = new VirtualScheduler();
 	const records = channel<LogRecord>({ panics: definePanicRuntime() });
 	const heard = shipped(
-		records.receiver.let(
+		records.receiver.through(
 			batch({ size: BATCH_SIZE, wait: BATCH_WAIT_MS, scheduler }),
 		),
 	);
@@ -271,7 +271,7 @@ Deno.test("a batch that waits too long flushes on the clock", () => {
 	const scheduler = new VirtualScheduler();
 	const records = channel<LogRecord>({ panics: definePanicRuntime() });
 	const heard = shipped(
-		records.receiver.let(
+		records.receiver.through(
 			batch({ size: BATCH_SIZE, wait: BATCH_WAIT_MS, scheduler }),
 		),
 	);
@@ -309,7 +309,7 @@ Deno.test("an app can ask a batching sink to flush now, through a second channel
 	const records = channel<LogRecord>({ panics });
 	const flushes = channel<FlushRequest>({ panics });
 	const heard = shipped(
-		records.receiver.let(
+		records.receiver.through(
 			batch({
 				size: BATCH_SIZE,
 				wait: BATCH_WAIT_MS,

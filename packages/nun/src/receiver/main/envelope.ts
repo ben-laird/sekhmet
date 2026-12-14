@@ -17,8 +17,8 @@ import { Receiver as MainReceiver } from "./receiver.ts";
 /**
  * Makes a combinator that stamps each value with its position and the
  * scheduler's time, as a main `Receiver` of envelopes. Each receiver it is
- * applied to counts from 0 on its own. Chain it with `let`:
- * `receiver.let(stamp({ scheduler }))`. The combinator is generic: it
+ * applied to counts from 0 on its own. Chain it with `through`:
+ * `receiver.through(stamp({ scheduler }))`. The combinator is generic: it
  * infers the payload and end types from the receiver it is applied to, so
  * `stamp` takes no type arguments.
  *

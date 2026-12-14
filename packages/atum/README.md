@@ -259,6 +259,8 @@ Misuse panics with an issue as the cause:
 - `atum/CircularMemo`: a memo's compute read a memo in a cycle with it:
   itself, or a memo whose own refresh is still under way below it.
 - `atum/Unowned`: an effect was made outside a `root` or an effect's run.
+- `atum/AsyncEffect`: an effect's body returned a thenable (an async
+  body); that effect ends `Panicked`, and its siblings keep running.
 - `atum/RunawayFlush`: a flush ran 100 passes with effects still queued,
   as when an effect writes a signal it reads without converging.
 - `atum/NotPlainData`: a store was given something other than plain data

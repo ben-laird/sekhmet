@@ -1,5 +1,5 @@
 /**
- * Writing your own combinators, applied with `let`. A combinator is a
+ * Writing your own combinators, applied with `through`. A combinator is a
  * function from a receiver to a receiver. One that only keeps state
  * between values is built from `map` or `filter` with a closure, and
  * inherits their handling of every end; the commonest, dropping repeats,
@@ -11,7 +11,7 @@
  * It runs under the source's panic runtime, and closing the output closes
  * with the closer the view was built with.
  *
- * Exercises `@sekhmet/nun`'s `let`, `map`, `distinct` and `operator`.
+ * Exercises `@sekhmet/nun`'s `through`, `map`, `distinct` and `operator`.
  */
 
 import * as core from "@sekhmet/enum/core/mini";
@@ -175,9 +175,9 @@ Deno.test("each receiver a combinator is applied to keeps its own state", () => 
 	// Given: one stream of deposits, and two running totals over it, the
 	// second applied after the first deposit
 	const deposits = channel<number>({ panics: definePanicRuntime() });
-	const early = record(deposits.receiver.let(runningTotal));
+	const early = record(deposits.receiver.through(runningTotal));
 	deposits.sender.send(10);
-	const late = record(deposits.receiver.let(runningTotal));
+	const late = record(deposits.receiver.through(runningTotal));
 
 	// When: two more deposits arrive
 	deposits.sender.send(5);
@@ -197,7 +197,7 @@ Deno.test("an operator sends its last partial batch before the end", () => {
 	// Given: a stream of uploads batched in threes
 	const panics = definePanicRuntime();
 	const uploads = channel<string>({ panics });
-	const heard = record(uploads.receiver.let(batches({ size: 3 })));
+	const heard = record(uploads.receiver.through(batches({ size: 3 })));
 
 	// When: five files are uploaded, then the stream finishes
 	for (const file of ["a", "b", "c", "d", "e"]) {
@@ -217,7 +217,7 @@ Deno.test("an operator forwards the source's end as it is, its closer included",
 	// Given: a stream of uploads batched in threes
 	const panics = definePanicRuntime();
 	const uploads = channel<string>({ panics });
-	const heard = record(uploads.receiver.let(batches({ size: 3 })));
+	const heard = record(uploads.receiver.through(batches({ size: 3 })));
 
 	// When: one file is uploaded, then the receiving side closes the source
 	uploads.sender.send("a");
@@ -244,7 +244,7 @@ Deno.test("an operator forwards a panic upstream as a panic", () => {
 		return n;
 	});
 	// {}
-	const heard = record(parsed.let(batches({ size: 3 })));
+	const heard = record(parsed.through(batches({ size: 3 })));
 
 	// When: a good line, then a bad one
 	lines.sender.send("1");
@@ -263,7 +263,7 @@ Deno.test("closing an operator's output stops it hearing its source", () => {
 	// Given: a source with one other listener, and a batched view of it
 	const panics = definePanicRuntime();
 	const uploads = channel<string>({ panics });
-	const batched = uploads.receiver.let(batches({ size: 2 }));
+	const batched = uploads.receiver.through(batches({ size: 2 }));
 	const heard = record(batched);
 	const direct = record(uploads.receiver);
 
@@ -296,7 +296,7 @@ Deno.test("an operator's release runs when its output ends, canceling its timers
 	const { sender, receiver } = channel<number>({
 		panics: definePanicRuntime(),
 	});
-	const delayed = receiver.let(
+	const delayed = receiver.through(
 		delayEach({ delay: DELAY_MS, scheduler, fired }),
 	);
 	const heard = record(delayed);

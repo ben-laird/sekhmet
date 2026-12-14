@@ -4,7 +4,8 @@
  * the owner is queued). A diamond runs it once with a consistent pair, `batch` gives one run
  * for two writes, an effect's own write converges, a runaway loop panics
  * at the flush's pass limit, and a panicking effect ends `Panicked` while
- * its siblings keep running.
+ * its siblings keep running, as does one whose body returns a thenable
+ * (`atum/AsyncEffect`), its promise's rejection handled.
  */
 
 import { Ready } from "@sekhmet/enum/poll";
@@ -18,6 +19,19 @@ import { memo } from "./memo.ts";
 import { type Realm, realm, stateOf } from "./realm.ts";
 import { batch, root } from "./scope.ts";
 import { signal } from "./signal.ts";
+
+/** Whether a payload is a panic caused by an `atum/AsyncEffect` issue. */
+function isAsyncEffectPanic(payload: unknown): boolean {
+	return (
+		payload instanceof Panic &&
+		readIssue(payload.cause)?.code() === "atum/AsyncEffect"
+	);
+}
+
+/** Lets the event loop turn, so a rejection left unhandled would surface. */
+function turnTheLoop(): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, 0));
+}
 
 /** A fresh realm, and the panics its boundary reported. */
 function watchedRealm(): {
@@ -206,6 +220,167 @@ Deno.test("a panicking effect ends Panicked while its siblings run", () => {
 	assertEquals(reported.length, 1, "the panic should be reported once");
 
 	assertEquals(seen, [1, FAILING, LATER], "the sibling should keep running");
+});
+
+Deno.test("an async body ends its effect Panicked with atum/AsyncEffect while its siblings run", async () => {
+	/** A value written after the async effect ended. */
+	const LATER = 2;
+
+	// Given: an async effect beside a sibling, both reading s
+	const { world, reported } = watchedRealm();
+	const s = signal({ realm: world, initial: 1 });
+	const seen: number[] = [];
+	let asyncRuns = 0;
+	const { value: hopeful } = root({
+		realm: world,
+		run: () => {
+			const hopeful = effect({
+				realm: world,
+				run: async () => {
+					asyncRuns++;
+					s.reader.get();
+					await null;
+				},
+			});
+			effect({ realm: world, run: () => void seen.push(s.reader.get()) });
+			return hopeful;
+		},
+	});
+
+	// When: s is written after both first ran
+	s.writer.set(LATER);
+	await turnTheLoop();
+
+	// Then: the async effect ended Panicked at its first run, reported once
+	const end = hopeful.ended.poll().expectReady("the effect should have ended");
+
+	assert(
+		end.isPanickedAnd((payload) => {
+			return isAsyncEffectPanic(payload) && payload === reported[0];
+		}),
+		"the effect should end Panicked with the reported atum/AsyncEffect panic",
+	);
+
+	assertEquals(reported.length, 1, "the panic should be reported once");
+
+	assertEquals(asyncRuns, 1, "the ended effect should not run again");
+
+	assertEquals(seen, [1, LATER], "the sibling should run at the next flush");
+});
+
+Deno.test("a body returning a thenable panics with atum/AsyncEffect, never calling its then", () => {
+	/** The value on which the body returns a thenable. */
+	const THENABLE_AT = 2;
+
+	// Given: an effect whose body returns a non-promise thenable on THENABLE_AT
+	const { world, reported } = watchedRealm();
+	const s = signal({ realm: world, initial: 1 });
+	let thenCalls = 0;
+	const { value: fragile } = root({
+		realm: world,
+		run: () => {
+			return effect({
+				realm: world,
+				run: () => {
+					if (s.reader.get() !== THENABLE_AT) return;
+					// biome-ignore lint/suspicious/noThenProperty: a thenable is the subject under test
+					return { then: () => void thenCalls++ };
+				},
+			});
+		},
+	});
+
+	// When: s becomes THENABLE_AT
+	s.writer.set(THENABLE_AT);
+
+	// Then: it ended Panicked with atum/AsyncEffect, and then was never called
+	const end = fragile.ended.poll().expectReady("the effect should have ended");
+
+	assert(
+		end.isPanickedAnd(isAsyncEffectPanic),
+		"the effect should end Panicked with atum/AsyncEffect",
+	);
+
+	assertEquals(reported.length, 1, "the panic should be reported once");
+
+	assertEquals(thenCalls, 0, "the thenable's then should never be called");
+});
+
+Deno.test("a rejected promise from an effect's body is handled, never unhandled", async () => {
+	// Given: an async body that throws after its await, rejecting its promise
+	const { world, reported } = watchedRealm();
+	const { value: failing } = root({
+		realm: world,
+		run: () => {
+			return effect({
+				realm: world,
+				run: async () => {
+					await null;
+					throw new Error("thrown after the await");
+				},
+			});
+		},
+	});
+
+	// When: the event loop turns, as an unhandled rejection would fail this test
+	await turnTheLoop();
+
+	// Then: only atum/AsyncEffect was reported; the rejection was handled
+	assert(
+		failing.ended
+			.poll()
+			.expectReady("the effect should have ended")
+			.isPanicked(),
+		"the effect should end Panicked",
+	);
+
+	assertEquals(reported.length, 1, "only one panic should be reported");
+
+	assert(
+		isAsyncEffectPanic(reported[0]),
+		"the reported panic should carry atum/AsyncEffect",
+	);
+});
+
+Deno.test("an async first run inside a batch ends the effect before effect returns, and the batch commits", () => {
+	/** The value the batch writes beside the effect. */
+	const WRITTEN = 5;
+
+	// Given: a root whose run opens a batch that writes s and makes an async effect
+	const { world, reported } = watchedRealm();
+	const s = signal({ realm: world, initial: 1 });
+	let endedOnReturn = false;
+
+	// When: the effect's first run happens inside effect(...), in the batch
+	const { value: made } = root({
+		realm: world,
+		run: () => {
+			return batch({
+				realm: world,
+				run: () => {
+					s.writer.set(WRITTEN);
+					const made = effect({ realm: world, run: async () => {} });
+					endedOnReturn = made.ended.poll().isReady();
+					return made;
+				},
+			});
+		},
+	});
+
+	// Then: effect returned an effect already ended, and the batch committed
+	assert(endedOnReturn, "effect should return an effect that already ended");
+
+	assert(
+		made.ended
+			.poll()
+			.expectReady("the effect should have ended")
+			.isPanickedAnd(isAsyncEffectPanic),
+		"the effect should end Panicked with atum/AsyncEffect",
+	);
+
+	assertEquals(reported.length, 1, "the panic should be reported once");
+
+	assertEquals(s.reader.peek(), WRITTEN, "the batch's write should commit");
 });
 
 Deno.test("onCleanup runs before the next run, and when the effect ends", () => {

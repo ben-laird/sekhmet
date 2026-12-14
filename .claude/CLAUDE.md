@@ -159,7 +159,8 @@ Packages (`packages/`):
   in an open transaction (`set` and `reconcile` are store phase 3). Its panics
   carry issues: `atum/RunawayFlush`, `atum/WriteInMemo`,
   `atum/CircularMemo`, `atum/Unowned` (an effect or eager memo with no
-  owner), and the store's
+  owner), `atum/AsyncEffect` (an effect's body returned a thenable), and
+  the store's
   `atum/NotPlainData` (`{ path, found }`), `atum/ReaderWrite`
   (`{ path }`), `atum/DraftEscaped`, `atum/NestedUpdate` and
   `atum/AsyncRecipe`. Its decision
@@ -283,7 +284,7 @@ Packages (`packages/`):
   scheduler, flushes })` (non-empty arrays, flushed on each bound and at
   the end), `failFast`, `merge` (array or `{ inputs, onErr }`; an arm is a receiver or
   `{ input, mode: "primary" | "secondary" }`, and the merge ends when its
-  primary arms end, letting secondaries go), `debounce`, `let`,
+  primary arms end, letting secondaries go), `debounce`, `through`,
   `stamp`/`unwrap`, the flattens of a `Receiver<Receiver<T>>`,
   `switchLatest` (the newest inner; it unsubscribes from the one it drops,
   never closing it) and `mergeAll` (every inner), which end as `merge`

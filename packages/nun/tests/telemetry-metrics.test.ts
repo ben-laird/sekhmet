@@ -468,7 +468,7 @@ function pipeline({
 	return {
 		scheduler,
 		meter: createMeter(measurements.sender),
-		collections: measurements.receiver.let(
+		collections: measurements.receiver.through(
 			collect({
 				interval: INTERVAL,
 				temporality,

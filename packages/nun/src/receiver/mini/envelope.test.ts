@@ -5,8 +5,7 @@ import { VirtualScheduler } from "@/src/scheduler/scheduler.ts";
 import { channel } from "./channel.ts";
 import { type Receiver, subscribe } from "./core.ts";
 import { type Envelope, stamp, unwrap } from "./envelope.ts";
-// `let` is a reserved word in strict code, so it is reached through its module
-import * as letModule from "./let.ts";
+import { through } from "./through.ts";
 
 function valuesOf<T>(receiver: Receiver<T>): T[] {
 	const values: T[] = [];
@@ -63,12 +62,12 @@ Deno.test("each receiver a stamp is applied to counts on its own", () => {
 });
 
 Deno.test("unwrap after stamp gives back the bare payloads", () => {
-	// Given: a stamped then unwrapped channel, chained with let
+	// Given: a stamped then unwrapped channel, chained with through
 	const scheduler = new VirtualScheduler();
 	const { sender, receiver } = channel<number>({
 		panics: definePanicRuntime(),
 	});
-	const stamped: Receiver<Envelope<number>> = letModule.let(
+	const stamped: Receiver<Envelope<number>> = through(
 		receiver,
 		stamp({ scheduler }),
 	);
@@ -80,19 +79,4 @@ Deno.test("unwrap after stamp gives back the bare payloads", () => {
 
 	// Then: the payloads came out as sent
 	assertEquals(bare, [1, 2], "unwrap should hand back the payloads");
-});
-
-Deno.test("let hands the receiver to a function and returns its result", () => {
-	// Given: a receiver and a function of it
-	const { receiver } = channel<number>({ panics: definePanicRuntime() });
-
-	// When: let applies it
-	const result = letModule.let(receiver, (self) => self === receiver);
-
-	// Then: the function got the receiver itself
-	assertEquals(
-		result,
-		true,
-		"let should hand the receiver itself to its function",
-	);
 });
