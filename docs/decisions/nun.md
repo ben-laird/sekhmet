@@ -23,8 +23,9 @@ with the decision that replaced it, and the rest stand.
 
 ## Owner decisions (June, from the design chat)
 
-Its sketch is the owner's `playground/nun-example.ts` (the playground is
-gitignored). Quotes are the owner's.
+Its sketch is the owner's original `nun-example.ts`, archived in
+[a comment on #113](https://github.com/ben-laird/sekhmet/issues/113#issuecomment-7707186876).
+Quotes are the owner's.
 
 1. **Scope: one realm.** One page, or one Node or Deno process. Islands (as in
    Astro Islands) are the nodes. Serialization and cross-realm transport are
