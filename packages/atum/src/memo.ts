@@ -58,7 +58,8 @@ export interface MemoOptions<T> {
  *   label for its node in the event graph
  * @returns The memo's reader, read like a signal's, and frozen as one is
  * @throws {Panic} on a read, the panic its compute settled, cached and
- *   reported once: `atum/CircularMemo` if its compute reads it,
+ *   reported once: `atum/CircularMemo` if its compute reads it, or a
+ *   memo in a cycle with it,
  *   `atum/WriteInMemo` if its compute writes a signal, or a panic holding
  *   what its compute threw
  *

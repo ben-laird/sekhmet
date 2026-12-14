@@ -25,7 +25,8 @@ export function writeInMemo(): never {
 }
 
 /**
- * Panics with `atum/CircularMemo`: a memo read itself while computing.
+ * Panics with `atum/CircularMemo`: a memo's compute read a memo in a cycle
+ * with it, itself or one still refreshing below it.
  *
  * @returns Never
  */
@@ -34,7 +35,7 @@ export function circularMemo(): never {
 		issue<undefined>({
 			value: undefined,
 			code: "atum/CircularMemo",
-			message: "A memo read itself while computing.",
+			message: "A memo's compute read a memo in a cycle with it.",
 			hint: "A memo's sources must not lead back to it; break the cycle with a signal an effect writes.",
 		}),
 	);
