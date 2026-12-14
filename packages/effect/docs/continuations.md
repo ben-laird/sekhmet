@@ -70,7 +70,7 @@ const readPort = new Effect<Settings, number, string>((settings) => {
 
 const runtime = new Runtime<Settings>({
 	input: { port: 8080 },
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const results: unknown[] = [];
@@ -113,7 +113,7 @@ const eachRun = new Effect<void, number, never>(() => {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const ids: unknown[] = [];
@@ -158,7 +158,7 @@ function collatz({
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const results: unknown[] = [];
@@ -176,8 +176,8 @@ assertEquals(
 
 `Deferred` does not let timers or promises run. It is only a step boundary: a
 place where the fiber may be canceled, or may use up its step budget and
-reschedule itself. On `sync()` a `Deferred` loop that never ends means `fork`
-never returns; on `microtask()`, timers never fire.
+reschedule itself. On `sync` a `Deferred` loop that never ends means `fork`
+never returns; on `microtask`, timers never fire.
 
 ### The mistake: expecting to be there when it runs
 
@@ -209,7 +209,7 @@ const uncaught = new Effect<void, string, never>(() => {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const results: unknown[] = [];
@@ -263,7 +263,7 @@ function fromAbortable<T>(
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const result = await new Promise<Result<number, FiberError<unknown>>>(
@@ -362,7 +362,7 @@ const sendLaterUnlessCanceled = new Effect<void, string, never>(() => {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const results: unknown[] = [];
@@ -437,7 +437,7 @@ function throws(): number {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const results: unknown[] = [];
@@ -516,7 +516,7 @@ function throws(): never {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const results: unknown[] = [];
@@ -598,7 +598,7 @@ const afterBoth = new Effect<void, number, never>((input, ctx) => {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 fork(runtime, afterBoth).cancel();
 
@@ -654,7 +654,7 @@ const waiting = new Effect<void, never, never>(() => {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 fork(runtime, onItsOwnFiber(waiting)).cancel();
 
@@ -708,7 +708,7 @@ function sum(n: number): EffectOutput<number, never> {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 function run(work: (n: number) => EffectOutput<number, never>): string {
 	const endings: string[] = [];
@@ -790,7 +790,7 @@ const greet = new Effect<{ name: string }, string, never>(({ name }) => {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const results: unknown[] = [];
@@ -910,7 +910,7 @@ const last = new Effect<void, void, string>(() => {
 
 const runtime = new Runtime<void>({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const results: unknown[] = [];

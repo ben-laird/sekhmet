@@ -15,7 +15,7 @@ const ANSWER = 42;
 
 Deno.test("a sync effect runtime runs a fiber inside the fork", () => {
 	// Given: a runtime on the sync schedule
-	const runtime = effectRuntime(sync());
+	const runtime = effectRuntime(sync);
 	const results: unknown[] = [];
 
 	// When: a fiber is forked on it, and joined
@@ -31,7 +31,7 @@ Deno.test("a sync effect runtime runs a fiber inside the fork", () => {
 
 Deno.test("a microtask effect runtime runs a fiber on a later microtask", async () => {
 	// Given: a runtime on the microtask schedule
-	const runtime = effectRuntime(microtask());
+	const runtime = effectRuntime(microtask);
 	const results: unknown[] = [];
 
 	// When: a fiber is forked on it, and joined

@@ -13,7 +13,7 @@ Deno.test("untilCanceled runs its cleanup once, when its fiber is canceled", () 
 	// Given: a fiber running untilCanceled, counting its cleanups
 	let cleanups = 0;
 	const fiber = fork(
-		effectRuntime(sync()),
+		effectRuntime(sync),
 		untilCanceled({ onCancel: () => void cleanups++ }),
 	);
 	const beforeCancel = cleanups;

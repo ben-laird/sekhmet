@@ -50,7 +50,7 @@ const DEFAULT_STEP_BUDGET = 1024;
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const fiber = fork(runtime, Success(42));
  *

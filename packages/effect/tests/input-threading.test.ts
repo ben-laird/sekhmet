@@ -64,7 +64,7 @@ function runWith<I, T, E>({
 }): Result<T, fiberError.FiberError<E>> {
 	const runtime = new Runtime<I>({
 		input,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	let settled: Result<T, fiberError.FiberError<E>> | undefined;
 	fork(runtime, effect).join((result) => {
@@ -331,7 +331,7 @@ Deno.test("a joined fiber fits in a chain under any input, and keeps its own", (
 
 	const runtime = new Runtime<void>({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	const fiber = fork(runtime, Success(VALUE));
 	const name = readConfig((config) => config.name);
@@ -435,7 +435,7 @@ Deno.test("a joined fiber's effect takes an annotation, as Success and Failure d
 	// Given: a fiber, and an effect that needs a config
 	const runtime = new Runtime<Config>({
 		input: CONFIG,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	const fiber = fork(
 		runtime,

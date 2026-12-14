@@ -156,7 +156,7 @@ Deno.test("a flaky upstream is retried after doubling backoffs until it answers"
 		policy: POLICY,
 		timers,
 	}).map(freshQuote);
-	const result = fiberToVow(fork(effectRuntime(sync()), quote)).wait();
+	const result = fiberToVow(fork(effectRuntime(sync), quote)).wait();
 	await time.runAllAsync();
 
 	// Then: it answered with the upstream's price on the third attempt
@@ -205,9 +205,9 @@ Deno.test("a client out of attempts falls back to the cached price with mapOr", 
 		policy: POLICY,
 		timers,
 	});
-	const gaveUp = fiberToVow(fork(effectRuntime(sync()), retried)).wait();
+	const gaveUp = fiberToVow(fork(effectRuntime(sync), retried)).wait();
 	const quote = retried.map(freshQuote).mapOr(CACHED, (fresh) => fresh);
-	const fallenBack = fiberToVow(fork(effectRuntime(sync()), quote)).wait();
+	const fallenBack = fiberToVow(fork(effectRuntime(sync), quote)).wait();
 	await time.runAllAsync();
 
 	// Then: bare, the last attempt's failure is the client's
@@ -250,7 +250,7 @@ Deno.test("canceling a client mid-backoff clears its timer and makes no further 
 	const upstream = flakyUpstream({ failures: Number.POSITIVE_INFINITY });
 	const timers: BackoffTimers = { started: 0, cleared: 0 };
 	const client = fork(
-		effectRuntime(sync()),
+		effectRuntime(sync),
 		retrying({ attempt: upstream.fetchPrice, policy: POLICY, timers }),
 	);
 	const result = fiberToVow(client).wait();
@@ -303,7 +303,7 @@ Deno.test("right-nested retry recursion stays stack-safe over thousands of attem
 
 	// When: the client retries until its last attempt answers
 	const client = fork(
-		effectRuntime(sync()),
+		effectRuntime(sync),
 		retrying({ attempt: upstream.fetchPrice, policy: POLICY, timers }),
 	);
 	const result = fiberToVow(client).wait();

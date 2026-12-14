@@ -185,7 +185,7 @@ function forkAndCollect<T, E>(
 } {
 	const runtime = new Runtime<void>({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	const results: Result<T, FiberError<E>>[] = [];
 	const fiber = fork(runtime, effect);

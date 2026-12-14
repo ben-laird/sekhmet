@@ -29,7 +29,7 @@ function forkSync<I, T, E>(
 	return fork(
 		new Runtime({
 			input,
-			config: { scheduler: new Scheduler({ schedule: sync() }) },
+			config: { scheduler: new Scheduler({ schedule: sync }) },
 		}),
 		effect,
 	);

@@ -35,7 +35,7 @@ function runWith<I, T, E>(
 ): fiberError.FiberResult<T, E> {
 	const runtime = new Runtime({
 		input,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	let outcome: fiberError.FiberResult<T, E> | undefined;
 	join(fork(runtime, effect), (result) => {
@@ -53,7 +53,7 @@ function runLater<T, E>(
 ): () => fiberError.FiberResult<T, E> | undefined {
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	let outcome: fiberError.FiberResult<T, E> | undefined;
 	join(fork(runtime, effect), (result) => {

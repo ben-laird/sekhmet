@@ -57,7 +57,7 @@ function transformEffect<I, T, E, U, F>(
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const results: unknown[] = [];
  * join(fork(runtime, doubled), (result) => results.push(result));
@@ -102,7 +102,7 @@ export function map<I, T, E, U>(
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const results: unknown[] = [];
  * join(fork(runtime, safe), (result) => results.push(result));
@@ -176,7 +176,7 @@ export interface ResultArms<T, E, U> {
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const results: unknown[] = [];
  * join(fork(runtime, message), (result) => results.push(result));
@@ -227,7 +227,7 @@ export function mapOrElse<I, T, E, U>(
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const results: unknown[] = [];
  * join(fork(runtime, withCode), (result) => results.push(result));
@@ -277,7 +277,7 @@ export function mapError<I, T, E, F>(
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * fork(runtime, logged);
  * assertEquals(seen, [7]);
@@ -324,7 +324,7 @@ export function inspect<I, T, E>(
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * fork(runtime, logged);
  * assertEquals(seen, ["boom"]);
@@ -382,7 +382,7 @@ export function inspectError<I, T, E>(
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * fork(runtime, logged);
  * assertEquals(seen, [boom]);
@@ -436,7 +436,7 @@ export function inspectException<I, T, E>(
  *
  * const runtime = new Runtime({
  *   input: "21",
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const results: unknown[] = [];
  * join(fork(runtime, parseAndDouble), (result) => results.push(result));
@@ -482,7 +482,7 @@ export function and<I, T, E, U>(
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const results: unknown[] = [];
  * join(fork(runtime, posts), (result) => results.push(result));
@@ -534,7 +534,7 @@ export function andThen<I, T, E, U>(
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const results: unknown[] = [];
  * join(fork(runtime, withFallback), (result) => results.push(result));
@@ -590,7 +590,7 @@ export function or<I, T, E, F>(
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const results: unknown[] = [];
  * join(fork(runtime, withFallback), (result) => results.push(result));

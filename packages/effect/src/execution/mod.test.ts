@@ -22,7 +22,7 @@ import { sync } from "@/src/scheduler/schedules.ts";
 function syncRuntime(): Runtime<void> {
 	return new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 }
 

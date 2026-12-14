@@ -224,7 +224,7 @@ export class Scheduler {
 	 * `Running` or `Scheduled`, the task is enqueued and the active drain will
 	 * pick it up.
 	 *
-	 * On a schedule that calls back synchronously, such as `sync()`, the turns
+	 * On a schedule that calls back synchronously, such as `sync`, the turns
 	 * run before `run` returns, and it throws what their tasks threw once the
 	 * scheduler is `Idle` or `Scheduled`: one throw unchanged, several as one
 	 * `Panic (effect/TasksThrew)`.

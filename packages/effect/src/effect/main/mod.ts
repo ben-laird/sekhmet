@@ -74,7 +74,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 *
 	 * const runtime = new Runtime({
 	 *   input: undefined,
-	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 *   config: { scheduler: new Scheduler({ schedule: sync }) },
 	 * });
 	 * const results: unknown[] = [];
 	 * join(fork(runtime, both), (result) => results.push(result));
@@ -113,7 +113,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 *
 	 * const runtime = new Runtime({
 	 *   input: undefined,
-	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 *   config: { scheduler: new Scheduler({ schedule: sync }) },
 	 * });
 	 * const results: unknown[] = [];
 	 * join(fork(runtime, summary), (result) => results.push(result));
@@ -158,7 +158,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 *
 	 * const runtime = new Runtime({
 	 *   input: { name: "Ada" },
-	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 *   config: { scheduler: new Scheduler({ schedule: sync }) },
 	 * });
 	 * const results: unknown[] = [];
 	 * join(fork(runtime, greetUser), (result) => results.push(result));
@@ -201,7 +201,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 *
 	 * const runtime = new Runtime({
 	 *   input: undefined,
-	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 *   config: { scheduler: new Scheduler({ schedule: sync }) },
 	 * });
 	 * const results: unknown[] = [];
 	 * join(fork(runtime, greetAda), (result) => results.push(result));
@@ -241,7 +241,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 *
 	 * const runtime = new Runtime({
 	 *   input: "21",
-	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 *   config: { scheduler: new Scheduler({ schedule: sync }) },
 	 * });
 	 * const results: unknown[] = [];
 	 * join(fork(runtime, parseAndDouble), (result) => results.push(result));
@@ -281,7 +281,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 *
 	 * const runtime = new Runtime({
 	 *   input: undefined,
-	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 *   config: { scheduler: new Scheduler({ schedule: sync }) },
 	 * });
 	 * const results: unknown[] = [];
 	 * join(fork(runtime, posts), (result) => results.push(result));
@@ -315,7 +315,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 *
 	 * const runtime = new Runtime({
 	 *   input: undefined,
-	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 *   config: { scheduler: new Scheduler({ schedule: sync }) },
 	 * });
 	 * fork(runtime, logged);
 	 * assertEquals(seen, [7]);
@@ -346,7 +346,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 *
 	 * const runtime = new Runtime({
 	 *   input: undefined,
-	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 *   config: { scheduler: new Scheduler({ schedule: sync }) },
 	 * });
 	 * fork(runtime, logged);
 	 * assertEquals(seen, ["boom"]);
@@ -381,7 +381,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 *
 	 * const runtime = new Runtime({
 	 *   input: undefined,
-	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 *   config: { scheduler: new Scheduler({ schedule: sync }) },
 	 * });
 	 * fork(runtime, logged);
 	 * assertEquals(seen, [boom]);
@@ -411,7 +411,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 *
 	 * const runtime = new Runtime({
 	 *   input: undefined,
-	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 *   config: { scheduler: new Scheduler({ schedule: sync }) },
 	 * });
 	 * const results: unknown[] = [];
 	 * join(fork(runtime, doubled), (result) => results.push(result));
@@ -443,7 +443,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 *
 	 * const runtime = new Runtime({
 	 *   input: undefined,
-	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 *   config: { scheduler: new Scheduler({ schedule: sync }) },
 	 * });
 	 * const results: unknown[] = [];
 	 * join(fork(runtime, withCode), (result) => results.push(result));
@@ -476,7 +476,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 *
 	 * const runtime = new Runtime({
 	 *   input: undefined,
-	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 *   config: { scheduler: new Scheduler({ schedule: sync }) },
 	 * });
 	 * const results: unknown[] = [];
 	 * join(fork(runtime, safe), (result) => results.push(result));
@@ -511,7 +511,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 *
 	 * const runtime = new Runtime({
 	 *   input: undefined,
-	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 *   config: { scheduler: new Scheduler({ schedule: sync }) },
 	 * });
 	 * const results: unknown[] = [];
 	 * join(fork(runtime, message), (result) => results.push(result));
@@ -552,7 +552,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 *
 	 * const runtime = new Runtime({
 	 *   input: undefined,
-	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 *   config: { scheduler: new Scheduler({ schedule: sync }) },
 	 * });
 	 * const results: unknown[] = [];
 	 * join(fork(runtime, withFallback), (result) => results.push(result));
@@ -593,7 +593,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
 	 *
 	 * const runtime = new Runtime({
 	 *   input: undefined,
-	 *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+	 *   config: { scheduler: new Scheduler({ schedule: sync }) },
 	 * });
 	 * const results: unknown[] = [];
 	 * join(fork(runtime, withFallback), (result) => results.push(result));
@@ -630,7 +630,7 @@ export class Effect<in I, out T, out E> extends mini.Effect<I, T, E> {
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const results: unknown[] = [];
  * join(fork(runtime, Failure("something went wrong")), (result) => results.push(result));
@@ -663,7 +663,7 @@ export function Failure<T = never, E = unknown, I = unknown>(
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const results: unknown[] = [];
  * join(fork(runtime, Success(42)), (result) => results.push(result));
@@ -700,7 +700,7 @@ export function Success<T = unknown, E = never, I = unknown>(
  *
  * const runtime = new Runtime<Deps>({
  *   input: { name: "Ada" },
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const results: unknown[] = [];
  * join(fork(runtime, greet), (result) => results.push(result));

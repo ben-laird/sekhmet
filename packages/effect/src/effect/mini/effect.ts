@@ -72,7 +72,7 @@ export class Effect<in I, out T, out E> extends Struct<EffectFn<I, T, E>> {}
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const results: unknown[] = [];
  * join(fork(runtime, Success(42)), (result) => results.push(result));
@@ -107,7 +107,7 @@ export function Success<T = unknown, E = never, I = unknown>(
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const results: unknown[] = [];
  * join(fork(runtime, Failure("something went wrong")), (result) => results.push(result));

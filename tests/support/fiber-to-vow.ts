@@ -25,7 +25,7 @@ import { type Vow, vowWithResolver } from "@sekhmet/vow";
  *
  * @example
  * ```ts ignore
- * const fiber = fork(effectRuntime(sync()), Success(42));
+ * const fiber = fork(effectRuntime(sync), Success(42));
  *
  * assertEquals(
  * 	fiberToVow(fiber).poll().expectReady("a sync fiber should be done"),
