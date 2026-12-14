@@ -249,11 +249,8 @@ function recompute<T>(cell: MemoCell<T>): Outcome<T> {
 					frame: { run, owner: undefined, ownerWork: undefined, inMemo: true },
 					run: () => cell.compute(previousValue(previous)),
 				});
-				const kept =
-					previous !== undefined &&
-					isOk(previous) &&
-					cell.equals(unwrap(previous), next);
-				return kept ? previous : Ok(next);
+				if (previous === undefined || !isOk(previous)) return Ok(next);
+				return cell.equals(unwrap(previous), next) ? previous : Ok(next);
 			},
 		});
 	} finally {
