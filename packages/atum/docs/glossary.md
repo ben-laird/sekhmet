@@ -112,7 +112,8 @@ says why each term is shaped the way it is.
 - **Root** (`root({ realm, run })`, `Root<T>`): a new owner with no
   parent, run untracked.
 - **Effect end** (`EffectEnd`, `@sekhmet/atum/effect-end`): how an effect
-  ended, dispatched once on its `ended` signal: `Disposed()` (its lifetime
+  ended, dispatched once on its `ended` signal (a `@sekhmet/dispatch`
+  `DispatchSignal<EffectEnd>`): `Disposed()` (its lifetime
   ended) or `Panicked(payload)` (its body panicked; its siblings keep
   running).
 
