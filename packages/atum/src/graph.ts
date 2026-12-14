@@ -8,19 +8,17 @@
  * @module
  */
 
-import { None, type Option, Some } from "@sekhmet/enum/option";
+import { None, Some } from "@sekhmet/enum/option";
 import { expectReady } from "@sekhmet/enum/poll/mini";
-import {
-	isOk,
-	isPanicked,
-	Ok,
-	type Outcome,
-	Panicked,
-	unwrap,
-	unwrapPanicked,
-} from "@sekhmet/panic/outcome/mini";
+import { unwrapPanicked } from "@sekhmet/panic/outcome/mini";
 import { poll } from "@sekhmet/vow/mini";
-import type { Cell, Computation, MemoCell, SignalCell } from "./cell.ts";
+import type {
+	Cell,
+	Computation,
+	MemoCell,
+	Settled,
+	SignalCell,
+} from "./cell.ts";
 import { abandonRun, beginRun, endRun, journalMemo, track } from "./edges.ts";
 import { circularMemo, writeInMemo } from "./issues.ts";
 import { type RealmState, within } from "./realm.ts";
@@ -98,7 +96,10 @@ export function peek<T>(cell: SignalCell<T> | MemoCell<T>): T {
 	if (cell.kind === "signal") return cell.value;
 	// A compute that reads a memo still validating below it closes a cycle
 	if (cell.validating) circularMemo();
-	return unwrap(refresh(cell));
+	const settled = refresh(cell);
+	if (settled.kind === "Ok") return settled.value;
+	// Rethrown unchanged, as an Outcome's unwrap resumes it: it was reported already
+	throw settled.payload;
 }
 
 /**
@@ -159,7 +160,7 @@ function refreshCell(cell: Cell): void {
  * returns the cache, and the outer one decides. Once it settles, each edge
  * read from it while it was on the stack takes its final version.
  */
-function refresh<T>(cell: MemoCell<T>): Outcome<T> {
+function refresh<T>(cell: MemoCell<T>): Settled<T> {
 	if (cell.computing) circularMemo();
 	const { computation, realm } = cell;
 	const { cache } = cell;
@@ -199,7 +200,7 @@ function validate(cell: MemoCell<unknown>): boolean {
 }
 
 /** The slow half of {@linkcode refresh}: the memo may change. */
-function revalidate<T>(cell: MemoCell<T>): Outcome<T> {
+function revalidate<T>(cell: MemoCell<T>): Settled<T> {
 	const { computation, realm } = cell;
 	const { cache } = cell;
 	// What follows may change the memo, so a transaction must be able to put it back
@@ -234,25 +235,30 @@ function revalidate<T>(cell: MemoCell<T>): Outcome<T> {
  * value after a panic included. A throw past the boundary (a hook that
  * threw) leaves the memo `Dirty` with no cache, so the next read recomputes.
  */
-function recompute<T>(cell: MemoCell<T>): Outcome<T> {
+function recompute<T>(cell: MemoCell<T>): Settled<T> {
 	const { computation, realm } = cell;
 	const run = beginRun(computation);
 	const previous = cell.cache;
 	cell.computing = true;
-	let settled: Outcome<T> | undefined;
+	let settled: Settled<T> | undefined;
 	try {
-		settled = attempt({
-			state: realm,
-			work: () => {
-				const next = within({
-					state: realm,
-					frame: { run, owner: undefined, ownerWork: undefined, inMemo: true },
-					run: () => cell.compute(previousValue(previous)),
-				});
-				if (previous === undefined || !isOk(previous)) return Ok(next);
-				return cell.equals(unwrap(previous), next) ? previous : Ok(next);
-			},
-		});
+		try {
+			const next = within({
+				state: realm,
+				frame: { run, owner: undefined, ownerWork: undefined, inMemo: true },
+				run: () => {
+					if (previous?.kind !== "Ok") return cell.compute(None());
+					return cell.compute(Some(previous.value));
+				},
+			});
+			if (previous?.kind === "Ok" && cell.equals(previous.value, next)) {
+				settled = previous;
+			} else {
+				settled = { kind: "Ok", value: next };
+			}
+		} catch (thrown: unknown) {
+			settled = { kind: "Panicked", payload: caught({ state: realm, thrown }) };
+		}
 	} finally {
 		cell.computing = false;
 		// A cached panic stands on what the compute read before it threw, as a value does
@@ -269,51 +275,39 @@ function recompute<T>(cell: MemoCell<T>): Outcome<T> {
 	return settled;
 }
 
-/** What a compute is handed: the last value, or `None` first and after a panic. */
-function previousValue<T>(previous: Outcome<T> | undefined): Option<T> {
-	if (previous === undefined || !isOk(previous)) return None<T>();
-	return Some(unwrap(previous));
-}
-
 /**
- * Whether a recompute kept the cache: the very outcome (an equal value
+ * Whether a recompute kept the cache: the very record (an equal value
  * keeps it), or a panic with the very payload already cached.
  */
 function unchanged({
 	previous,
 	next,
 }: {
-	readonly previous: Outcome<unknown>;
-	readonly next: Outcome<unknown>;
+	readonly previous: Settled<unknown>;
+	readonly next: Settled<unknown>;
 }): boolean {
 	if (previous === next) return true;
-	if (!isPanicked(previous) || !isPanicked(next)) return false;
-	return unwrapPanicked(previous) === unwrapPanicked(next);
+	if (previous.kind !== "Panicked" || next.kind !== "Panicked") return false;
+	return previous.payload === next.payload;
 }
 
 /**
- * Runs `work`, settling a throw as `Panicked` through the realm's
- * boundary, which reports it once, by identity (a panic a source's memo
- * already reported isn't reported again), and wraps a foreign throw in a
- * `Panic`. The boundary is entered only on a throw, so a compute that
- * returns pays for no `Vow`.
+ * Settles what a compute threw through the realm's boundary, which reports
+ * it once, by identity (a panic a source's memo already reported isn't
+ * reported again), and wraps a foreign throw in a `Panic`. The boundary is
+ * entered only on a throw, so a compute that returns pays for no `Vow`.
  */
-function attempt<T>({
+function caught({
 	state,
-	work,
+	thrown,
 }: {
 	readonly state: RealmState;
-	readonly work: () => Outcome<T>;
-}): Outcome<T> {
-	try {
-		return work();
-	} catch (thrown: unknown) {
-		const caught = state.panics.catchUnwind((): never => {
-			throw thrown;
-		});
-		const payload = unwrapPanicked(
-			expectReady(poll(caught), "a rethrow settles at once"),
-		);
-		return Panicked(payload);
-	}
+	readonly thrown: unknown;
+}): unknown {
+	const settled = state.panics.catchUnwind((): never => {
+		throw thrown;
+	});
+	return unwrapPanicked(
+		expectReady(poll(settled), "a rethrow settles at once"),
+	);
 }

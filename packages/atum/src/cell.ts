@@ -8,7 +8,6 @@
 
 import type { Option } from "@sekhmet/enum/option";
 import type { Receiver, Sender, Subscription } from "@sekhmet/nun";
-import type { Outcome } from "@sekhmet/panic/outcome/mini";
 import type { RealmState } from "./realm.ts";
 
 /**
@@ -53,6 +52,17 @@ export interface SignalCell<T> {
 }
 
 /**
+ * What a memo's compute settled: an `Outcome`'s two variants as a plain
+ * record, read on every cached read with one property check and no call.
+ *
+ * @template T The type of the value
+ */
+export type Settled<T> =
+	| { readonly kind: "Ok"; readonly value: T }
+	| { readonly kind: "Panicked"; readonly payload: unknown };
+// {}
+
+/**
  * A derived cell: its cached outcome (a value, or the panic its compute
  * threw), a version that ticks when a recompute changes it, and the
  * computation that reads its sources.
@@ -65,11 +75,11 @@ export interface MemoCell<T> {
 	/** The realm it belongs to. */
 	readonly realm: RealmState;
 	/**
-	 * What the last compute settled: `Ok` of its value, or `Panicked` of the
-	 * panic it threw, reported once; `undefined` before the first compute,
-	 * and after a throw that escaped the realm's boundary.
+	 * What the last compute settled: `Ok` with its value, or `Panicked` with
+	 * the panic it threw, reported once; `undefined` before the first
+	 * compute, and after a throw that escaped the realm's boundary.
 	 */
-	cache: Outcome<T> | undefined;
+	cache: Settled<T> | undefined;
 	/** Ticks each time a recompute changes the outcome. */
 	version: number;
 	/** Its sources, color and attachment. */

@@ -564,13 +564,14 @@ public API (all eight of its scenarios failed before the change), and
 
 ### P27. A memo caches an `Outcome`, and a cached panic rethrows the same `Panic` (for the owner to confirm)
 
-A memo's cache is a mini `Outcome<T>` (`src/cell.ts`): `Ok(value)`, or
-`Panicked(payload)` when its compute threw. A throw from the compute, or
-from its `equals`, is routed through the realm's panic boundary
-(`attempt` in `src/graph.ts`), which reports it once and wraps a foreign
-throw in a `Panic (Foreign)` whose `cause` is the thrown value; the memo
-caches that payload, goes `Clean`, and every read rethrows that very
-object (`unwrap`, which resumes it unchanged). So:
+A memo's cache is a `Settled<T>` (`src/cell.ts`), an `Outcome`'s two
+variants as a plain record: `{ kind: "Ok", value }`, or
+`{ kind: "Panicked", payload }` when its compute threw. A throw from the
+compute, or from its `equals`, is routed through the realm's panic
+boundary (`caught` in `src/graph.ts`), which reports it once and wraps a
+foreign throw in a `Panic (Foreign)` whose `cause` is the thrown value;
+the memo caches that payload, goes `Clean`, and every read rethrows that
+very object unchanged, as an `Outcome`'s `unwrap` would. So:
 
 - **Reported once.** The realm's runtime reports by identity: the memo's
   boundary is the innermost and reports the panic as the compute throws;
@@ -590,6 +591,20 @@ rule 3 forbids catching without reporting; and the readers served from the
 cache are not the caller the compute threw to, the case rule 2 gives a
 boundary to. The boundary is entered only on a throw (a `catch` that
 rethrows into `catchUnwind`), so a compute that returns pays no `Vow`.
+
+What it costs a memo that never throws (fixed after review, 2026-12-13).
+As first built, the cache was a mini `Outcome` class, read with its
+`unwrap` and built with `Ok` through a closure per recompute: a cached
+`peek()` went from 2.9 ns to 28.3 ns, a detached chain of 50 memos from
+10.6 to 19.0 µs per update, and the same chain under an effect from 75 to
+83–86 µs. The plain record is read with one property check and built
+inline. Measured with the review's probes (2026-12-13, same machine,
+two runs each, the chains a median of five, base `cde5d2a8`): a cached `peek()` 3.4 ns (base
+2.9), the detached chain 11.7–12.3 µs (base 10.6–10.8), the chain under
+an effect 78–81 µs (base 75). What remains is the cycle guard (P32): the
+`validating` check on each read, and the flag and `try`/`finally` around
+each validation and slow refresh. The phase 6 benchmark decides whether
+it needs more.
 
 The alternative to resuming the same `Panic` was a new panic per read,
 wrapping the cached one: each would be a new identity, reported again by
@@ -649,6 +664,38 @@ escapes the memo's boundary. A later read, an effect's or anyone's, meets
 the cached panic with no recompute and no report. A first compute that
 throws, at the `eagerMemo` call, is cached and reported the same way, then
 rethrown to the caller, disposing the memo, as P26 had it.
+
+### P32. A cycle's panic is computed once per change (fixed after review, 2026-12-13)
+
+As first built, a memo that read itself, or two memos in a cycle, cached
+the `atum/CircularMemo` panic but kept the edge its circular read made (a
+read is tracked even when it throws, P8, and P30 keeps a panicking run's
+reads). The next validation walked that edge back into the memo, refresh
+into validation into refresh, until the stack overflowed, each frame
+recomputing and reporting: 2,513 computes and reports for one read of a
+self-reading memo after an unrelated write, where base computed once.
+`src/memo.test.ts` pins both cases and failed before the fix.
+
+Now a memo marks itself `validating` while it pulls its sources (its
+`computing` flag already covered its compute), and:
+
+- **Validation that reaches it again returns its cache,** and the outer
+  refresh decides: nothing in a cycle changed unless something outside it
+  did.
+- **A compute that reads it while it validates is a cycle,** and panics
+  with `atum/CircularMemo`, as a read while it computes always did, rather
+  than computing from a cache about to change.
+- **An edge read from it mid-refresh takes its settled version** (the
+  memo's `cycle` list, given its version as its refresh ends): read while
+  it computed or validated, the edge saw a version about to move on, and
+  would count as changed forever. So the cycle's edges stay, and a change
+  to a source the cycle read (the flag that makes it a cycle) recomputes
+  it and lets it recover, while an unrelated write computes nothing.
+
+The alternative, never tracking a read that raised `atum/CircularMemo`,
+fixes the self-read but leaves the second memo of a two-memo cycle with no
+edge to the first, so it would serve its panic forever after the cycle
+broke.
 
 ### Lazy memos, transactions and stores
 
