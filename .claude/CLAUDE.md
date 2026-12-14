@@ -46,7 +46,7 @@ CI_AI=true deno task ci
 #   spellings in every .ts and .md file, .claude/ docs included
 #   (american-english),
 #   README/JSDoc import specifiers, no module-level mutable
-#   state in schema and nun source, no todo from @sekhmet/workflow in package
+#   state in atum, nun, schema, seshat and thoth source, no todo from @sekhmet/workflow in package
 #   source, no `as` cast in package source beyond the ones
 #   scripts/ci/src/readiness/as-casts.ts lists (as-casts) (known failures: scripts/ci/src/readiness/allowlisted.ts;
 #   after a migration, `deno task readiness:ratchet` drops fixed entries)
