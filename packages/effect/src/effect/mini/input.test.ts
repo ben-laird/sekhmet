@@ -39,7 +39,7 @@ function runWith<I, T, E>({
 }): fiberError.FiberResult<T, E>[] {
 	const runtime = new Runtime({
 		input,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	const results: fiberError.FiberResult<T, E>[] = [];
 	join(fork(runtime, effect), (result) => void results.push(result));

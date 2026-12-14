@@ -73,7 +73,7 @@ function endings({
 function syncRuntime(): Runtime<void> {
 	return new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 }
 
@@ -178,7 +178,7 @@ async function firstToEnd({
 	const runtime = new Runtime<void>({
 		input: undefined,
 		config: {
-			scheduler: new Scheduler({ schedule: microtask() }),
+			scheduler: new Scheduler({ schedule: microtask }),
 			fiberConfig: { stepBudget },
 		},
 	});

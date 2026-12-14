@@ -21,7 +21,7 @@ Deno.test("fiberToVow resolves at once with a completed fiber's success or failu
 	/** What the failing fiber fails with. */
 	const NOT_FOUND = "not found";
 
-	const runtime = effectRuntime(sync());
+	const runtime = effectRuntime(sync);
 
 	// When: a fiber that succeeds and one that fails are turned into vows
 	const succeeded = fiberToVow(fork(runtime, Success(ANSWER)));
@@ -44,7 +44,7 @@ Deno.test("fiberToVow resolves at once with a completed fiber's success or failu
 Deno.test("fiberToVow stays pending while the fiber runs, and resolves when it is canceled", () => {
 	// Given: a fiber that runs until canceled
 	const fiber = fork(
-		effectRuntime(sync()),
+		effectRuntime(sync),
 		untilCanceled({ onCancel: () => undefined }),
 	);
 

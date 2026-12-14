@@ -1,5 +1,7 @@
 /**
- * Factory functions that produce common {@linkcode ScheduleFn} implementations.
+ * The built-in {@linkcode ScheduleFn}s: `sync` and `microtask`, which take no
+ * options, are schedules themselves; `macrotask`, `adaptive`, `throttled` and
+ * `batched` are factories that build one from their options.
  *
  * @module
  */
@@ -7,8 +9,8 @@
 import type { ScheduleFn } from "./scheduler.ts";
 
 /**
- * Returns a {@linkcode ScheduleFn} that calls `runStep` synchronously and
- * immediately. Each turn executes within the same call stack frame as the
+ * The {@linkcode ScheduleFn} that calls `runStep` synchronously and
+ * immediately. It is a schedule, not a factory: pass `sync` itself. Each turn executes within the same call stack frame as the
  * dispatch. Combined with the trampoline in {@linkcode Scheduler}, this is
  * safe from stack overflow regardless of queue depth.
  *
@@ -17,20 +19,20 @@ import type { ScheduleFn } from "./scheduler.ts";
  * import { assertEquals } from "@std/assert";
  * import { Scheduler, sync } from "@sekhmet/effect/scheduler";
  *
- * const scheduler = new Scheduler({ schedule: sync() });
+ * const scheduler = new Scheduler({ schedule: sync });
  *
  * const ran: number[] = [];
  * scheduler.run(() => ran.push(1));
  * assertEquals(ran, [1]); // ran before run() returned
  * ```
  */
-export function sync(): ScheduleFn {
-	return (runStep) => runStep();
-}
+export const sync: ScheduleFn = Object.freeze<ScheduleFn>((runStep) => {
+	runStep();
+});
 
 /**
- * Returns a {@linkcode ScheduleFn} that dispatches each turn via
- * `queueMicrotask`. Yields to the microtask queue between turns, allowing
+ * The {@linkcode ScheduleFn} that dispatches each turn via `queueMicrotask`.
+ * It is a schedule, not a factory: pass `microtask` itself. Yields to the microtask queue between turns, allowing
  * Promise callbacks and other microtasks to interleave with scheduler work.
  *
  * @example
@@ -38,7 +40,7 @@ export function sync(): ScheduleFn {
  * import { assertEquals } from "@std/assert";
  * import { Scheduler, microtask } from "@sekhmet/effect/scheduler";
  *
- * const scheduler = new Scheduler({ schedule: microtask() });
+ * const scheduler = new Scheduler({ schedule: microtask });
  *
  * const ran: number[] = [];
  * scheduler.run(() => ran.push(1));
@@ -47,9 +49,9 @@ export function sync(): ScheduleFn {
  * assertEquals(ran, [1]);
  * ```
  */
-export function microtask(): ScheduleFn {
-	return (runStep) => queueMicrotask(runStep);
-}
+export const microtask: ScheduleFn = Object.freeze<ScheduleFn>((runStep) => {
+	queueMicrotask(runStep);
+});
 
 /**
  * Options for {@linkcode macrotask}.

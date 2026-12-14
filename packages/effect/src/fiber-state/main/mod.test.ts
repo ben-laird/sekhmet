@@ -157,7 +157,7 @@ function waitingFiber(): miniFiber.Fiber<void, number, string> {
 	return miniFiber.fork(
 		new Runtime<void>({
 			input: undefined,
-			config: { scheduler: new Scheduler({ schedule: sync() }) },
+			config: { scheduler: new Scheduler({ schedule: sync }) },
 		}),
 		new Effect<void, number, string>(() => Async(() => () => {})),
 	);

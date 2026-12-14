@@ -61,7 +61,7 @@ export type JoinedEffect<T, E, WaiterI = unknown> = Effect<
  *
  * const runtime = new Runtime({
  * 	input: undefined,
- * 	config: { scheduler: new Scheduler({ schedule: sync() }) },
+ * 	config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const results: unknown[] = [];
  * fork(runtime, both).join((result) => results.push(result));
@@ -109,7 +109,7 @@ export function zip<I, T, E, U>(
  *
  * const runtime = new Runtime({
  *   input: undefined,
- *   config: { scheduler: new Scheduler({ schedule: sync() }) },
+ *   config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const results: unknown[] = [];
  * fork(runtime, summary).join((result) => results.push(result));
@@ -148,7 +148,7 @@ export function zipWith<I, T, E, U, V>(
  *
  * const runtime = new Runtime({
  * 	input: undefined,
- * 	config: { scheduler: new Scheduler({ schedule: sync() }) },
+ * 	config: { scheduler: new Scheduler({ schedule: sync }) },
  * });
  * const fiber = fork(runtime, Failure("offline"));
  * // An effect that waits for the fiber and reads the main FiberError

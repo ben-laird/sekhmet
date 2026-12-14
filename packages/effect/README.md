@@ -42,7 +42,7 @@ const effect = Success(20)
 // Choose where it runs: a synchronous scheduler runs it to completion now
 const runtime = new Runtime({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 // Run it on a fiber and read the result
@@ -89,7 +89,7 @@ import { Ok } from "@sekhmet/enum/result/mini";
 
 const runtime = new Runtime({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const results: unknown[] = [];

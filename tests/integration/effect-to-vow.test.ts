@@ -49,8 +49,8 @@ const REFUSAL = `refused: ${EMPTY_CART}`;
 
 /** Each schedule a fiber can run on. */
 const SCHEDULES: Record<ScheduleName, () => ScheduleFn> = {
-	sync,
-	microtask,
+	sync: () => sync,
+	microtask: () => microtask,
 	macrotask: () => macrotask(),
 };
 

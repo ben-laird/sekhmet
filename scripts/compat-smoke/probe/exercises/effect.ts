@@ -19,7 +19,7 @@ import { expectEqual } from "../check.ts";
 export async function exercise(): Promise<void> {
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 
 	const main: unknown[] = [];
@@ -51,7 +51,7 @@ export async function exercise(): Promise<void> {
 
 	const asyncRuntime = new RootRuntime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: microtask() }) },
+		config: { scheduler: new Scheduler({ schedule: microtask }) },
 	});
 	const zipped = await new Promise<unknown>((resolve) => {
 		fork(asyncRuntime, zip(Success("Ada"), Success(36))).join((result) =>

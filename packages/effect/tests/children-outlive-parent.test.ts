@@ -137,7 +137,7 @@ Deno.test("canceling a parent leaves the child it forked running", () => {
 	const childResults: Result<string, FiberError<never>>[] = [];
 	const runtime = new Runtime<void>({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	const parent = fork(
 		runtime,

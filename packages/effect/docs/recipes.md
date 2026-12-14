@@ -22,7 +22,7 @@ function run<T, E>(
 ): Promise<Result<T, FiberError<E>>> {
 	const runtime = new Runtime({
 		input: undefined,
-		config: { scheduler: new Scheduler({ schedule: sync() }) },
+		config: { scheduler: new Scheduler({ schedule: sync }) },
 	});
 	return new Promise((resolve) => fork(runtime, effect).join(resolve));
 }
@@ -72,7 +72,7 @@ function fromPromise<T>(start: () => Promise<T>): Effect<void, T, unknown> {
 
 const runtime = new Runtime({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 const run = <T>(effect: Effect<void, T, unknown>) =>
 	new Promise<Result<T, fiberError.FiberError<unknown>>>((resolve) =>
@@ -129,7 +129,7 @@ const sleep = (ms: number) =>
 
 const runtime = new Runtime({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const fiber = fork(runtime, sleep(10_000));
@@ -176,7 +176,7 @@ const after = <T>(ms: number, value: T) =>
 
 const runtime = new Runtime({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 const run = <T>(effect: Effect<void, T, string>) =>
 	new Promise<Result<T, FiberError<string>>>((resolve) =>
@@ -233,7 +233,7 @@ const timestamp = ask<Deps>().map((deps) => {
 
 const testRuntime = new Runtime<Deps>({
 	input: { now: () => 0 },
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const results: unknown[] = [];
@@ -272,7 +272,7 @@ const greet = ask<Deps>().map(({ now, name }) => `${name} at ${now()}`);
 
 const runtime = new Runtime<App>({
 	input: { deps: { now: () => 1, name: "Ada" } },
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const results: unknown[] = [];
@@ -317,7 +317,7 @@ import { Ok } from "@sekhmet/enum/result";
 
 const runtime = new Runtime({
 	input: undefined,
-	config: { scheduler: new Scheduler({ schedule: sync() }) },
+	config: { scheduler: new Scheduler({ schedule: sync }) },
 });
 
 const results: unknown[] = [];
