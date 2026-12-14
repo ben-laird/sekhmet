@@ -23,8 +23,8 @@ needs.
   nothing until read, caches the result, and recomputes only when a source
   changed.
 - An **effect** runs a side effect, again whenever something it read
-  changed: **once per change**, and never seeing half of one (an effect
-  nested in another effect's run is the one exception; see "Not yet").
+  changed: **once per change**, never seeing half of one, and after the
+  effect that owns it, if one change reaches both.
 - A **realm** is one reactive world. It knows which computation is reading
   now, so `a.get()` subscribes with no module-level state.
 - A **transaction** makes writes tentative: reads see them, effects wait,
@@ -255,14 +255,9 @@ Misuse panics with an issue as the cause:
 
 ## Not yet
 
-Later phases of #342: `eagerMemo`, a memo that caches a panic, nested-owner
-ordering, the bridges between streams and state (`hold`, `changes`), and a
-benchmark. Until then:
+Later phases of #342: `eagerMemo`, a memo that caches a panic, the bridges
+between streams and state (`hold`, `changes`), and a benchmark. Until then:
 
-- **Nested effects.** An effect made inside another effect's run, queued in
-  the same pass as its parent, can run once before the parent's re-run
-  disposes it, so it may see a change its parent would have stopped it
-  seeing.
 - **Cross-realm reads.** A computation that reads another realm's signal or
   memo doesn't track it, and nothing tells you: keep one graph in one
   realm.

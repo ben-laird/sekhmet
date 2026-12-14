@@ -113,11 +113,11 @@ assertEquals(pairs, ["10,100", "20,200"]);
 Values never travel through nun. They stay in the cells, and a computation
 reads them only after every mark has landed, so it can't see half a change.
 
-One gap is left until owners order the flush (a later phase): an effect made
-inside another effect's run, queued in the same pass as its parent, can run
-once before the parent's re-run disposes it. Nothing it reads is
-half-updated, but it may run for a change its parent would have stopped it
-seeing.
+The same holds between an effect and the effects it owns. An effect made
+inside another's run belongs to that run, and the owner's next run disposes
+it. When one change reaches both, the owner runs first, so the child never
+runs on a change its owner is about to replace it for: a greeting owned by a
+session effect never greets the name a logout just cleared.
 
 ## Why the pull asks in order
 
@@ -184,6 +184,13 @@ transaction to commit, then run in passes: an effect that writes a signal marks 
 effects, which run in the next pass. A pass that never empties (an effect
 writing a signal it reads, without converging) is a runaway loop, and a
 flush panics with `atum/RunawayFlush` after 100 passes.
+
+Owners run first. Before an effect runs, every effect above it in its
+chain of owners that is queued runs, outermost first, whether it was
+queued in the same pass or marked by an effect earlier in that pass. An
+owner's re-run disposes the effects its last run made, so a child it
+replaces never runs; one it keeps (an owner that turned out `Clean`, or a
+child it didn't make again) runs after it.
 
 A realm can defer its flushes: `realm({ panics, scheduleFlush })` hands
 each flush to `scheduleFlush`, for example `queueMicrotask`, instead of

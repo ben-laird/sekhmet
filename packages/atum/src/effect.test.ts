@@ -1,6 +1,6 @@
 /**
  * `effect`: a side effect that runs once per change and never sees half of
- * one (effects nested in another's run are ordered in a later phase). A diamond runs it once with a consistent pair, `batch` gives one run
+ * one (an effect nested in another's run waits for its owner's re-run). A diamond runs it once with a consistent pair, `batch` gives one run
  * for two writes, an effect's own write converges, a runaway loop panics
  * at the flush's pass limit, and a panicking effect ends `Panicked` while
  * its siblings keep running.

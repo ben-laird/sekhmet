@@ -59,7 +59,12 @@ export function root<T>({
 	});
 	const value = within({
 		state,
-		frame: { run: undefined, owner: lifetime, inMemo: state.frame.inMemo },
+		frame: {
+			run: undefined,
+			owner: lifetime,
+			ownerWork: undefined,
+			inMemo: state.frame.inMemo,
+		},
 		run: () => run(lifetime),
 	});
 	return { value, lifetime };

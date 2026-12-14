@@ -94,6 +94,9 @@ says why each term is shaped the way it is.
 - **Owner**: the lifetime that owns an effect made now: a `root`'s, or the
   run of the effect it was made in. Ending an owner disposes what it owns.
   An effect made with no owner is a panic (`atum/Unowned`).
+- **Owners first**: the flush's order. Before an effect runs, every queued
+  effect that owns it runs, outermost first, so a child never runs on a
+  change its owner's re-run replaces (and disposes) it for.
 - **Root** (`root({ realm, run })`, `Root<T>`): a new owner with no
   parent, run untracked.
 - **Effect end** (`EffectEnd`, `@sekhmet/atum/effect-end`): how an effect

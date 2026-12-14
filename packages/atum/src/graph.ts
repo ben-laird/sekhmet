@@ -181,7 +181,7 @@ function recompute<T>(cell: MemoCell<T>): { readonly value: T } {
 	try {
 		const next = within({
 			state: realm,
-			frame: { run, owner: undefined, inMemo: true },
+			frame: { run, owner: undefined, ownerWork: undefined, inMemo: true },
 			run: () => {
 				return cell.compute(
 					previous === undefined ? None<T>() : Some(previous.value),

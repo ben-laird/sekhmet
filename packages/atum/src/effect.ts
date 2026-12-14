@@ -63,9 +63,10 @@ export interface Effect {
  * - **Once per change.** However many of its sources a write reaches, the
  *   effect is queued once, and runs once the write returns (or, inside a
  *   transaction such as a `batch`, once the outermost commits), after every
- *   memo it reads is consistent: it never sees half of a change. The
- *   exception is an effect made in another's run: queued in the same pass
- *   as its parent, it may run once before the parent's re-run disposes it.
+ *   memo it reads is consistent: it never sees half of a change.
+ * - **Owners first.** An effect made in another's run never runs while that
+ *   owner is queued: the owner runs first, and its re-run disposes the
+ *   child, so a child never runs on a change its owner replaces it for.
  * - **Its first run holds the flush.** Writes it makes flush once, when
  *   `effect` returns. Made inside an open transaction, it runs at once as
  *   part of it, seeing its tentative values, and a rollback disposes it.
@@ -100,7 +101,7 @@ export interface Effect {
  */
 export function effect({ realm, run }: EffectOptions): Effect {
 	const state = stateOf(realm);
-	const owner = state.frame.owner;
+	const { owner, ownerWork } = state.frame;
 	if (owner === undefined) unowned();
 	const lifetime: Lifetime = owner.child({ value: undefined });
 	const ended = new DispatchController<EffectEnd>({ panics: state.panics });
@@ -162,7 +163,12 @@ export function effect({ realm, run }: EffectOptions): Effect {
 		try {
 			within({
 				state,
-				frame: { run: tracking, owner: owned, inMemo: false },
+				frame: {
+					run: tracking,
+					owner: owned,
+					ownerWork: work,
+					inMemo: false,
+				},
 				run: () => {
 					run({ onCleanup: (cleanup) => void owned.defer(() => cleanup()) });
 				},
@@ -193,6 +199,8 @@ export function effect({ realm, run }: EffectOptions): Effect {
 			queued = false;
 			rearm(computation);
 		},
+		owner: ownerWork,
+		isQueued: () => queued,
 	};
 
 	lifetime.ending.whenDispatched(() => void finish(Disposed()));

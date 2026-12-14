@@ -12,7 +12,7 @@ import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { getStructParams, Struct } from "@sekhmet/primordials/struct";
 import { type TransactionContext, transactionContext } from "@sekhmet/seshat";
 import type { Run } from "./edges.ts";
-import { type Flush, flushState } from "./flush.ts";
+import { type Flush, flushState, type QueuedWork } from "./flush.ts";
 import { type Journal, journal } from "./transaction.ts";
 
 /** What a realm is made of when it is built. */
@@ -81,6 +81,11 @@ export interface Frame {
 	readonly run: Run | undefined;
 	/** The lifetime that owns an effect made now, if any. */
 	readonly owner: Lifetime | undefined;
+	/**
+	 * The queued work of the effect whose run is the owner now, so the flush
+	 * runs it before what it owns; `undefined` under a `root`.
+	 */
+	readonly ownerWork: QueuedWork | undefined;
 	/** Whether a memo is computing, where a write is a panic. */
 	readonly inMemo: boolean;
 }
@@ -180,7 +185,12 @@ export function realm(options: RealmOptions): Realm {
 		flush: flushState(options.scheduleFlush),
 		journal: journal(),
 		writes: 0,
-		frame: { run: undefined, owner: undefined, inMemo: false },
+		frame: {
+			run: undefined,
+			owner: undefined,
+			ownerWork: undefined,
+			inMemo: false,
+		},
 	});
 }
 

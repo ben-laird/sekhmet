@@ -1,8 +1,8 @@
 /**
  * The flush: settling runs the queued work, a pass can queue more, a
  * deferred flush waits for its scheduler (and for an open transaction it
- * is told to wait for), and a flush past its pass limit panics with
- * `atum/RunawayFlush`.
+ * is told to wait for), owners run before the work they own, and a flush
+ * past its pass limit panics with `atum/RunawayFlush`.
  */
 
 import { readIssue } from "@sekhmet/issue/issue";
@@ -17,22 +17,31 @@ import {
 	settle,
 } from "./flush.ts";
 
-/** Work that appends `name` to `log` when it runs, and `dropped` when dropped. */
+/**
+ * Work that appends `name` to `log` when it runs, and `dropped` when
+ * dropped. It counts as queued from when it is made until it runs.
+ */
 function logged({
 	name,
 	log,
 	after = () => {},
+	owner,
 }: {
 	readonly name: string;
 	readonly log: string[];
 	readonly after?: () => void;
+	readonly owner?: QueuedWork;
 }): QueuedWork {
+	let queued = true;
 	return {
 		run: () => {
+			queued = false;
 			log.push(name);
 			after();
 		},
 		drop: () => void log.push(`${name} dropped`),
+		owner,
+		isQueued: () => queued,
 	};
 }
 
@@ -78,6 +87,47 @@ Deno.test("work a pass queues runs in the next pass of the same flush", () => {
 
 	// Then: both ran before it returned, once each
 	assertEquals(log, ["first", "second"], "the flush should loop until empty");
+});
+
+Deno.test("a pass runs queued owners before the work they own, outermost first", () => {
+	// Given: a child queued before its parent, and the parent before the grandparent
+	const flush = flushState(undefined);
+	const log: string[] = [];
+	const grandparent = logged({ name: "grandparent", log });
+	const parent = logged({ name: "parent", log, owner: grandparent });
+	const child = logged({ name: "child", log, owner: parent });
+	enqueue({ flush, work: child });
+	enqueue({ flush, work: parent });
+	enqueue({ flush, work: grandparent });
+
+	// When: the flush settles
+	settleNow(flush);
+
+	// Then: each ran once, owners first
+	assertEquals(
+		log,
+		["grandparent", "parent", "child"],
+		"owners should run before what they own, once each",
+	);
+});
+
+Deno.test("an owner that isn't queued doesn't run for its child", () => {
+	// Given: a child queued under an owner that already ran
+	const flush = flushState(undefined);
+	const log: string[] = [];
+	const parent = logged({ name: "parent", log });
+	parent.run();
+	enqueue({ flush, work: logged({ name: "child", log, owner: parent }) });
+
+	// When: the flush settles
+	settleNow(flush);
+
+	// Then: only the child ran this time
+	assertEquals(
+		log,
+		["parent", "child"],
+		"an owner with nothing queued should not run again",
+	);
 });
 
 Deno.test("a deferred flush waits for its scheduler", () => {
@@ -131,6 +181,8 @@ Deno.test("a flush past its pass limit drops its queue and panics", () => {
 			enqueue({ flush, work: forever });
 		},
 		drop: () => void log.push("dropped"),
+		owner: undefined,
+		isQueued: () => false,
 	};
 	enqueue({ flush, work: forever });
 

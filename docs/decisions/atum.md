@@ -432,6 +432,34 @@ nothing, so committed effects never ran).
   public counting, not versions, read order, detached edges or
   transaction snapshots.
 
+## Phase 4: owners and laziness (#342)
+
+Built 2026-12-13. Each choice below is a first choice for the owner to
+accept or replace.
+
+### P25. The flush runs owners first (for the owner to confirm)
+
+An effect made inside another's run is owned by that run, and the owner's
+next run disposes it. As first built, the flush ran a pass in the order
+effects were marked, so a child marked before its owner (a `batch` that
+clears the name, then the login) ran once on the change its owner was about
+to dispose it for: a greeting greeted the name a logout cleared, a
+half-updated pair across owner and child. `tests/owner-ordering.test.ts`
+pins it, and failed before the fix.
+
+Now each queued work knows the work of the effect that owns it
+(`QueuedWork.owner`, `undefined` under a `root`, read from the realm's
+frame as `ownerWork`). Before running a work, the flush walks its owners
+and runs every one that is queued, outermost first (Solid's `runTop`); a
+pass skips its own later entry for an owner it ran early. A queued owner
+marked by an effect earlier in the same pass (its entry waits in the next
+pass) runs early too, so the rule holds across passes, not just within
+one. A child the owner's re-run disposed does nothing; one it kept (the
+owner validated `Clean`, or didn't make it again) runs after it.
+
+The alternative was to sort each pass by owner depth: simpler, but blind
+to an owner marked during the pass, and it reorders unrelated effects.
+
 ## Store (#359)
 
 A store is a tree of plain data read field by field: a reader of a store
@@ -782,9 +810,8 @@ continues; a plain container nested in it is cloned.
   branch leaves the old source with no listener, and a detaching memo
   leaves its source and itself with none (`tests/shopping-cart.test.ts`).
   `src/edges.test.ts` keeps the internal orderings a scenario can't see.
-- Phase 4: `eagerMemo`, owner ordering (a nested effect queued in the same
-  pass as its parent may run before the parent's re-run disposes it), and
-  lazy detach and restart counted through nun's audience.
+- Phase 4: owner ordering is done (P25). `eagerMemo`, and lazy detach and
+  restart counted through nun's audience, are next.
 - Phase 5: a throwing memo caching `Panicked`, reported once.
 - Phase 6: `hold`, `changes`, and the benchmark that decides whether a
   lifetime-free low-level nun export is needed.

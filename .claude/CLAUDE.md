@@ -126,7 +126,9 @@ Packages (`packages/`):
   edge is a nun subscription); reads pull to validate (Clean/Check/Dirty),
   so a diamond runs its effect once per change. Effects flush when a write
   outside any transaction returns, or the outermost transaction commits,
-  capped at 100 passes. atum hosts its own `@sekhmet/seshat` adapter
+  capped at 100 passes, running each queued owner before the effects it
+  owns (P25), so a child never runs on a change its owner replaces it
+  for. atum hosts its own `@sekhmet/seshat` adapter
   (`src/transaction.ts`): writes join the realm's context (passed as
   `transactions`, or a private one, read with `realm.transactions()`), and under a transaction a write
   enlists its cell (`{ value, version }`), a memo, before a mark or a

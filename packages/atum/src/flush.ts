@@ -4,6 +4,10 @@
  * transaction, until the write returns; then one flush runs them, pass by
  * pass, until the queue is empty.
  *
+ * Owners run first: before a piece of work runs, every queued owner above
+ * it runs, top-down, so an effect never runs on state the re-run of an
+ * effect that owns it is about to replace (and dispose it with).
+ *
  * This module knows nothing of transactions: `src/transaction.ts` decides
  * when to {@linkcode settle}, and the graph only {@linkcode enqueue}s.
  *
@@ -19,12 +23,25 @@ import { raiseToPanic } from "@sekhmet/issue/issue/mini/raise";
  */
 export const FLUSH_PASS_LIMIT = 100;
 
-/** Work an effect queued: run it at the flush, or drop it at a runaway. */
+/**
+ * Work an effect (or an eager memo) queued: run it at the flush, or drop it
+ * at a runaway.
+ */
 export interface QueuedWork {
-	/** Validates the effect and runs it if a source changed. Never throws. */
+	/**
+	 * Validates the effect and runs it if a source changed. Never throws; it
+	 * does nothing once the effect ended.
+	 */
 	readonly run: () => void;
 	/** Forgets the mark, so a later change queues the effect again. */
 	readonly drop: () => void;
+	/**
+	 * The work of the effect whose run made this one, which disposes it on
+	 * its next run; `undefined` under a `root`.
+	 */
+	readonly owner: QueuedWork | undefined;
+	/** Whether it is queued now, waiting for a pass to run it. */
+	readonly isQueued: () => boolean;
 }
 
 /** The facts of an `atum/RunawayFlush` issue. */
@@ -128,11 +145,40 @@ function runPasses(flush: Flush): void {
 			passes++;
 			const pass = flush.queue;
 			flush.queue = [];
-			for (const work of pass) work.run();
+			// Owners a pass ran early, which its own entries for them then skip
+			const ran = new Set<QueuedWork>();
+			for (const work of pass) {
+				if (ran.has(work)) continue;
+				runOwnersFirst({ work, ran });
+			}
 		}
 	} finally {
 		flush.flushing = false;
 	}
+}
+
+/**
+ * Runs `work`, after every queued owner above it, outermost first: an
+ * owner's re-run disposes what its last run made, so a child it replaces
+ * never runs on the change that replaces it, and one it keeps runs after.
+ */
+function runOwnersFirst({
+	work,
+	ran,
+}: {
+	readonly work: QueuedWork;
+	readonly ran: Set<QueuedWork>;
+}): void {
+	const owners: QueuedWork[] = [];
+	for (let owner = work.owner; owner !== undefined; owner = owner.owner) {
+		if (owner.isQueued()) owners.push(owner);
+	}
+	for (const owner of owners.reverse()) {
+		ran.add(owner);
+		owner.run();
+	}
+	ran.add(work);
+	work.run();
 }
 
 /** Drops the queue and panics with `atum/RunawayFlush`. */
