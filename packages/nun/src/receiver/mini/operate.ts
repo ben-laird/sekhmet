@@ -7,7 +7,6 @@
  */
 
 import { map as mapOption, None, type Option } from "@sekhmet/enum/option/mini";
-import { expectReady } from "@sekhmet/enum/poll/mini";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import {
 	Ok,
@@ -17,19 +16,14 @@ import {
 	unwrapPanicked as thrown,
 	unwrap as unwrapOutcome,
 } from "@sekhmet/panic/outcome/mini";
-import { getStructParams } from "@sekhmet/primordials/struct";
-import { poll } from "@sekhmet/vow/mini";
+import { sealed } from "@sekhmet/primordials/seal";
+import { isolated, isolatedValue } from "@/src/kernel/isolated.ts";
+import { censusOf, type Feed, type NodeCensus, Nun } from "@/src/kernel/nun.ts";
 import {
-	AUDIENCE,
-	CLOSED,
-	censusOf,
-	type Feed,
-	type NodeCensus,
-	Nun,
-	OBSERVE,
-	PLACE,
-	TRACER,
-} from "@/src/kernel/nun.ts";
+	openReceiver,
+	pendingSink,
+	type SinkKernel,
+} from "@/src/kernel/seal.ts";
 import { Ended, Next, type Signal } from "@/src/signal/mini/core.ts";
 import type { Subscription } from "@/src/subscription/mini/subscription.ts";
 import type { Tracer } from "@/src/trace/trace.ts";
@@ -61,39 +55,45 @@ export interface SinkParts<in T, in R> {
 }
 
 /**
- * Mini's sink over its parts: `send`, `end`, `forward`, its mini audience,
- * built once, under the key mini's `audience` reads, and its way to the
- * output's place, under the key mini's `graphNode` reads.
+ * A sink's kernel over its parts: the output's mini audience, built once,
+ * which mini's `audience` hands out, and its place, which `graphNode`
+ * reads.
+ *
+ * @param parts What the sink is built from
+ * @returns The kernel each form's sink seals
+ */
+export function sinkKernel<T, R>({
+	census,
+	panics,
+}: SinkParts<T, R>): SinkKernel {
+	return { audience: miniAudience({ census, panics }), place: census.place };
+}
+
+/**
+ * Mini's sink over its parts: `send`, `end`, `forward`, and its box, which
+ * holds its kernel. It is frozen.
  *
  * @param parts What the sink is built from
  * @returns The mini sink
  */
-export function miniSink<T, R>({
-	send,
-	end,
-	forward,
-	census,
-	panics,
-}: SinkParts<T, R>): OperatorSink<T, R> {
-	return {
+export function miniSink<T, R>(parts: SinkParts<T, R>): OperatorSink<T, R> {
+	const { send, end, forward } = parts;
+	const { box, bind } = pendingSink(sinkKernel(parts));
+	const sink: OperatorSink<T, R> = Object.freeze({
 		send,
 		end,
 		forward,
-		[AUDIENCE]: miniAudience({ census, panics }),
-		[PLACE]: census.place,
-	};
+		[sealed]: box,
+	});
+	bind(sink);
+	return sink;
 }
 
 /**
- * The key of an internal operator's hook that runs once its output has
- * heard what `source` replayed while `start` ran. No public module exports
- * it, so only nun's own combinators (`merge`) reach it.
- */
-export const STARTED: unique symbol = Symbol("nun.started");
-
-/**
  * An operator's handlers as `operate` takes them: the public ones, and,
- * for nun's own combinators, a hook keyed by {@linkcode STARTED}.
+ * for nun's own combinators, a hook that runs once the output has heard
+ * what `source` replayed. Public `operator`s keep only the public
+ * handlers, so a user's `start` never sets it.
  *
  * @template A The type of the source's values
  * @template Q The type of the source's end
@@ -103,7 +103,7 @@ export interface OperateHandlers<in A, in Q> extends OperatorHandlers<A, Q> {
 	 * Runs once the output has heard what `source` replayed while `start`
 	 * ran, unless the output has stopped by then.
 	 */
-	readonly [STARTED]?: () => void;
+	readonly started?: () => void;
 }
 
 /**
@@ -128,17 +128,17 @@ export function operate<A, Q, T, R, S>({
 	readonly sinkOf: (parts: SinkParts<T, R>) => S;
 	readonly label?: string | undefined;
 }): Receiver<T, R> {
-	const params = getStructParams(source);
-	const carried = guard({
-		panics: params.panics,
-		run: () => mapOption(params[CLOSED], carry),
+	const kernel = openReceiver(source);
+	const carried = isolatedValue({
+		panics: kernel.panics,
+		run: () => mapOption(kernel.closed, carry),
 	});
 	if (threw(carried)) {
 		return ended<T, R>({
-			panics: params.panics,
+			panics: kernel.panics,
 			payload: thrown(carried),
 			label,
-			tracer: params[TRACER],
+			tracer: kernel.tracer,
 		});
 	}
 	return build({
@@ -195,28 +195,8 @@ export function follow<T, R>({
 	readonly into: Feed;
 	readonly observer: (signal: Signal<T, R>) => void;
 }): Subscription<R> {
-	const params = getStructParams(source);
-	return attach({
-		observe: params[OBSERVE],
-		panics: params.panics,
-		into,
-		observer,
-	});
-}
-
-/** Runs `run` under the boundary, which reports a throw once. */
-function guard<V>({
-	panics,
-	run,
-}: {
-	readonly panics: PanicBoundary;
-	readonly run: () => V;
-}): Outcome<V> {
-	// `run` is synchronous, so its boundary settles before it returns
-	return expectReady(
-		poll(panics.catchUnwind(run)),
-		"an operator's code runs synchronously",
-	);
+	const { observe, panics } = openReceiver(source);
+	return attach({ observe, panics, into, observer });
 }
 
 /** A receiver that ended as it was built, with `Ended(Panicked(payload))`. */
@@ -258,10 +238,9 @@ function build<A, Q, T, R, S>({
 	readonly sinkOf: (parts: SinkParts<T, R>) => S;
 	readonly label: string | undefined;
 }): Receiver<T, R> {
-	const params = getStructParams(source);
-	const { panics } = params;
+	const { observe, panics, tracer } = openReceiver(source);
 	// Traced by the source's tracer, as it runs under the source's panics
-	const node = new Nun<T, R>({ panics, label, tracer: params[TRACER] });
+	const node = new Nun<T, R>({ panics, label, tracer });
 	const census = censusOf(node);
 	let handlers: OperateHandlers<A, Q> | undefined;
 	let early: Signal<A, Q>[] | undefined = [];
@@ -284,15 +263,15 @@ function build<A, Q, T, R, S>({
 	const hear = (signal: Signal<A, Q>): void => {
 		if (stopped || handlers === undefined) return;
 		const { observer } = handlers;
-		const heard = guard({ panics, run: () => observer(signal) });
+		const heard = isolated({ panics, run: () => observer(signal) });
 		// A throwing handler is a bug: the operator stops, and says so downstream.
 		if (threw(heard)) fail(thrown(heard));
 	};
 	// Nothing stops the output while `attach` runs: what it hears waits in `early`
 	const upstream: Subscription<Q> = attach<A, Q>({
-		observe: params[OBSERVE],
+		observe,
 		panics,
-		into: node,
+		into: node.feed(),
 		observer: (signal) => {
 			if (early !== undefined) {
 				early.push(signal);
@@ -305,7 +284,7 @@ function build<A, Q, T, R, S>({
 		node.deliver(Ended(outcome));
 		stop();
 	};
-	const started = guard({
+	const started = isolatedValue({
 		panics,
 		run: () => {
 			const sink = sinkOf({
@@ -317,7 +296,7 @@ function build<A, Q, T, R, S>({
 				},
 				forward,
 				census,
-				into: node,
+				into: node.feed(),
 				panics,
 			});
 			return start(sink);
@@ -340,9 +319,9 @@ function build<A, Q, T, R, S>({
 	if (stopped) {
 		upstream.close();
 	} else {
-		const started = handlers?.[STARTED];
+		const started = handlers?.started;
 		if (started !== undefined) {
-			const heard = guard({ panics, run: started });
+			const heard = isolated({ panics, run: started });
 			if (threw(heard)) fail(thrown(heard));
 		}
 	}

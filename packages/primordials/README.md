@@ -3,9 +3,13 @@
 The small building blocks the other Sekhmet packages are made of:
 
 - `@sekhmet/primordials/struct`: `Struct`, a base class that keeps its data
-  behind a symbol, and `getStructParams` to read it.
-- `@sekhmet/primordials/subtle`: `Subtle`, which hides a creator function behind
-  `useSubtle`.
+  behind a symbol, and `getStructParams` to read it. A struct's params are
+  subtle API: any code can read and write them.
+- `@sekhmet/primordials/seal`: `sealer`, which puts a value in an opaque box
+  only the same sealer opens, so a package keeps its intrinsics out of reach.
+- `@sekhmet/primordials/subtle`: `Subtle`, which wraps a creator function
+  called with `useSubtle`. It is slated for retirement
+  ([#357](https://github.com/ben-laird/sekhmet/issues/357)).
 - `@sekhmet/primordials/scoping`: `block` and `define`, two expression helpers.
 - `@sekhmet/primordials/panic`: the `Panic` class, and `panic` and
   `panicWithoutCause`, which throw it.
@@ -31,8 +35,8 @@ yarn dlx jsr add @sekhmet/primordials # yarn
 bunx jsr add @sekhmet/primordials     # bun
 ```
 
-The package has no root export: import `struct`, `subtle`, `scoping` or
-`panic`.
+The package has no root export: import `struct`, `seal`, `subtle`, `scoping`
+or `panic`.
 
 ## Struct
 
@@ -58,10 +62,66 @@ assertEquals(
 
 Copies of this package that store data the same way share one key, so each reads
 the other's structs ([Concepts](./docs/concepts.md#one-key-for-every-copy) has
-the limits; version 0.1.0 doesn't share it). The data is out of the way, not
-protected: any code can reach it.
+the limits; version 0.1.0 doesn't share it). The params are subtle API, out of
+the way but not protected: any code can read and write them. For state no
+other code may touch, use a `#private` field or a [sealer](#seal)
+([Concepts](./docs/concepts.md#access-tiers) has the three tiers).
+
+## Seal
+
+A sealer is a pair of functions over a private brand of its own: `seal` puts a
+value in a box, and `unseal` opens only the boxes that sealer made. A box is
+frozen and has no own properties, so nothing reaches what's inside it by
+reflection. A package makes its own sealer at module load and never exports
+it, and puts each value's box in its slot, the registered `sealed` key, with
+`sealInto`, which makes the slot impossible to write, redefine or delete
+(TypeScript's `readonly` doesn't stop any of that at run time).
+
+```ts
+import { assertEquals } from "@std/assert";
+import {
+	sealed,
+	sealer,
+	sealInto,
+	type Sealed,
+} from "@sekhmet/primordials/seal";
+
+const secrets = sealer<{ token: string }>();
+
+class Account {
+	declare readonly [sealed]: Sealed<{ token: string }>;
+
+	constructor(token: string) {
+		sealInto({ target: this, box: secrets.seal({ token }) });
+	}
+}
+
+const account = new Account("t-1");
+const box = account[sealed];
+
+assertEquals(
+	[
+		secrets.unseal(box)?.token,
+		sealer().unseal(box),
+		Reflect.ownKeys(box),
+		Reflect.set(account, sealed, secrets.seal({ token: "t-2" })),
+	],
+	["t-1", undefined, [], false],
+	"only the box's own sealer should open it, it should show nothing, and it should stay put",
+);
+```
+
+`unseal` returns `undefined` for anything its sealer didn't make: a forged
+object, a Proxy of a real box, another sealer's box (another copy of the
+package makes other sealers), or one built through `box.constructor`. Each
+package turns that into an issue of its own.
 
 ## Subtle
+
+`Subtle` is slated for retirement
+([#357](https://github.com/ben-laird/sekhmet/issues/357)): nothing uses it, and
+it hides nothing, since its key is exported. Subtle API becomes a tier: struct
+params, and a package's optional `…/subtle` export.
 
 ```ts
 import { assertEquals } from "@std/assert";
@@ -127,13 +187,15 @@ assertEquals(
 
 ## Learn more
 
-- **Explanation:** [Concepts](./docs/concepts.md) covers why `Struct` keeps its
-  data behind a symbol that copies of the package share, why `Subtle` hides a
-  creator, what `block` and
+- **Explanation:** [Concepts](./docs/concepts.md) covers the three access
+  tiers, why `Struct` keeps its data behind a symbol that copies of the
+  package share, how a sealer seals a package's intrinsics, why `Subtle` is
+  being retired, what `block` and
   `define` are for, and why `Panic` is here.
 - **Reference:** the
   [API reference on JSR](https://jsr.io/@sekhmet/primordials/doc) documents
-  `Struct`, `getStructParams`, `Subtle`, `useSubtle`, `block`, `define`,
+  `Struct`, `getStructParams`, `sealer`, `Sealer`, `Sealed`, `sealed`,
+  `Subtle`, `useSubtle`, `block`, `define`,
   `Panic`, `panic` and `panicWithoutCause`.
 
 For the design and its history, see the

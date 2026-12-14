@@ -6,6 +6,7 @@
 
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { Closed, type Ending } from "@/src/ending/mini/core.ts";
+import { frozen } from "@/src/kernel/seal.ts";
 import { Sender } from "@/src/sender/mini/sender.ts";
 import type { Tracer } from "@/src/trace/trace.ts";
 import { audience } from "./audience.ts";
@@ -70,11 +71,13 @@ export function channel<T>(options: {
 		tracer: options.tracer,
 	});
 	return {
-		sender: new Sender<T>({
-			deliver,
-			audience: audience(receiver),
-			panics: options.panics,
-		}),
+		sender: frozen(
+			new Sender<T>({
+				deliver,
+				audience: audience(receiver),
+				panics: options.panics,
+			}),
+		),
 		receiver,
 	};
 }

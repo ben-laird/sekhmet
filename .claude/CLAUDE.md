@@ -34,7 +34,9 @@ CI_AI=true deno task ci
 #   assertion and doc-commented constant in *.test.ts; deno lint --fix)
 # - Type checking
 # - Documentation lint: one run over every package's export set, so a type
-#   from a sibling package counts as exported, as it does on JSR
+#   from a sibling package counts as exported, as it does on JSR; a private
+#   type named only in a sealed slot (`readonly [sealed]: Sealed<Kernel>`)
+#   is tier 3 by design and skipped (patterns.md, "Access tiers")
 # - Publish readiness: README/LICENSE, exports, a @module doc on every
 #   published entrypoint, a code example in every published README, no
 #   external imports, tests excluded from publish, Given/When/Then
@@ -304,7 +306,7 @@ Packages (`packages/`):
   (a main sender's `meta` is a `Meta`, theirs a `NodeMeta`). A node can
   report to a `Tracer` (`@sekhmet/nun/trace`: `open`, `fact`, `begin`,
   `end`, contravariant in its records), passed as `channel({ panics,
-  tracer })` and inherited by operators under an internal key (`TRACER`):
+  tracer })` and inherited by operators through the receiver's kernel:
   it opens itself (`Opened`) and wraps each send in a `Sent` span and each
   delivery in a `Delivery` span naming its send (a FIFO of send ids beside
   the mailbox), doing the work itself between `begin` and an `end` in a
@@ -318,11 +320,18 @@ Packages (`packages/`):
   `values({ rejectErr, preventCancel })`, which yields values and holds the
   end in `ended`; a panic rejects the loop. A
   `Scheduler` is always passed in (`realScheduler()`, `VirtualScheduler`).
-  Its enum unwraps panic through enum's `assertIsolated`, and its own panics
+  A view's intrinsics are sealed (R32, #357): each receiver (in its struct
+  params), sender and operator sink holds one box under `sealed`, from
+  sealers in the internal `src/kernel/seal.ts`, opened only for that very
+  view; every entry point opens its view first, and the kernel hands out a
+  frozen feed of closures, never itself. Its enum unwraps panic through enum's `assertIsolated`, and its own panics
   carry issues: `nun/InvalidDelay`, `nun/InvalidBatchSize`,
-  `nun/InvalidBatchWait`, `nun/InvalidSnapshotDepth` and
-  `nun/ForgedGraphKey` (a way to a node's place opened without nun's own
-  key), `nun/TracerThrew` (reported, never thrown: a tracer call that
+  `nun/InvalidBatchWait`, `nun/InvalidSnapshotDepth`,
+  `nun/ForeignView` (a value nun didn't build, or a spread or Proxy of a
+  view, handed to an entry point), `nun/BoundarySkippedWork` (a panic
+  runtime that settled `Ok` without running nun's work; nun hands a
+  runtime only spent-after-one-call closures that return nothing),
+  `nun/TracerThrew` (reported, never thrown: a tracer call that
   threw, isolated so the node carries on), and `VirtualScheduler`'s `nun/InvalidAdvance`
   and `nun/RunawayTimeline` (a drive past its task limit; drives are
   `run`, `advanceBy` and their `…Async` forms). Its decision record is
@@ -352,9 +361,18 @@ Packages (`packages/`):
   `describeThrown` describes any value as text
   without throwing, for panic messages built from runtime values.
   Its decision record is `docs/decisions/panic.md`
-- `@sekhmet/primordials`: foundation primitives (`Struct`, `Subtle`, `block`,
-  `define`, and the `Panic` class with `panic()`/`panicWithoutCause()` at
-  `@sekhmet/primordials/panic`); it depends on no other package
+- `@sekhmet/primordials`: foundation primitives (`Struct`, whose params are
+  subtle API; `sealer` at `@sekhmet/primordials/seal`, a `Sealer` whose
+  `seal` makes a frozen `Sealed` box with no own keys and whose `unseal`
+  opens only its own boxes, `undefined` for any other, so a package keeps its
+  intrinsics under the registered `sealed` key, a slot `sealInto` fills for
+  good; `Subtle`, slated for
+  retirement (#357); `block`, `define`, and the `Panic` class with
+  `panic()`/`panicWithoutCause()` at `@sekhmet/primordials/panic`); it
+  depends on no other package. Its decision record is
+  `docs/decisions/primordials.md`, whose decision 3 sets the three access
+  tiers: ordinary API, subtle API and intrinsics (patterns.md, "Access
+  tiers")
 - `@sekhmet/schema`: typed validation and transformation (`Schema<I, O, E>`
   parses under a panic runtime to a `Vow<Outcome<Result<O, E>>>`, all
   main in main; `parseSync` for a sync `Result`), with primitives, composites, an algebra
@@ -541,10 +559,16 @@ package-name/
 
 **`@sekhmet/primordials`**: Foundation primitives used throughout the monorepo
 
-- `Struct<T>`: Provides semi-private field access via symbol-based
-  encapsulation. Used extensively for creating type-safe wrappers (mimics Rust
-  structs).
-- `getStructParams<T>()`: Extracts the encapsulated value from a `Struct<T>`.
+- `Struct<T>`: tier-2 storage: one value, its params, under the registered
+  struct key. Used extensively for type-safe wrappers (mimics Rust structs).
+  Its params are subtle API, readable and writable by any code, so never the
+  home of a package's intrinsics.
+- `getStructParams<T>()`: reads a `Struct<T>`'s params (subtle API).
+- `sealer<T>()` (`@sekhmet/primordials/seal`): tier 3's mechanism. Each
+  package keeps its sealers private; a value holds one `Sealed` box in its
+  `sealed` slot, filled with `sealInto({ target, box })` (never
+  `this[sealed] = …`: `readonly` doesn't stop a write), and an entry point
+  unseals a caller's value before trusting it (patterns.md, "Access tiers").
 - `Panic<T>`, `panic()`, `panicWithoutCause()`: The throw for a broken
   invariant; import them from `@sekhmet/panic` unless the package sits below it.
 
@@ -803,7 +827,7 @@ This directory contains additional reference material for common patterns and
 templates:
 
 - **[patterns.md](.claude/patterns.md)**: Detailed implementation patterns
-  including enum narrowing, pattern matching, struct encapsulation, type
+  including enum narrowing, pattern matching, access tiers, struct storage, type
   utilities, error handling, composition patterns, and when to use main/mini
   split vs. flat feature structure
 - **[templates.md](.claude/templates.md)**: Quick-reference code templates for

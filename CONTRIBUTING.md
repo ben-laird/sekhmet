@@ -234,7 +234,7 @@ sekhmet/
 │   ├── matrix/       # Cartesian-product test case generation
 │   ├── nun/          # Synchronous push streams: Sender, Receiver, combinators, schedulers (prototype, unpublished)
 │   ├── panic/        # The panic runtime and Outcome (hook, catchUnwind); re-exports Panic
-│   ├── primordials/  # Core primitives (Struct, Subtle, Panic, scoping helpers)
+│   ├── primordials/  # Core primitives (Struct, sealer, Subtle, Panic, scoping helpers)
 │   ├── schema/       # Typed validation and transformation (Schema, composites, algebra)
 │   ├── seshat/       # Synchronous transactions: an undo log, commit hooks, savepoints (prototype, unpublished)
 │   ├── thoth/        # A debug layer for nun: traces of what a graph did (prototype, unpublished)
@@ -1348,6 +1348,12 @@ No approval is required. Repository admins can bypass the ruleset.
   | All entrypoints have module docs     | readiness `module-doc` (a leading `@module` doc)  |
   | Has docs for most symbols            | one `deno doc --lint` over every export set       |
   | No slow types                        | the JSR publish dry run                           |
+
+  The doc lint skips one diagnostic: a `private-type-ref` from a value's
+  sealed slot, `readonly [sealed]: Sealed<Kernel>`, whose kernel is tier 3
+  by design (`.claude/patterns.md`, "Access tiers"). It matches only that
+  member's own line, declared with the `sealed` key and a `Sealed<…>` type;
+  a private type named anywhere else is still flagged.
 
   The rest live outside the repo: provenance comes from publishing in the
   `release` workflow over GitHub OIDC, and the description and runtime

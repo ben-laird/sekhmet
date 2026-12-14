@@ -12,6 +12,7 @@ import { assertType, type IsExact } from "@std/testing/types";
 import { channel } from "@/src/channel/channel.ts";
 import { Closed, Done, Ending } from "@/src/ending/main/mod.ts";
 import { Joined, Left, Presence } from "@/src/presence/main/mod.ts";
+import * as miniReceiver from "@/src/receiver/mini/mod.ts";
 import { Signal } from "@/src/signal/main/mod.ts";
 import * as mini from "../mini/mod.ts";
 import { Sender } from "./mod.ts";
@@ -559,4 +560,27 @@ Deno.test("filter and fanOut infer as mini's do, and stay contravariant", () => 
 	assertEquals(both.send("a").isOk(), true, "the fan-out should send");
 
 	assertEquals(typeof misuse, "function", "the misuse should only be compiled");
+});
+
+Deno.test("a main fan-out to a mini sender hands back main values all the same", () => {
+	// Given: a main fan-out whose second target is a mini sender, passed past the types, then done
+	const log = heardChannel();
+	const metrics = miniReceiver.channel<number>({
+		panics: definePanicRuntime(),
+	});
+	const both: Sender<number> = Reflect.apply(log.sender.fanOut, log.sender, [
+		[metrics.sender],
+	]);
+	log.sender.done();
+	metrics.sender.done();
+
+	// When: a send finds both targets ended
+	const refused = both.send(1);
+
+	// Then: the refusal is a main Result of a main Ending, converted from the mini target's
+	assertInstanceOf(refused, Result, "it should be a main Result");
+
+	assertInstanceOf(refused.unwrapErr(), Ending, "it should be a main Ending");
+
+	assertEquals(refused.unwrapErr(), Done(), "the last refusal should be Done");
 });

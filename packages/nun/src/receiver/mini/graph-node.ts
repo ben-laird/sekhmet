@@ -4,10 +4,9 @@
  * @module
  */
 
-import { getStructParams } from "@sekhmet/primordials/struct";
 import type { GraphNode } from "@/src/graph/mini/graph.ts";
 import { miniNodeOf } from "@/src/graph/mini/handle.ts";
-import { CENSUS, GRAPH_KEY, PLACE } from "@/src/kernel/nun.ts";
+import { foreignView, tryReceiver, trySink } from "@/src/kernel/seal.ts";
 import { Receiver } from "./core.ts";
 import type { OperatorSink } from "./operator.ts";
 
@@ -27,6 +26,9 @@ import type { OperatorSink } from "./operator.ts";
  * The handle is mini: its `listeners()` are mini `Listener`s and its
  * `sources()` mini handles, on a main view too. Main's `view.meta.node()`
  * hands out the node's main handle, another object.
+ *
+ * A value nun didn't build, or a Proxy or copy of a view, panics with
+ * `nun/ForeignView` before anything on it is called.
  *
  * @param view The receiver or operator's sink
  * @returns Its node's handle
@@ -51,8 +53,17 @@ import type { OperatorSink } from "./operator.ts";
 export function graphNode(
 	view: Receiver<unknown, unknown> | OperatorSink<never, never>,
 ): GraphNode {
+	// A class check only routes the view; opening its box is the proof
 	if (view instanceof Receiver) {
-		return miniNodeOf(getStructParams(view)[CENSUS].place(GRAPH_KEY));
+		const receiver = tryReceiver(view);
+		if (receiver !== undefined) {
+			return miniNodeOf(receiver.census.place());
+		}
+		return foreignView({ accepts: ["Receiver", "OperatorSink"], given: view });
 	}
-	return miniNodeOf(view[PLACE](GRAPH_KEY));
+	const sink = trySink(view);
+	if (sink !== undefined) {
+		return miniNodeOf(sink.place());
+	}
+	return foreignView({ accepts: ["Receiver", "OperatorSink"], given: view });
 }

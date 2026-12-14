@@ -1,6 +1,12 @@
 /**
- * {@linkcode Subtle}: wraps a creator function so the functionality it builds
- * is reached only through {@linkcode useSubtle}, not a public property.
+ * {@linkcode Subtle}: wraps a creator function, called with
+ * {@linkcode useSubtle}. It keeps the creator off the object's named
+ * properties, but hides nothing: the {@linkcode subtle} key is exported, so
+ * any code can call the creator directly.
+ *
+ * Slated for retirement (#357): no package uses it, and subtle API is now a
+ * tier (struct params, and a package's optional `…/subtle` export), not a
+ * class. Don't use it in new code.
  *
  * @example
  * ```ts
@@ -15,7 +21,8 @@
  */
 
 /**
- * The internal symbol used to coordinate subtle operations
+ * The symbol a {@linkcode Subtle} stores its creator under. It is exported, so
+ * it hides nothing, and each copy of this package has its own.
  */
 export const subtle: unique symbol = Symbol("@sekhmet/subtle");
 
@@ -40,9 +47,10 @@ export interface SubtleParams<T, U extends unknown[] = []> {
 }
 
 /**
- * A construct that encapsulates the logic behind creating a piece of subtle
- * or sensitive functionality, like a controller or underlying
- * implementation mechanism.
+ * A wrapper around a creator function, called with {@linkcode useSubtle}.
+ * It is not a seal: the creator sits under the exported {@linkcode subtle}
+ * key, so any code reaches it. Slated for retirement (#357); for state no
+ * caller may reach, use a box from `@sekhmet/primordials/seal`.
  */
 export interface Subtle<T, U extends unknown[] = []> {
 	/**
@@ -52,9 +60,10 @@ export interface Subtle<T, U extends unknown[] = []> {
 	[subtle]: Creator<T, U>;
 }
 /**
- * A construct that encapsulates the logic behind creating a piece of subtle
- * or sensitive functionality, like a controller or underlying
- * implementation mechanism.
+ * A wrapper around a creator function, called with {@linkcode useSubtle}.
+ * It is not a seal: the creator sits under the exported {@linkcode subtle}
+ * key, so any code reaches it. Slated for retirement (#357); for state no
+ * caller may reach, use a box from `@sekhmet/primordials/seal`.
  */
 // biome-ignore lint/suspicious/noUnsafeDeclarationMerging: hacky workaround for --isolatedDeclarations for now. See https://github.com/microsoft/TypeScript/issues/61892#issuecomment-2989433469
 export class Subtle<T, U extends unknown[] = []> {

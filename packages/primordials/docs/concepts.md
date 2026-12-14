@@ -4,6 +4,38 @@ kind: explanation
 
 # Concepts
 
+## Access tiers
+
+Everything a Sekhmet package offers sits in one of three tiers:
+
+1. **Ordinary API:** every export path except a `…/subtle` one, and every
+   value those paths hand out. Holding a value never grants more than you were
+   handed. A representation, such as a snapshot or a trace record, carries no
+   capability, and nothing in one can be changed.
+2. **Subtle API:** a documented way into low-level structure that you reach
+   on purpose: a [struct's params](#why-struct), and a package's optional
+   `…/subtle` export. It is public API like any other, under the same
+   compatibility rules, only lower-level. A package's guarantees usually hold
+   only through ordinary API: "immutable" means immutable unless you write
+   through subtle API.
+3. **Intrinsics:** the state a package's guarantees rest on, behind
+   `#private` fields, closures or a [sealed box](#why-sealer). Only that
+   package's own code, in that copy, reaches them.
+
+The promise: nothing a sekhmet package hands you, nor anything reachable from
+it by any route (properties, symbol keys, prototypes, `getStructParams`,
+Proxies, the functions you pass in), reaches that package's intrinsics, and
+nothing exported from a published path does. Importing a file a package
+doesn't export, by URL or file path, or patching JavaScript's built-ins before
+`@sekhmet/primordials/seal` evaluates, is outside every guarantee. The seal
+reads the built-ins it calls as it evaluates, so a patch made later can't
+watch a sealer being made or leave a box unfrozen.
+
+JavaScript can't do better without help: a module loader such as Hardened JS
+(SES) is the only full enforcement. Without one, nothing tells another Sekhmet
+package apart from your code, so a package's intrinsics are its own, shared
+with no other package.
+
 ## Why `Struct`
 
 A `Struct<T>` stores one value of type `T` under a symbol key instead of a named
@@ -84,20 +116,102 @@ shape, with no error from `Struct`.
 
 ### Not a secret
 
-A struct keeps data out of the way; it doesn't protect it. The key and
+A struct keeps data out of the way; it doesn't protect it. Its params are
+[subtle API](#access-tiers), readable and writable by any code. The key and
 `getStructParams` are exported, and `Object.getOwnPropertySymbols` lists the
 key. Since it is registered, any code in the program can also name it without
 importing this package, in another realm too (an iframe, or Node's `vm`). JSON
 has no symbol keys and `structuredClone` drops them, so neither makes a struct
-from outside data. For data no other code may touch, use a `#private` field.
+from outside data. For data no other code may touch, use a `#private` field or
+a [sealer](#why-sealer).
 
-## Why `Subtle`
+## Why `sealer`
+
+A package needs somewhere to keep its intrinsics that a value can carry yet no
+caller can open. A symbol key won't do, registered or not:
+`Reflect.ownKeys` and spread reach it. A `#private` field will, but only the
+class that declares it reads it.
+
+`sealer<T>()` gives a package that place. Each call makes a pair of functions
+over a private brand of its own: `seal(value)` returns a box, frozen and with
+no own properties, and `unseal(box)` returns the value for a box that sealer
+made, or `undefined` for anything else. A package makes its sealers at module
+load, in a module its export map doesn't list, and never hands them out.
+Each value keeps its box in its slot, the registered `sealed` key, put there
+by `sealInto`.
+
+```ts
+import { assertEquals } from "@std/assert";
+import {
+	sealed,
+	sealer,
+	sealInto,
+	type Sealed,
+} from "@sekhmet/primordials/seal";
+
+interface Kernel {
+	readonly deliver: (value: number) => void;
+}
+
+const kernels = sealer<Kernel>();
+
+class View {
+	// The box's type names what it holds
+	declare readonly [sealed]: Sealed<Kernel>;
+
+	constructor(deliver: (value: number) => void) {
+		sealInto({ target: this, box: kernels.seal({ deliver }) });
+	}
+}
+
+const view = new View(() => {});
+const box = view[sealed];
+// A box built through the constructor a box names, as any code can
+const rebuilt: Sealed<Kernel> = Reflect.construct(box.constructor, []);
+
+assertEquals(
+	[
+		kernels.unseal(box) !== undefined,
+		kernels.unseal({ ...view }[sealed]) !== undefined,
+		kernels.unseal(new Proxy(box, {})),
+		kernels.unseal(rebuilt),
+	],
+	[true, true, undefined, undefined],
+	"the box, and a copy of the value carrying it, should open; a Proxy or a new box should not",
+);
+```
+
+- **Each sealer is its own.** Another sealer of the same type, in this copy of
+  the package or another, opens none of its boxes. A module-level
+  `const kernel = sealer()` holds no collection of boxes, so it is no mutable
+  state.
+- **Nothing made to look like a box opens.** Not a Proxy of a real box, an
+  object with its prototype, or a box built through `box.constructor`, which
+  is the `Sealed` base class.
+- **A copied box grants what holding the value already did.** Spreading a
+  value copies the box itself, not what's in it.
+- **The slot stays put.** A value is often shared, so whoever holds it must
+  not swap its box for one of their own, rebinding it for every other holder.
+  `readonly` is TypeScript's alone; `sealInto` defines the slot as a property
+  that can't be written, redefined or deleted.
+- **`unseal` doesn't panic.** It returns `undefined`, and each package turns
+  that into an issue of its own, such as `nun/ForeignView`.
+- **Exporting `sealer` exports no sealer.** The mechanism is public; every
+  instance stays with the package that made it.
+
+## Why `Subtle` is being retired
 
 `Subtle<T, U>` wraps a `create` function with parameters `U` that produces a
-`T`. `useSubtle(subtle, ...params)` calls it. Like `Struct`, it keeps a
-capability (a controller, an implementation hook) off the public surface of the
-object that carries it, so only code that imports `useSubtle` reaches it.
-`create` runs on every `useSubtle` call; nothing is cached.
+`T`. `useSubtle(subtle, ...params)` calls it; `create` runs on every call, and
+nothing is cached. It keeps the creator off the object's named properties,
+but it doesn't keep it from anyone: the `subtle` key it is stored under is
+exported, so any code reaches the creator without `useSubtle`.
+
+No package uses it, and subtle API is now a [tier](#access-tiers), so it is
+slated for retirement
+([#357](https://github.com/ben-laird/sekhmet/issues/357)), along with a move of
+`getStructParams` and the struct key to `@sekhmet/primordials/subtle`. Both
+are breaking changes, made together with a codemod.
 
 ## `block` and `define`
 

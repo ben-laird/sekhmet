@@ -6,7 +6,6 @@
  */
 
 import { assertEliminated, isolate } from "@sekhmet/enum/core/mini";
-import { expectReady } from "@sekhmet/enum/poll/mini";
 import { Lifetime } from "@sekhmet/lifetime";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import {
@@ -14,7 +13,7 @@ import {
 	isPanicked as threw,
 	unwrapPanicked as thrown,
 } from "@sekhmet/panic/outcome/mini";
-import { poll } from "@sekhmet/vow/mini";
+import { isolated } from "@/src/kernel/isolated.ts";
 import type { Detach, Feed, Link } from "@/src/kernel/nun.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
 import { isEnded } from "@/src/signal/mini/predicates.ts";
@@ -97,15 +96,12 @@ export function attach<T, R>({
 			if (isEnded(signal)) {
 				end(Ended(unwrapEnded(signal)));
 			}
-			// An observer returns nothing, so its boundary settles before it returns
-			const heard = expectReady(
-				poll(
-					panics.catchUnwind(() => {
-						observer(signal, subscription);
-					}),
-				),
-				"an observer runs synchronously",
-			);
+			const heard = isolated({
+				panics,
+				run: () => {
+					observer(signal, subscription);
+				},
+			});
 			if (threw(heard)) {
 				end(Ended(Panicked<R>(thrown(heard))));
 			}

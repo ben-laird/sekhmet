@@ -2,6 +2,7 @@ import { unionKinds } from "@sekhmet/enum/core/mini";
 import { Err, isErr, type Result } from "@sekhmet/enum/result/mini";
 import { definePanicRuntime, Panic } from "@sekhmet/panic/mini";
 import { isOkAnd, isPanicked, unwrap } from "@sekhmet/panic/outcome/mini";
+import { sealed } from "@sekhmet/primordials/seal";
 import { getStructParams } from "@sekhmet/primordials/struct";
 import { isPending, wait } from "@sekhmet/vow/mini";
 import {
@@ -340,19 +341,21 @@ Deno.test("a receiver's params name neither its node nor its closer", () => {
 	const { receiver } = channel<number>({ panics: definePanicRuntime() });
 	const params = getStructParams(receiver);
 
-	// When: userland tries to read observe or closed (never run)
+	// When: userland tries to read observe, closed or the lifetime from them (never run)
 	const misuse = (): void => {
 		// @ts-expect-error: a receiver's way to observe has no public key
 		const _observe = params.observe;
 		// @ts-expect-error: nor does the closer its views inherit
 		const _closed = params.closed;
+		// @ts-expect-error: the lifetime is read through lifetime(receiver)
+		const _lifetime = params.lifetime;
 	};
 
-	// Then: neither is under a string key, and the misuse never compiled
+	// Then: the params hold one key, the sealed box, and the misuse never compiled
 	assertEquals(
-		Object.keys(params).sort(),
-		["lifetime", "panics"],
-		"the params should hold only the lifetime and the runtime by name",
+		Reflect.ownKeys(params),
+		[sealed],
+		"the params should hold only the receiver's sealed box",
 	);
 
 	assertEquals(typeof misuse, "function", "the misuse should only type-check");

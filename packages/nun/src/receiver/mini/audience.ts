@@ -6,11 +6,15 @@
  */
 
 import { match } from "@sekhmet/enum/core/mini";
-import { getStructParams } from "@sekhmet/primordials/struct";
-import { AUDIENCE } from "@/src/kernel/nun.ts";
+import {
+	foreignView,
+	tryReceiver,
+	trySender,
+	trySink,
+} from "@/src/kernel/seal.ts";
 import { count } from "@/src/presence/mini/accessors.ts";
 import { isJoined } from "@/src/presence/mini/predicates.ts";
-import type { Audience, Sender } from "@/src/sender/mini/sender.ts";
+import { type Audience, Sender } from "@/src/sender/mini/sender.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
 import { isNext } from "@/src/signal/mini/predicates.ts";
 import { unwrap } from "@/src/signal/mini/unwrap.ts";
@@ -63,8 +67,14 @@ import { type OperatorSink, operator } from "./operator.ts";
 export function audience(
 	view: Receiver<unknown, unknown> | Sender<never> | OperatorSink<never, never>,
 ): Audience {
-	if (view instanceof Receiver) return getStructParams(view)[AUDIENCE];
-	return view[AUDIENCE];
+	const kernel = kernelOf(view);
+	if (kernel === undefined) {
+		return foreignView({
+			accepts: ["Receiver", "Sender", "OperatorSink"],
+			given: view,
+		});
+	}
+	return kernel.audience;
 }
 
 /**
@@ -138,4 +148,17 @@ export function closeWhenUnobserved<T, R>(
 		close(listening);
 	});
 	return view;
+}
+
+/**
+ * The kernel of a receiver, sender or operator sink nun built, or
+ * `undefined`. A class check only routes the view; opening its box is the
+ * proof.
+ */
+function kernelOf(
+	view: Receiver<unknown, unknown> | Sender<never> | OperatorSink<never, never>,
+): { readonly audience: Audience } | undefined {
+	if (view instanceof Receiver) return tryReceiver(view);
+	if (view instanceof Sender) return trySender(view);
+	return trySink(view);
 }

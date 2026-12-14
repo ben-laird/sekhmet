@@ -16,10 +16,9 @@ import {
 	type Outcome,
 	unwrap as unwrapOutcome,
 } from "@sekhmet/panic/outcome/mini";
-import { getStructParams } from "@sekhmet/primordials/struct";
 import { Ending } from "@/src/ending/main/mod.ts";
 import { Ending as MiniEnding } from "@/src/ending/mini/core.ts";
-import { CLOSED, OBSERVE } from "@/src/kernel/nun.ts";
+import { openReceiver, receiverParams } from "@/src/kernel/seal.ts";
 import type { Receiver as MiniReceiver } from "@/src/receiver/mini/mod.ts";
 import {
 	Ended,
@@ -111,18 +110,20 @@ export function withMainEnds<T, R = Ending>(
 export function withMainEnds<T, R>(self: MiniReceiver<T, R>): Receiver<T, R> {
 	if (self instanceof Receiver) return self;
 
-	const params = getStructParams(self);
-	const observe = params[OBSERVE];
-	return new Receiver<T, R>({
-		...params,
-		[OBSERVE]: ({ observer, into }) => {
-			return observe({
-				into,
-				observer: (signal) => void observer(withMainEnd(signal)),
-			});
-		},
-		[CLOSED]: mapOption(params[CLOSED], toMainEnd),
-	});
+	const kernel = openReceiver(self);
+	const { observe } = kernel;
+	return new Receiver<T, R>(
+		receiverParams({
+			...kernel,
+			observe: ({ observer, into }) => {
+				return observe({
+					into,
+					observer: (signal) => void observer(withMainEnd(signal)),
+				});
+			},
+			closed: mapOption(kernel.closed, toMainEnd),
+		}),
+	);
 }
 
 /** A signal with its end made main; a `Next`, or an end already main, as is. */

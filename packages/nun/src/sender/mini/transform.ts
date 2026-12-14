@@ -7,7 +7,7 @@
  */
 
 import type { Ending } from "@/src/ending/mini/core.ts";
-import { AUDIENCE, PANICS } from "@/src/kernel/nun.ts";
+import { frozen, openSender } from "@/src/kernel/seal.ts";
 import { miniAudience } from "@/src/receiver/mini/node.ts";
 import { derivedDeliver, filtering, preprocessing } from "./derive.ts";
 import { reachOf } from "./reach.ts";
@@ -67,20 +67,18 @@ export function preprocess<T, U>(
 	self: Sender<T>,
 	f: (value: U) => T,
 ): Sender<U> {
-	const panics = self[PANICS];
-	const reach = reachOf({
-		audiences: [self[AUDIENCE]],
-	});
+	const { panics, audience, send } = openSender(self);
+	const reach = reachOf({ audiences: [audience] });
 	const view: Sender<U> = new Sender<U>({
 		deliver: derivedDeliver<U, Ending>({
-			pass: preprocessing({ panics, f, send: (value) => self.send(value) }),
-			close: () => view.close(),
+			pass: preprocessing({ panics, f, send }),
+			close: () => openSender(view).close(),
 			reach,
 		}),
 		audience: miniAudience({ census: reach.census, panics }),
 		panics,
 	});
-	return view;
+	return frozen(view);
 }
 
 /**
@@ -126,22 +124,16 @@ export function filter<T>(
 	self: Sender<T>,
 	predicate: (value: T) => boolean,
 ): Sender<T> {
-	const panics = self[PANICS];
-	const reach = reachOf({
-		audiences: [self[AUDIENCE]],
-	});
+	const { panics, audience, send } = openSender(self);
+	const reach = reachOf({ audiences: [audience] });
 	const view: Sender<T> = new Sender<T>({
 		deliver: derivedDeliver<T, Ending>({
-			pass: filtering({
-				panics,
-				predicate,
-				send: (value) => self.send(value),
-			}),
-			close: () => view.close(),
+			pass: filtering({ panics, predicate, send }),
+			close: () => openSender(view).close(),
 			reach,
 		}),
 		audience: miniAudience({ census: reach.census, panics }),
 		panics,
 	});
-	return view;
+	return frozen(view);
 }

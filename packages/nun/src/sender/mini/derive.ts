@@ -16,7 +16,6 @@ import {
 	Some,
 	unwrap as unwrapOption,
 } from "@sekhmet/enum/option/mini";
-import { expectReady } from "@sekhmet/enum/poll/mini";
 import {
 	Err,
 	isErr,
@@ -32,7 +31,7 @@ import {
 	Ok as Returned,
 	unwrap as unwrapOutcome,
 } from "@sekhmet/panic/outcome/mini";
-import { poll } from "@sekhmet/vow/mini";
+import { isolatedValue } from "@/src/kernel/isolated.ts";
 import type { Signal } from "@/src/signal/mini/core.ts";
 import type { Reach } from "./reach.ts";
 
@@ -95,22 +94,6 @@ export function derivedDeliver<U, E>({
 	};
 }
 
-/** Runs a callback under the boundary, which reports a throw once. */
-function guard<V>({
-	panics,
-	run,
-}: {
-	readonly panics: PanicBoundary;
-	readonly run: () => V;
-}): Outcome<V> {
-	// Boxed, so a thenable it returns is kept as data, not adopted
-	const caught = panics.catchUnwind(() => ({ value: run() }));
-	return mapOutcome(
-		expectReady(poll(caught), "a sender's callback runs synchronously"),
-		({ value }) => value,
-	);
-}
-
 /**
  * `preprocess`'s pass: `f` runs under the boundary, and its result goes to
  * the inner sender.
@@ -128,7 +111,7 @@ export function preprocessing<T, U, E>({
 	readonly send: (value: T) => Result<void, E>;
 }): Pass<U, E> {
 	return (value) => {
-		return mapOutcome(guard({ panics, run: () => f(value) }), send);
+		return mapOutcome(isolatedValue({ panics, run: () => f(value) }), send);
 	};
 }
 
@@ -150,7 +133,7 @@ export function filtering<T, E>({
 }): Pass<T, E> {
 	return (value) => {
 		return mapOutcome(
-			guard({ panics, run: () => predicate(value) }),
+			isolatedValue({ panics, run: () => predicate(value) }),
 			(kept): Result<void, E> => {
 				if (kept) return send(value);
 				return Ok(undefined);

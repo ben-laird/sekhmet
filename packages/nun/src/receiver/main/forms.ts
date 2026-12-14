@@ -36,12 +36,12 @@ export function mainAudience({
 	readonly census: Census;
 	readonly panics: PanicBoundary;
 }): Audience {
-	return {
+	return Object.freeze({
 		observers: () => census.observers(),
 		presence: () => {
 			return Receiver.fromMini(
 				presenceOf({ census, panics, forms: MAIN_PRESENCE }),
 			);
 		},
-	};
+	});
 }

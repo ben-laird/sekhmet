@@ -19,11 +19,13 @@
  */
 
 import { Result } from "@sekhmet/enum/result";
+import type { Result as MiniResult } from "@sekhmet/enum/result/mini";
 import type { PanicBoundary } from "@sekhmet/panic/mini";
 import { Ok } from "@sekhmet/panic/outcome";
 import { Done, Ending } from "@/src/ending/main/mod.ts";
+import type { Ending as MiniEnding } from "@/src/ending/mini/core.ts";
 import type { GraphNode } from "@/src/graph/main/mod.ts";
-import { PANICS } from "@/src/kernel/nun.ts";
+import { frozen, openSender, type SenderKernel } from "@/src/kernel/seal.ts";
 import type { Presence } from "@/src/presence/main/mod.ts";
 import { mainAudience } from "@/src/receiver/main/forms.ts";
 import type { Receiver } from "@/src/receiver/main/receiver.ts";
@@ -214,7 +216,7 @@ export class Sender<in T> extends mini.Sender<T> {
 			panics,
 		});
 		this.#deliver = deliver;
-		this.meta = { audience: () => audience };
+		this.meta = Object.freeze({ audience: () => audience });
 	}
 
 	/**
@@ -289,16 +291,16 @@ export class Sender<in T> extends mini.Sender<T> {
 	 * ```
 	 */
 	preprocess<U>(f: (value: U) => T): Sender<U> {
-		const reach = reachOf({
-			audiences: [this.meta.audience()],
-		});
+		const { panics, audience } = openSender(this);
+		const reach = reachOf({ audiences: [audience] });
 		return this.#derive<U>({
 			pass: preprocessing({
-				panics: this[PANICS],
+				panics,
 				f,
-				send: (value) => this.send(value),
+				send: (value) => this.#deliver(Next(value)),
 			}),
 			reach,
+			panics,
 		});
 	}
 
@@ -343,16 +345,16 @@ export class Sender<in T> extends mini.Sender<T> {
 		this: Sender<SelfT>,
 		predicate: (value: SelfT) => boolean,
 	): Sender<SelfT> {
-		const reach = reachOf({
-			audiences: [this.meta.audience()],
-		});
+		const { panics, audience } = openSender(this);
+		const reach = reachOf({ audiences: [audience] });
 		return this.#derive<SelfT>({
 			pass: filtering({
-				panics: this[PANICS],
+				panics,
 				predicate,
-				send: (value) => this.send(value),
+				send: (value) => this.#deliver(Next(value)),
 			}),
 			reach,
+			panics,
 		});
 	}
 
@@ -406,17 +408,39 @@ export class Sender<in T> extends mini.Sender<T> {
 		this: Sender<SelfT>,
 		targets: readonly Sender<SelfT>[],
 	): Sender<SelfT> {
-		const all = [this, ...targets];
+		const { panics } = openSender(this);
+		// Opened first, so a forged target panics before anything else runs
+		const all = [this, ...targets].map((target) => {
+			return { target, kernel: openSender(target) };
+		});
 		const reach = reachOf({
-			audiences: all.map((target) => target.meta.audience()),
+			audiences: all.map(({ kernel }) => kernel.audience),
 		});
 		return this.#derive<SelfT>({
-			pass: fanningOut({
-				sends: all.map((target) => (value: SelfT) => target.send(value)),
-				reach,
-			}),
+			pass: fanningOut({ sends: all.map(Sender.#mainSend), reach }),
 			reach,
+			panics,
 		});
+	}
+
+	/**
+	 * How a fan-out sends to one opened target: a main sender's own
+	 * `deliver`, which hands back main values as they are, or, for a mini
+	 * sender, its kernel's `send` with the result converted to main.
+	 */
+	static #mainSend<U>({
+		target,
+		kernel,
+	}: {
+		readonly target: Sender<U>;
+		readonly kernel: SenderKernel<U>;
+	}): (value: U) => Result<void, Ending> {
+		if (#deliver in target) {
+			const deliver = target.#deliver;
+			return (value) => deliver(Next(value));
+		}
+		const { send } = kernel;
+		return (value) => mainResult(send(value));
 	}
 
 	/**
@@ -426,20 +450,32 @@ export class Sender<in T> extends mini.Sender<T> {
 	#derive<U>({
 		pass,
 		reach,
+		panics,
 	}: {
 		readonly pass: Pass<U, Ending>;
 		readonly reach: Reach;
+		readonly panics: PanicBoundary;
 	}): Sender<U> {
 		const deliver = derivedDeliver<U, Ending>({
 			pass,
-			close: () => view.close(),
+			close: () => openSender(view).close(),
 			reach,
 		});
 		const view: Sender<U> = new Sender<U>({
 			deliver: (signal) => Result.fromMini(deliver(signal)),
-			audience: mainAudience({ census: reach.census, panics: this[PANICS] }),
-			panics: this[PANICS],
+			audience: mainAudience({ census: reach.census, panics }),
+			panics,
 		});
-		return view;
+		return frozen(view);
 	}
+}
+
+/**
+ * A target's send result as main hands it out: a main `Result` whose `Err`
+ * is a main `Ending`, whichever form of sender the target is.
+ */
+function mainResult(
+	result: MiniResult<void, MiniEnding>,
+): Result<void, Ending> {
+	return Result.fromMini(result).mapErr((ending) => Ending.fromMini(ending));
 }

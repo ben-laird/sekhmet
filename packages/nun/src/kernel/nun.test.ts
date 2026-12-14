@@ -274,3 +274,35 @@ Deno.test("watching a node that finished hears finished at once", () => {
 	// Then: the watcher heard it finished, and nothing else
 	assertEquals(log, ["finished"], "a finished node should say so at once");
 });
+
+Deno.test("a node hands the node it feeds a feed of closures, never itself", () => {
+	// Given: a node, and an observer linked to a node it feeds, which records what it is handed
+	const node = new Nun<number, ending.Ending>({
+		panics: quietRuntime().panics,
+	});
+	const handed: unknown[] = [];
+	const into = {
+		...new Nun<number, ending.Ending>({ panics: quietRuntime().panics }).feed(),
+		addSource: (source: unknown) => void handed.push(source),
+	};
+
+	// When: the observer attaches
+	node.observeLink({ observer: () => {}, into });
+
+	// Then: what it was handed is the node's frozen feed, with no way to deliver or observe
+	assertEquals(handed, [node.feed()], "the node should hand over its feed");
+
+	assertEquals(
+		handed.map((source) => {
+			return source instanceof Nun || !Object.isFrozen(source);
+		}),
+		[false],
+		"the feed should be frozen, and never the node",
+	);
+
+	assertEquals(
+		Reflect.ownKeys(node.feed()).sort(),
+		["addSource", "place", "removeSource", "subject"],
+		"a feed should hold only its four closures",
+	);
+});
