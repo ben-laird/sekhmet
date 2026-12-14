@@ -557,12 +557,17 @@ reader arrives.
 
 ## Phase 5: a throwing memo caches its panic (#342)
 
-Built 2026-12-13. Each choice below is a first choice made while building
-it, for the owner to confirm. `tests/memo-panics.test.ts` shows it from the
-public API (all eight of its scenarios failed before the change), and
+Built 2026-12-13. The owner confirmed P27 to P31 as built, 2026-12-13:
+the behavior each describes. Since then, review fixes changed two
+mechanisms without changing that behavior: the cache became a plain
+`Settled` record rather than the mini `Outcome` class (P27, for speed),
+and a cycle's edges take their memo's settled version (P32), which P30's
+"what the compute read" now includes. P32 is a fix, and P33 the owner's
+own decision. `tests/memo-panics.test.ts` shows it from the public API
+(its first eight scenarios failed before the change), and
 `src/memo.test.ts` pins the details.
 
-### P27. A memo caches an `Outcome`, and a cached panic rethrows the same `Panic` (for the owner to confirm)
+### P27. A memo caches an `Outcome`, and a cached panic rethrows the same `Panic` (confirmed by the owner, 2026-12-13)
 
 A memo's cache is a `Settled<T>` (`src/cell.ts`), an `Outcome`'s two
 variants as a plain record: `{ kind: "Ok", value }`, or
@@ -624,7 +629,7 @@ first computed inside a transaction that rolls back is computed and
 reported again by the next read, since the rollback puts the memo back as
 it was, uncomputed.
 
-### P28. Entering `Panicked` ticks the version; the very same panic doesn't (for the owner to confirm)
+### P28. Entering `Panicked` ticks the version; the very same panic doesn't (confirmed by the owner, 2026-12-13)
 
 - **Value → panic ticks,** so every reader holding the old version reruns
   (or, validating, counts it changed) and meets the panic.
@@ -640,14 +645,14 @@ The alternative was not to tick on entering `Panicked` and to make
 validation look at the outcome instead; the version is already what every
 reader compares, so the panic rides on it.
 
-### P29. `peek()` rethrows a cached panic (for the owner to confirm)
+### P29. `peek()` rethrows a cached panic (confirmed by the owner, 2026-12-13)
 
 `peek()` is an untracked read of the memo's value, and a panicked memo has
 none to give, so it rethrows the same panic as `get()`, untracked. The
 alternative, a `peek` that returns the last good value or `undefined`,
 would hand out a value the memo's own readers never see.
 
-### P30. A cached panic stands on what the compute read before it threw (for the owner to confirm)
+### P30. A cached panic stands on what the compute read before it threw (confirmed by the owner, 2026-12-13)
 
 A compute that throws ends its run as one that returned (`endRun`): its
 sources are exactly what it read before the throw, and the ones it no
@@ -658,7 +663,7 @@ sources (`abandonRun`) stays only for the throw that escapes the boundary,
 which caches nothing. The cost: a compute that throws because of something
 untracked recovers only when a tracked source changes, as a value would.
 
-### P31. An eager memo's refresh at a flush reports a panic once, and never rethrows it (for the owner to confirm)
+### P31. An eager memo's refresh at a flush reports a panic once, and never rethrows it (confirmed by the owner, 2026-12-13)
 
 Its queued refresh brings the memo up to date without reading the outcome
 (`refreshMemo` in `src/graph.ts`), so a compute that throws at a flush is
