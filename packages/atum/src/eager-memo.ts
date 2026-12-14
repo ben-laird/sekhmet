@@ -50,7 +50,9 @@ const { freeze } = Object;
  *   label for its node in the event graph
  * @returns The memo's reader, read like a signal's, and frozen as one is
  * @throws {Panic} `atum/Unowned` with no owner (as inside a memo's
- *   compute), or whatever its first compute threw; on a read, as `memo`'s
+ *   compute), or the panic its first compute settled, cached and reported
+ *   once (a panic holding what the compute threw, or an atum issue such as
+ *   `atum/CircularMemo`), which disposes it; on a read, as `memo`'s
  *
  * @example
  * ```ts
