@@ -720,7 +720,7 @@ decision:
   own presence too, so adding the own key reruns it even though the
   answer stays `true`.
 
-#### S21. Reassign idioms keep identity, as Immer's do (owner, 2026-12-13)
+#### S21. Reassign idioms keep identity, as Immer's do (owner, 2026-12-13; rule confirmed by the owner, 2026-12-13)
 
 As first built, `d.items = d.items.filter(...)`, `[...d.items, x]` and
 `d.items.concat(...)` assigned a plain array holding this update's
@@ -745,7 +745,8 @@ their lineage and views and only what changed reruns. Built so:
   also placed elsewhere, whichever comes first in key order keeps the
   lineage.
 
-For the owner to confirm (2026-12-13): a container with no draft of the
+Confirmed by the owner, 2026-12-13 (identity follows items, never
+indexes; keyed cases go to `reconcile`): a container with no draft of the
 one it replaces, an array of primitives rebuilt by spread
 (`[...d.nums, 4]`), a `filter` that kept no row, or a fresh object
 (`d.user = { name }`), is still a new node with a new view, so every
