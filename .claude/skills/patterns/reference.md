@@ -142,7 +142,7 @@ function manualMatch(status: Status): string {
 ## Access tiers: ordinary, subtle, intrinsic
 
 Every value a package hands out sits in one of three tiers (#357; primordials
-decision 3 in `docs/decisions/primordials.md` records why, and which parts
+decision 3, D266 in `docs/decisions/`, records why, and which parts
 are still for the owner to confirm):
 
 | Tier            | What it is                                                                                                    | Reached by                                  | Shared across copies and packages? |
@@ -455,7 +455,7 @@ a debug label, stats) goes on a readonly `meta` property, set once as the
 value is built, so reading it allocates nothing. Example: nun's main
 `Sender`, `Receiver` and operator sink each have `meta.audience()`, while
 `send`, `subscribe`, `close`, `values` and `lifetime()` stay on the view
-(`docs/decisions/nun.md`, R18). Mini has no `meta`: it is free functions,
+(nun R18, D215 in `docs/decisions/`). Mini has no `meta`: it is free functions,
 so the same read is a flat function (nun's `audience(view)`). A generated
 main class gets its `meta` through gen-main's `fields` option.
 
@@ -1188,7 +1188,7 @@ and every package shares that convention. _Confirmed by the owner,
 - **No member exists only for the compiler.** A type describes the values a
   program holds at runtime: infer from real members or the class's own type
   parameters, never from a phantom like `declare readonly "~types"?: …`
-  (`docs/decisions/enum.md`, decision 7, 2026-12-02).
+  (enum decision 7, D111 in `docs/decisions/`, 2026-12-02).
 
 ### The one sanctioned `as`
 
@@ -1421,7 +1421,7 @@ that combinators pass through untouched.
    wrapper is what is reported and what travels, so a primitive is reported
    once too. A runtime remembers a thrown object's wrapper, so one failure
    several boundaries catch raw is reported once; a primitive thrown again is
-   a new panic (`docs/decisions/panic.md`, decisions 1 and 2). **A vow's dependents:** a single
+   a new panic (panic decisions 1 and 2, D255 and D256 in `docs/decisions/`). **A vow's dependents:** a single
    throw in a `resolve` comes out unchanged, through any chain of derived
    vows, so `panics.catchUnwind(() => resolve(x))` reports a single throwing
    waiter once, even one that unwraps an already-reported `Panicked`. A panic
@@ -1429,15 +1429,15 @@ that combinators pass through untouched.
    again, inside vow's `Panic (vow/DependentsThrew)`, whose issue holds them
    all: report-once goes by identity and never looks inside an issue's
    value, so that panic is one payload. _Report-once was given up there on
-   purpose (owner, 2026-11-28 and 2026-12-03; `docs/decisions/vow.md`,
-   decisions 5 and 9)._
+   purpose (owner, 2026-11-28 and 2026-12-03; vow decisions 5
+   and 9, D294 and D298 in `docs/decisions/`)._
 5. **After that, a panic is a value.** In a result it is `Outcome`'s
    `Panicked(payload)`, always a `Panic`, typed `unknown`. An enum with its own terminal for it uses a variant
    named `Panicked` with an `unknown` payload and the same meaning.
 6. **Combinators pass `Panicked` through untouched.** They never convert it
    to `Err`/`Failed`, swallow it, or report it again. An expected failure
    lives inside: fallible work under a boundary is `Outcome<Result<T, E>>`
-   (`docs/decisions/panic.md`, decision 8).
+   (panic decision 8, D262 in `docs/decisions/`).
 7. **Unwrapping a `Panicked` rethrows the same payload** (`resumeUnwind`),
    so it isn't reported twice.
 8. **No ambient or global runtime.**
@@ -1463,7 +1463,7 @@ Sekhmet's own code throws only `Panic`s, and each is caused by an issue
   panic's own message, the `message` option, each described with
   `@sekhmet/panic`'s `describeThrown`, which never throws, whatever a caller
   passed (a Symbol, a Proxy, a throwing getter). Workflow's richer describer
-  is the recorded exception (`docs/decisions/panic.md`, decision 6).
+  is the recorded exception (panic decision 6, D260 in `docs/decisions/`).
 - **The facts are the issue's value,** a record named `<Code>Info`
   (`HookFailureInfo` for `panic/HookFailure`, `UnexpectedVariantInfo`),
   exported only when callers read it: an info accessor hands it out, or
@@ -1484,8 +1484,8 @@ Sekhmet's own code throws only `Panic`s, and each is caused by an issue
   code, a value of another shape, a cause that can't be read), and never
   throws. It hands out the `Option` its package hands out: in a split
   package it is a mini function returning the mini `Option`, and main
-  returns the main one; with no split, main (`docs/decisions/panic.md`,
-  decision 9).
+  returns the main one; with no split, main (panic decision 9,
+  D263 in `docs/decisions/`).
 - **Several throws become one panic** whose issue holds them in order, coded
   `<Things><Verb>ed` (`vow/DependentsThrew`, `effect/TasksThrew`,
   `lifetime/CleanupsFailed`), never a plain `AggregateError` or

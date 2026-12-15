@@ -437,5 +437,5 @@ assertEquals(
 It isn't built in: a microtask already keeps `fork` from running the effect
 inside its caller, which is what matters to code after `fork`, and a macrotask
 for every `Started` turn makes one-at-a-time forks about four times slower
-([effect decision 14](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/effect.md#14-a-schedule-knows-why-a-turn-starts-222-296)).
+([effect decision 14](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/D0102-a-schedule-knows-why-a-turn-starts-222-296.md)).
 A built-in option may come later; adding one won't break this recipe.

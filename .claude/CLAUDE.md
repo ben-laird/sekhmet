@@ -45,8 +45,10 @@ Packages (`packages/`) and scripts (`scripts/`, all unpublished), each named
 `@sekhmet/<name>`. Details live in each package's `README.md`,
 `docs/glossary.md` and decision record (scripts: their `README.md` and
 CONTRIBUTING.md), so read those before working in a package. A package's
-decision record is `docs/decisions/<pkg>.md`, except `matrix` and the scripts,
-which have none. A prototype has `"publish": false`.
+decision record is its `docs/design/<pkg>.md` and the records scoped to it in
+`docs/decisions/`, except `matrix` and the scripts, which have none.
+Decisions are managed with hu (`hu decide`, `hu check`; see hu's README). A
+prototype has `"publish": false`.
 
 | Package        | Status    | Purpose                                                   |
 | -------------- | --------- | --------------------------------------------------------- |

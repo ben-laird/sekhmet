@@ -156,7 +156,7 @@ generation, rejection, machine, writer and the rest) are defined in its
 ## Design record
 
 The open questions and the first choice made on each are in the
-[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/machine.md).
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/design/machine.md).
 
 ## License
 

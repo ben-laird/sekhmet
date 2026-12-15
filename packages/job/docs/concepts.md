@@ -8,7 +8,7 @@ The ideas behind `@sekhmet/job`, and why a job graph behaves the way it does.
 The [recipes](./recipes.md) show how to put them to work, and the
 [API reference on JSR](https://jsr.io/@sekhmet/job/doc) documents each
 export. The
-[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/job.md)
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/design/job.md)
 keeps the history behind each choice.
 
 ## A job is a named step in a graph

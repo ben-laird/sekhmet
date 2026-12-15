@@ -287,8 +287,8 @@ Deno.test("a string thrown in a schema refinement is wrapped in a Panic, reporte
 	);
 });
 
-// A job body's throw ends it `Failed` (docs/decisions/job.md, "Outcomes are
-// values"), unreported, against #114's rule 3; this test pins it until that's
+// A job body's throw ends it `Failed` (docs/design/job.md, "Outcomes
+// are values"), unreported, against #114's rule 3; this test pins it until that's
 // decided.
 Deno.test("an invariant broken in a job body ends it Failed with the panic, unreported, and failFast cancels its sibling", async () => {
 	// Given: a job serving until its signal aborts

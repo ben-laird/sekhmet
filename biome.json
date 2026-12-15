@@ -15,6 +15,7 @@
 			"!**/.vitepress/dist",
 			"!.claude/worktrees",
 			"!scripts/claude-layout",
+			"!docs/decisions",
 			"!.claude/settings.local.json"
 		]
 	},

@@ -86,4 +86,4 @@ The package is built in phases, each shown by a test (#356):
 ## Design record
 
 The decisions behind this package are in
-[`docs/decisions/thoth.md`](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/thoth.md).
+[`docs/design/thoth.md`](https://github.com/ben-laird/sekhmet/blob/main/docs/design/thoth.md).

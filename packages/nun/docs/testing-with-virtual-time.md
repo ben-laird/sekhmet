@@ -356,5 +356,5 @@ assertEquals(scheduler.pending(), [], "closing it canceled its timer");
   async one, with the clock at its time and the tasks after it still
   queued.
 
-The design behind the drives is nun decision R23, in
-`docs/decisions/nun.md` at the repository root.
+The design behind the drives is nun decision R23, D220 in
+`docs/decisions/` at the repository root.

@@ -4,7 +4,7 @@
  * top-level page, and each package's README and `docs/*.md` become that
  * package's section, with a sidebar per package that groups its pages by
  * their Diátaxis kind (see `doc-kind.ts`). The rest of the root `docs/`
- * folder, such as the decision logs, stays off the site. Test files become
+ * folder, such as the decision records and design pages, stays off the site. Test files become
  * literate Examples pages (see `example.ts` and `example-page.ts`): the root
  * `tests/e2e/` as Scenarios and `tests/integration/` as Compositions, under
  * a top-level Examples section, and each package's `tests/` in its own

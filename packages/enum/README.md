@@ -392,7 +392,7 @@ assertEquals(area, 9, "a square of side 3 should have area 9");
 ## Design record
 
 The
-[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/enum.md)
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/design/enum.md)
 keeps the history of the package's design decisions and the alternatives they
 replaced.
 

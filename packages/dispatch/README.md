@@ -110,7 +110,7 @@ assertEquals(
   documents every export.
 
 For the design and its history, see the
-[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/dispatch.md).
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/design/dispatch.md).
 
 The guides are also on the
 [docs site](https://ben-laird.github.io/sekhmet/dispatch/).

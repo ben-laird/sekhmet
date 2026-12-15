@@ -6,7 +6,7 @@ kind: explanation
 
 The ideas behind `@sekhmet/schema`, and why it is built the way it is. The
 [recipes](./recipes.md) show how to put them to work; the
-[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/schema.md)
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/design/schema.md)
 keeps the history of each decision, including the alternatives it replaced.
 
 ## A schema is a parser to an `Outcome`

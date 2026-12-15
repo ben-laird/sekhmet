@@ -11,7 +11,7 @@ How-to guides for building the recoveries a breaker guards. A
 returns, or `Panicked` with the payload of a bug. It
 lives in breaker, its only package user, until `@sekhmet/effect`'s `Effect`
 covers it (see the
-[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/breaker.md)).
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/design/breaker.md)).
 Import it from `@sekhmet/breaker/recovery` for method chaining, or
 `@sekhmet/breaker/recovery/mini` for free functions.
 

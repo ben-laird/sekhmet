@@ -1,0 +1,21 @@
+# hu: how this repo's decisions and open questions are numbered and tracked.
+
+# The scopes a record may name (packages, areas). Empty allows any.
+scopes = ["atum", "breaker", "dispatch", "effect", "enum", "issue", "job", "lifetime", "machine", "nun", "panic", "primordials", "seshat", "thoth", "vow", "workflow"]
+
+[ids]
+decision = "D"
+question = "OQ"
+# Digits in a file name's number: D0012-slug.md. Ids are cited unpadded: D12.
+width = 4
+# Numbers deliberately never used, e.g. ["OQ31"]. Any other gap fails `hu check`.
+gaps = []
+
+[tracker]
+# gitlab | github | none
+kind = "github"
+url = "https://github.com/ben-laird/sekhmet"
+# Labels an open question's issue carries when `hu ask` files it.
+labels = []
+# The issue's body. Placeholders: {id} {title} {path} {url} (the question file's address).
+body = "{title}\n\nRecorded as {id} in [{path}]({url}). hu closes this issue when a decision resolves the question or it is dropped."

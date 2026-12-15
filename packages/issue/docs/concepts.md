@@ -8,7 +8,7 @@ The ideas behind `@sekhmet/issue`, and why issues behave the way they do. The
 [recipes](./recipes.md) show how to put them to work, and the
 [API reference on JSR](https://jsr.io/@sekhmet/issue/doc) documents each
 export. The
-[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/issue.md)
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/design/issue.md)
 keeps the history behind each choice.
 
 ## An issue is one occurrence

@@ -1474,7 +1474,7 @@ No approval is required. Repository admins can bypass the ruleset.
   live once in the root glossary, `docs/glossary.md` at the repo root, and a
   package glossary links there instead of redefining them. The docs site
   publishes the root glossary as a top-level page, `/glossary`, with its own
-  entry in the top nav; the rest of the root `docs/`, the decision logs
+  entry in the top nav; the rest of the root `docs/`, the decision records
   among it, stays off the site. Link it by its relative path, which works
   on GitHub too: `../../../docs/glossary.md` from a package guide (append
   `#term` for one entry), `../../docs/glossary.md` from a package README.
@@ -1484,14 +1484,17 @@ No approval is required. Repository admins can bypass the ruleset.
   `scripts/ci/src/readiness/allowlisted.ts` until they gain one (then
   `deno task readiness:ratchet` drops the entry), so a new package needs one
   from its first PR.
-- **Decision logs** are project records, not guides: a package's log lives at
-  `docs/decisions/<package>.md` at the repo root (e.g.
-  `docs/decisions/schema.md`), outside `packages/`, so neither the docs site
-  nor JSR presents it (#54, owner decision 2026-11-18). Before a log moves
-  there, lift any user-facing reference it alone holds into JSDoc or a guide.
-  Link it from the package README's design-record line with an absolute
-  GitHub URL, since JSR renders the README:
-  `https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/<package>.md`.
+- **Decision records** are project records, not guides, kept at the repo
+  root outside `packages/`, so neither the docs site nor JSR presents them
+  (#54, owner decision 2026-11-18). Each decision is one record in
+  `docs/decisions/`, scoped to its package and managed with hu (`hu decide`,
+  `hu check`; see hu's README). A package's design page,
+  `docs/design/<package>.md` (e.g. `docs/design/schema.md`), holds its
+  overview and lists its decisions. Before a decision lands there, lift any
+  user-facing reference it alone holds into JSDoc or a guide. Link the design
+  page from the package README's design-record line with an absolute GitHub
+  URL, since JSR renders the README:
+  `https://github.com/ben-laird/sekhmet/blob/main/docs/design/<package>.md`.
 
 ### PR Checklist
 

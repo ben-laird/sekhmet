@@ -259,7 +259,7 @@ Deno.test("narrowed receivers infer as mini's do, from the variant they hold", (
 	];
 
 	// Given: a next step of another error, or a fallback of another value,
-	// which both falsely reject (accepted, docs/decisions/enum.md)
+	// which both falsely reject (accepted, D110 in docs/decisions/)
 	const rejected = [
 		(r: Result<number, NotFound>, o: mini.Result<string, Denied>) => {
 			// @ts-expect-error: the narrowed Ok's number is taken for the error

@@ -125,7 +125,7 @@ its effects running once, at the outermost commit.
 ## Design record
 
 The design, the owner's decisions and the choices still open are in the
-[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/seshat.md).
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/design/seshat.md).
 
 ## License
 

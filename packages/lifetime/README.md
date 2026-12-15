@@ -147,7 +147,7 @@ The guides are also on the
 ## Design record
 
 The decisions behind the package's public surface are in the
-[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/lifetime.md).
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/design/lifetime.md).
 
 ## License
 
