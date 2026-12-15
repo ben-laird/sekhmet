@@ -15,8 +15,9 @@ import { abandonRun, beginRun, detach, endRun } from "./edges.ts";
 import { Disposed, type EffectEnd, Panicked } from "./effect-end/main/mod.ts";
 import { enqueue, type OwnerWork, ownerQueue } from "./flush.ts";
 import { rearm, sourcesChanged } from "./graph.ts";
-import { unowned } from "./issues.ts";
+import { asyncEffect, unowned } from "./issues.ts";
 import { type Realm, stateOf, within } from "./realm.ts";
+import { refuseThenable } from "./thenable.ts";
 import { hold, joinGraph, whenSettled } from "./transaction.ts";
 
 /** What an effect's body is handed on each run. */
@@ -36,7 +37,8 @@ export interface EffectOptions {
 	readonly realm: Realm;
 	/**
 	 * The body: runs at once, then again whenever something it read
-	 * changed. It is synchronous; a promise it returns is not awaited.
+	 * changed. It is synchronous: a body that returns a thenable (an
+	 * `async` body) panics with `atum/AsyncEffect`, ending the effect.
 	 */
 	readonly run: (run: EffectRun) => void;
 }
@@ -73,6 +75,8 @@ export interface Effect {
  *   part of it, seeing its tentative values, and a rollback disposes it.
  * - **Panics are isolated.** A body that panics ends the effect
  *   `Panicked`, reported once by the realm's boundary; its siblings run.
+ *   A body that returns a thenable panics too, with `atum/AsyncEffect`:
+ *   reads after an `await` would go untracked, and throws be lost.
  * - **Owned.** Each run gets a child lifetime that the next run ends
  *   first, running its `onCleanup`s and disposing the effects made in it.
  *
@@ -177,7 +181,11 @@ export function effect({ realm, run }: EffectOptions): Effect {
 					inMemo: false,
 				},
 				run: () => {
-					run({ onCleanup: (cleanup) => void owned.defer(() => cleanup()) });
+					const value: unknown = run({
+						onCleanup: (cleanup) => void owned.defer(() => cleanup()),
+					});
+					// Inside the try: its reads count as a throwing body's would
+					refuseThenable({ value, refuse: asyncEffect });
 				},
 			});
 			returned = true;

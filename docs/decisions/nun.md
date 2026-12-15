@@ -201,7 +201,8 @@ the one nun fixed when it built the view (F7). (Reflection on the params'
 symbols still reaches them; the keys hide, they don't seal.) _Superseded
 by R32 (2026-12-13, #357): the keys are gone, and a receiver's params are
 one sealed box._ The rest of the layout stays: two `channel()`s,
-mini's under `receiver/mini`, and `let` exported as `let`.
+mini's under `receiver/mini`, and `let` exported as `let`. _`let` is
+`through` since R34 (2026-12-14, #373)._
 
 ### F8, F9, F10. Closing order, adoption and the async edge's subscription
 
@@ -1313,7 +1314,7 @@ Decided by the owner (2026-12-13), replacing the design's recommendation:
   view's `observers()`, which a test checks across a graph of channels,
   built-ins and a sink as it changes.
 
-For the owner to confirm (built as recommended in the design):
+Built as recommended in the design, and confirmed by the owner (2026-12-14, #373):
 
 - **Identity is handle identity** (unchanged). One handle per node and
   form, so two views of a node (a receiver and its `Receiver.fromMini`
@@ -1343,7 +1344,7 @@ inner, through the public `subscribe`, so those edges showed as anonymous
   `switchLatest`'s sources are the outer stream and the newest inner: the
   inner it drops leaves both lists as its subscription closes. A
   `mergeAll`'s are the outer and each inner still live.
-- **A user operator's edges stay plain** (for the owner to confirm, the
+- **A user operator's edges stay plain** (confirmed by the owner (2026-12-14, #373), the
   design's question 5): a receiver an operator of yours subscribes to in
   `start` shows as a `Subscriber()` of it, since `OperatorSink` has no
   `follow`. A public `sink.follow(…)` can come when a user operator needs
@@ -1380,7 +1381,7 @@ of many at once, one they can serialize, diff and compare.
   `{ id, label, ended, observers, subscribers }` and links
   `{ from, to }`, from the node read to the node reading it. No handle,
   no function: a snapshot survives `JSON` unchanged.
-- **Ids are dense, in walk order** (for the owner to confirm: the design's
+- **Ids are dense, in walk order** (confirmed by the owner (2026-12-14, #373); the design's
   question 3's "plus dense ids from `snapshot`"): the starting nodes
   first, then each node as the walk reaches it, so the same graph always
   gives the same snapshot, with no counter kept anywhere. Links are those
@@ -1431,8 +1432,8 @@ representations, never access. Amended per phase of #356.
   its `end` isn't called, and its send's slot in the FIFO is empty, so
   the deliveries after it still name their own sends; a node whose
   `open` threw has no subject id and runs untraced.
-- **A tracer that threw is still called** (agent's choice, for the owner
-  to confirm). An observer that throws is detached because it is one
+- **A tracer that threw is still called** (agent's choice, confirmed by the owner (2026-12-14, #373),
+  with thoth T5). An observer that throws is detached because it is one
   listener of many; a tracer is the node's whole trace, and dropping it
   mid-span would leave a recorder's span open forever (thoth's quiet
   would never come). So nun keeps calling it and reports each throw: a
@@ -1496,7 +1497,7 @@ representations, never access. Amended per phase of #356.
   either form (R27 builds each once, on first ask), so a recorder can map
   a handle to its subject id with no module state. A handle is a
   representation, so handing it over grants nothing; thoth T9 records the
-  alternatives, for the owner to confirm.
+  alternatives. Confirmed by the owner (2026-12-14, #373), with thoth T9.
 - **The cost when untraced:** one field per node, and one `undefined`
   check per send and per delivery, on a field already loaded. A bench of
   1,000 sends through a `map` to a subscriber, and of 1,000 sends to a
@@ -1735,9 +1736,41 @@ planted method or read the planted `meta`; a subscription and its
   failed before), and the reach walk in `src/kernel/seal.test.ts` stays
   green.
 
+### R34. `let` is renamed `through` (owner, 2026-12-14, #373)
+
+P15 named the combinator that hands a receiver to a function `let`. `let`
+can't be a binding's name, so the mini function was declared `letIn` and
+exported `as let`, and every mini import had to rename it
+(`import { let as apply }`). The owner's decision (2026-12-14): rename it
+`through`, in both forms, declared and exported under that one name. It
+replaces P15.
+
+- **Why `through`:** it reads as "pass it through my combinator":
+  `receiver.map(f).through(stamp({ scheduler }))`. The owner weighed and
+  turned down `letIn` (it reads oddly as a method, and `let … in` means a
+  binding in the ML languages), `pipe` (`@sekhmet/schema`'s `pipe`
+  composes schemas, a different meaning) and `operate` (nun's internal
+  `operate` builds operator nodes, and `fn` may return anything, not only
+  a receiver).
+- **What it is for:** usually just a clean way to compose your own
+  operators (built with `operator({ source, start })`) into a method
+  chain, in place of `stamp({ scheduler })(receiver.map(f))`. It returns
+  what `fn` returns, so a one-off step works too. The README, the
+  combinator recipes and the glossary say so.
+- **A clean break:** nun is pre-1.0 and unpublished, so `let` is gone,
+  with no alias or deprecated method. The mini module is
+  `@sekhmet/nun/receiver/mini/through`, and gen-main generates main's
+  `.through(fn)` from it with no special case.
+
 ## Prototype choices (yours to confirm)
 
+_Reviewed by the owner (2026-12-14, #373): every choice still open here is
+confirmed, except P15, which R34 replaces; P3's and P21's markers are
+closed below._
+
 ### P1. Layout: three main/mini features, four flat ones, an internal kernel
+
+_Confirmed by the owner (2026-12-14, #373), as amended and superseded below._
 
 - **Main/mini, main generated by `gen-main`:** `signal` (`Signal`),
   `status` (`SubscriptionStatus`) and `receiver` (`Receiver` and every
@@ -1781,8 +1814,9 @@ view and combinator.
 - **The types:** `Signal<out T, out E>`, `Terminal<E>`,
   `SubscriptionStatus<out E>`, `Subscription<out E>`, `Sender<in T, in E>`,
   `Receiver<out T, out E>` and `Channel<T, E>`.
-- **Defaults (prototype choice, yours to confirm; _a marker inside
-  P3, which D2 and D7 superseded; left undecided_):** `E = never` everywhere a
+- **Defaults (prototype choice; _a marker inside P3, which D2 and D7
+  superseded; moot, owner 2026-12-14, #373: no stream type has an `E`
+  since D2 and D7_):** `E = never` everywhere a
   type or `channel` names it, so `channel<number>()` is a stream that can't
   fail: its `Failed` arm is never reached, and `sender.fail(…)` doesn't
   compile. The constructors infer it: `Failed(error)` takes `E` from its
@@ -1817,6 +1851,8 @@ dispose and nothing emitted it. The owner dropped it for v1:
 
 ### P5. One sender per channel, so its close ends the stream; the receiver lives on
 
+_Confirmed by the owner (2026-12-14, #373)._
+
 `channel()` makes one sender, so after it closes the node can never take
 another value: `Closed({ by: "sender" })` is a terminal, and nothing follows
 it. The receiver's _lifetime_ is untouched (decision 13 and the June rule
@@ -1845,6 +1881,8 @@ contravariant in both `T` and `E`.
 
 ### P8. The views' encapsulation
 
+_Confirmed by the owner (2026-12-14, #373), as amended and superseded below._
+
 - **The node** keeps everything in `#private` fields.
 - **`Sender`** holds only a `#deliver` function and its lifetime, both
   `#private`.
@@ -1862,6 +1900,8 @@ contravariant in both `T` and `E`.
   `Receiver` constructor takes only params nun made._
 
 ### P9. Lifetimes: `Lifetime` directly, not `Resource`
+
+_Confirmed by the owner (2026-12-14, #373)._
 
 Each view and subscription is a `new Lifetime(...)`, owned by nothing, with
 its `lifetime()` exposed so you can adopt it into a tree of your own (tested
@@ -1945,6 +1985,8 @@ one object, `debounce({ delay, scheduler })`.
 
 ### P14. `stamp` counts per receiver
 
+_Confirmed by the owner (2026-12-14, #373)._
+
 _Its typing is superseded by D7 (2026-12-08)._
 
 `stamp({ scheduler })` returns a combinator; each receiver it is applied to
@@ -1953,11 +1995,16 @@ a main method only on a receiver of envelopes.
 
 ### P15. `let` is exported under its own name
 
+_Replaced by the owner (2026-12-14, #373): renamed `through`, declared and
+exported under one name (R34)._
+
 `let` can't be a binding's name, so the mini function is declared as `letIn`
 and exported as `let`; a mini import renames it
 (`import { let as apply }`). The main method is `.let(fn)`.
 
 ### P16. The scheduler
+
+_Confirmed by the owner (2026-12-14, #373), as amended and superseded below._
 
 - `schedule({ work, delay })` takes one object (named arguments), and returns
   a `Cancel` that says whether it canceled pending work.
@@ -1986,6 +2033,8 @@ falls back to `setTimeout(0)` where it isn't (workerd).
 
 ### P17. The async edge
 
+_Confirmed by the owner (2026-12-14, #373), as amended and superseded below. The bounded edge is #372._
+
 _Superseded in part by D5 (2026-12-08): the iterator yields values, not
 signals, holds the end in `ended`, and a panic rejects the loop._
 
@@ -2012,16 +2061,20 @@ delivers mini.
   `asyncIterator` option for the main class's `[Symbol.asyncIterator]`.
   _Superseded by D5 (2026-12-08): `iterate` is gone, main's hand-written
   `values` returns a main `ended`, and the async-iterator conversion left
-  gen-main; the callback conversion stays, for `let`._
-- `let` hands its function a main `Receiver` too, from the same callback
+  gen-main; the callback conversion stays, for `let` (`through` since R34)._
+- `let` (`through` since R34) hands its function a main `Receiver` too, from the same callback
   conversion.
 
 ### P19. No buffer config, no default scheduler
+
+_Confirmed by the owner (2026-12-14, #373). The bounded edge is #372._
 
 The sketch's `channel({ buffer })` was accepted and ignored. v1 takes only
 `{ panics }`; buffer capacity and `onFull` are deferred (#113).
 
 ### P20. Supporting changes outside the package
+
+_Confirmed by the owner (2026-12-14, #373)._
 
 - `gen-main` passed a wrapper's call no type arguments, so a function whose
   type parameter appears in no parameter (`stamp<P>(options)`) generated a
@@ -2054,11 +2107,11 @@ never an expected failure.
   predicate) reports the panic once, stops hearing its source, and delivers
   `Panicked(payload)` to its own subscribers. The source and its other
   subscribers flow on, and the output receiver stays alive.
-- **`merge`** (prototype choice, yours to confirm; _a marker inside
-  P21, which D1 superseded in part; left undecided_): an arm's `Panicked` ends
+- **`merge`** (prototype choice; _a marker inside P21, which D1
+  superseded in part; settled by D8, owner 2026-12-14, #373_): an arm's `Panicked` ends
   the merge at once and unsubscribes the other arms, as `Failed` does.
-- **`debounce`** (prototype choice, yours to confirm; _a marker inside
-  P21, which D1 superseded in part; left undecided_): `Panicked` drops a
+- **`debounce`** (prototype choice; _a marker inside P21, which D1
+  superseded in part; settled by D8, owner 2026-12-14, #373_): `Panicked` drops a
   waiting value and passes at once, as `Failed` does.
 - **`map`, `filter` and `stamp`** pass a `Panicked` through untouched, like
   every terminal.

@@ -5,7 +5,8 @@ kind: how-to
 # Combinator recipes
 
 How-to guides for the combinators that turn a stream into state, a moment
-or a batch. Each is a method on the main `Receiver` and a free function in
+or a batch, and for `through`, which puts your own in a chain. Each is a
+method on the main `Receiver` and a free function in
 `@sekhmet/nun/receiver/mini`. For every export, see the
 [API reference](https://jsr.io/@sekhmet/nun/doc); for the terms, see the
 [glossary](./glossary.md); for why they behave as they do, see the design
@@ -17,6 +18,7 @@ record's R25.
 | the moment a condition first holds  | `firstWhere(predicate)`                     |
 | fewer, bigger sends                 | `batch({ size, wait, scheduler, flushes })` |
 | the latest value of several streams | a `memo` in `@sekhmet/atum`                 |
+| your own operator in a method chain | `through(fn)`                               |
 
 ## How to keep a running state
 
@@ -196,6 +198,51 @@ request at 310 sent `GET /` early; and `done()` flushed `bye` just before
 the end. With `size` alone a batch is full or last; with no bounds at all,
 the one batch is everything, sent at the end. Closing the batched receiver
 drops what it holds, since nobody is listening, and cancels its timer.
+
+## How to put your own operator in a chain
+
+Use `through` to compose an operator of your own (one built with
+`operator({ source, start })`, or any function from a receiver) into a
+method chain. That is usually all it is for: it hands the receiver to the
+function and returns what the function returns, so the chain reads in the
+order the values flow.
+
+1. Write the operator as a function of a receiver: `stamp({ scheduler })`
+   is one, made by a factory that takes its options.
+2. Pass the chain through it. Without `through`, the operator wraps the
+   chain and reads inside out:
+   `stamp({ scheduler })(receiver.map((n) => n * 10))`. With it, the step
+   sits where it runs:
+   `receiver.map((n) => n * 10).through(stamp({ scheduler }))`.
+
+```ts
+import { definePanicRuntime } from "@sekhmet/panic";
+import { channel, VirtualScheduler } from "@sekhmet/nun";
+import { type Envelope, stamp } from "@sekhmet/nun/receiver";
+import { assertEquals } from "@std/assert";
+
+const scheduler = new VirtualScheduler();
+const { sender, receiver } = channel<number>({ panics: definePanicRuntime() });
+const heard: Envelope<number>[] = [];
+
+receiver
+	.map((n) => n * 10)
+	.through(stamp({ scheduler }))
+	.subscribe((signal) => signal.inspect((value) => void heard.push(value)));
+// {}
+
+sender.send(1);
+
+assertEquals(
+	heard,
+	[{ seq: 0, time: 0, payload: 10 }],
+	"the stamped value should follow the map",
+);
+```
+
+Since the function may return anything, not only a receiver, a one-off step
+works too: `receiver.through((r) => r.firstWhere(isReady))`. In mini,
+`through(receiver, fn)` is the same call as a free function.
 
 ## How to combine the latest values of several streams
 

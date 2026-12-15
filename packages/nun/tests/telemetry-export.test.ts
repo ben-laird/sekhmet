@@ -343,7 +343,7 @@ function pushExporter({
 	const progress = channel<Settled>({ panics });
 	const queue = telemetry
 		.map((record): Encoded => ({ name: record.name, wire: encode(record) }))
-		.let(
+		.through(
 			batch({
 				size: policy.batchSize,
 				wait: policy.wait,

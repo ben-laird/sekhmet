@@ -99,7 +99,9 @@ says why each term is shaped the way it is.
 ## Effects and owners
 
 - **Effect** (`Effect`, `effect({ realm, run })`): a side effect that runs
-  at once, then once per change of what it read.
+  at once, then once per change of what it read. Its body is synchronous:
+  one that returns a thenable ends the effect `Panicked` with
+  `atum/AsyncEffect`.
 - **Run** (`EffectRun`): one execution of an effect's body, handed
   `onCleanup`. Each run gets its own lifetime, which the next run ends first.
 - **Owner**: the lifetime that owns an effect (or an eager memo) made now:

@@ -5,7 +5,7 @@
  * them into one `PageEvent` union before merging, so a single synchronous
  * listener matches every signal exhaustively.
  *
- * Exercises `@sekhmet/nun`'s `channel`, `map`, `merge`, `let` and `stamp`,
+ * Exercises `@sekhmet/nun`'s `channel`, `map`, `merge`, `through` and `stamp`,
  * and `Signal`'s and `Ending`'s `match`.
  */
 
@@ -83,7 +83,7 @@ function beaconFeed({
 			wishlist.map((event): PageEvent => ({ island: "wishlist", event })),
 			newsletter.map((event): PageEvent => ({ island: "newsletter", event })),
 		])
-		.let(stamp({ scheduler }));
+		.through(stamp({ scheduler }));
 	// {}
 }
 

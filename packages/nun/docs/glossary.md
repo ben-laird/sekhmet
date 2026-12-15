@@ -290,7 +290,7 @@ and [variant](../../../docs/glossary.md#variant), and
 ## Combinators and time
 
 - **Combinator** (`map`, `filter`, `distinct`, `scan`, `merge`,
-  `switchLatest`, `mergeAll`, `debounce`, `batch`, `let`): a function
+  `switchLatest`, `mergeAll`, `debounce`, `batch`): a function
   from receivers to a receiver, building a new node. Sugar (a method)
   desugars to it (a mini function). `distinct` is RxJS's
   `distinctUntilChanged`: it drops a value equal to the last value it
@@ -318,6 +318,13 @@ and [variant](../../../docs/glossary.md#variant), and
   source before `start` runs, so `start` should subscribe last. It runs
   under the source's panic runtime: a throwing `start`, `carry` or handler
   ends the output with `Panicked`. Every built-in combinator is one.
+- **Through** (`through(fn)`): hands a receiver to `fn` and returns what
+  `fn` returns. It is usually just a clean way to compose your own
+  **operators** into a method chain:
+  `receiver.map(f).through(stamp({ scheduler }))` reads in order, where
+  `stamp({ scheduler })(receiver.map(f))` reads inside out. It builds no
+  node of its own, so it is no combinator; `fn` may return anything, so a
+  one-off step works too.
 - **Sum**, **merge** (`merge`): fan-in: many receivers into one, interleaved
   in arrival order. It needs no policy for values, so it can't glitch. Its
   end type is its primary arms' ends. A primary's first failed end ends it

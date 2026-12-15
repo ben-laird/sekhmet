@@ -623,24 +623,6 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	}
 
 	/**
-	 * Hands the receiver to `fn` and returns what it returns, so a combinator
-	 * written in user code joins a method chain:
-	 * `receiver.map(f).let(stamp({ scheduler }))`. It is exported as `let`,
-	 * which can't be a binding's name, so a mini import renames it:
-	 * `import { let as apply } from "@sekhmet/nun/receiver/mini"`.
-	 *
-	 * @template U - What `fn` returns
-	 * @param fn - What to apply to it
-	 * @returns What `fn` returned
-	 * @see {@link mini.let}
-	 */
-	let<U>(fn: (receiver: Receiver<T, R>) => U): U {
-		return mini.let<T, R, U>(this, ($arg0) => {
-			return fn(Receiver.fromMini($arg0));
-		});
-	}
-
-	/**
 	 * Merges receivers into one, interleaving their values in the order they
 	 * arrive. Its value type is the union of its arms'; its end type is the
 	 * union of its primary arms'. A sum, so it never glitches and needs no
@@ -850,6 +832,25 @@ export class Receiver<out T, out R = Ending> extends mini.Receiver<T, R> {
 	 */
 	scan<A>(options: mini.ScanOptions<T, A>): Receiver<A, R> {
 		return Receiver.fromMini(mini.scan<T, R, A>(this, options));
+	}
+
+	/**
+	 * Hands the receiver to `fn` and returns what it returns. It is usually just
+	 * a clean way to compose your own operators (ones built with
+	 * `operator({ source, start })`) into a method chain: main's
+	 * `receiver.map(f).through(stamp({ scheduler }))` reads in order, where
+	 * `stamp({ scheduler })(receiver.map(f))` reads inside out. Since `fn` may
+	 * return anything, a one-off step works too.
+	 *
+	 * @template U - What `fn` returns
+	 * @param fn - What to pass it through
+	 * @returns What `fn` returned
+	 * @see {@link mini.through}
+	 */
+	through<U>(fn: (receiver: Receiver<T, R>) => U): U {
+		return mini.through<T, R, U>(this, ($arg0) => {
+			return fn(Receiver.fromMini($arg0));
+		});
 	}
 
 	/**
