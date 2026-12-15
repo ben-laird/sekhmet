@@ -13,7 +13,7 @@ code names it. Terms Sekhmet's packages share, such as
 [root glossary](../../../docs/glossary.md) and aren't redefined here. nun's
 own terms (_node_, _channel_, _subscription_, _edge_) are in
 [nun's glossary](https://github.com/ben-laird/sekhmet/blob/main/packages/nun/docs/glossary.md). The
-[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/atum.md)
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/design/atum.md)
 says why each term is shaped the way it is.
 
 ## The world

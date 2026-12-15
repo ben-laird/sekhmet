@@ -1,7 +1,7 @@
 /**
  * An `@sekhmet/effect` effect as an `@sekhmet/job` body. This is an
  * executable spec for the planned `@sekhmet/job/effect` bridge
- * (docs/decisions/job.md, decision 2), through a hand-written adapter: the
+ * (job decision 2, D143 in docs/decisions/), through a hand-written adapter: the
  * body forks the effect, the run's signal cancels the fiber, and the fiber's
  * result maps to the job's end.
  *

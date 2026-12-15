@@ -12,7 +12,7 @@ code names it. Terms Sekhmet's packages share, such as
 [`Panic`](../../../docs/glossary.md#panic), [panic boundaries](../../../docs/glossary.md#panic-boundary), and
 [main and mini](../../../docs/glossary.md#main-and-mini), live in the
 [root glossary](../../../docs/glossary.md) and aren't redefined here. The
-[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/machine.md)
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/design/machine.md)
 says why each term is shaped the way it is.
 
 ## Types

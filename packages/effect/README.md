@@ -152,7 +152,7 @@ continuation. So are the values the types that main shares with mini name:
   [docs site](https://ben-laird.github.io/sekhmet/effect/).
 - API reference: [jsr.io/@sekhmet/effect](https://jsr.io/@sekhmet/effect).
 - Design: the
-  [decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/effect.md)
+  [decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/design/effect.md)
   keeps the history of the package's design decisions.
 
 ## License

@@ -68,7 +68,7 @@ public API is removed outright, with no alias or shim.
   **Tracking:** #164
 
 - **Retired:** A fact record named `…Cause` (`TodoCause`, `InvariantCause`) or after its class (`PanicHookFailure`)
-  **Use instead:** `<Code>Info`, named after the issue's code (`TodoInfo`, `HookFailureInfo`, `UnexpectedVariantInfo`), exported only when callers read it (`docs/decisions/panic.md`, decision 7). Done on main (#164)
+  **Use instead:** `<Code>Info`, named after the issue's code (`TodoInfo`, `HookFailureInfo`, `UnexpectedVariantInfo`), exported only when callers read it (panic decision 7, D261 in `docs/decisions/`). Done on main (#164)
   **Tracking:** #164
 
 - **Retired:** A plain `AggregateError` or `SuppressedError` thrown for several failures (a value that composes errors, as job's cleanup does, isn't a throw)
@@ -80,11 +80,11 @@ public API is removed outright, with no alias or shim.
   **Tracking:** #164
 
 - **Retired:** A panic guard narrowing to a mini `Issue` (`isTodoPanic`, `isPanicHookFailure`, `isSetupTeardownPanic`: `value is Panic<Issue<…Info>>`, read with `Issue.fromMini(p.cause).value()`)
-  **Use instead:** A `…Info` accessor returning a main `Option` of the info, named after the issue's code: `todoInfo(thrown): Option<TodoInfo>`, `hookFailureInfo`, `setupTeardownFailedInfo`; `Some` of the issue's value or `None`, never throwing; mini in a split package, with gen-main or a hand-written main returning the main `Option` (the patterns skill, "Raising a panic: an issue as the cause"; `docs/decisions/panic.md`, decision 9). Done on main for workflow, panic and lifetime (#346)
+  **Use instead:** A `…Info` accessor returning a main `Option` of the info, named after the issue's code: `todoInfo(thrown): Option<TodoInfo>`, `hookFailureInfo`, `setupTeardownFailedInfo`; `Some` of the issue's value or `None`, never throwing; mini in a split package, with gen-main or a hand-written main returning the main `Option` (the patterns skill, "Raising a panic: an issue as the cause"; panic decision 9, D263 in `docs/decisions/`). Done on main for workflow, panic and lifetime (#346)
   **Tracking:** #346
 
 - **Retired:** A three-variant `Outcome<T, E, P>` (`Ok | Err | Panicked`), and its Err-channel functions: `fromCaught`, `fromResult`, `intoNested`, `intoResult`, `flattenResult`, `isErr`, `mapErr`, `unwrapErr`, `or`/`orElse`, and the `panic/RuledOutErr` issue
-  **Use instead:** `Outcome<T, P = unknown> = Ok(T) | Panicked(P)`; fallible work under a boundary is `Outcome<Result<T, E>>`, which is what `catchUnwind` settles, so there is nothing to flatten. Reach the `Result` through `map` (`o.map((r) => r.mapErr(f))`) or `unwrap` (`o.unwrap().unwrapErr()`), chain a fallible step with `andThenOk`, and read can't-fail work with `intoInner` (`docs/decisions/panic.md`, decision 8). Done on main for every package (#311)
+  **Use instead:** `Outcome<T, P = unknown> = Ok(T) | Panicked(P)`; fallible work under a boundary is `Outcome<Result<T, E>>`, which is what `catchUnwind` settles, so there is nothing to flatten. Reach the `Result` through `map` (`o.map((r) => r.mapErr(f))`) or `unwrap` (`o.unwrap().unwrapErr()`), chain a fallible step with `andThenOk`, and read can't-fail work with `intoInner` (panic decision 8, D262 in `docs/decisions/`). Done on main for every package (#311)
   **Tracking:** #311
 
 - **Retired:** A member declared only for the compiler (`declare readonly "~types"?: …`, or any phantom property no runtime value has), and helper types that read it

@@ -294,7 +294,7 @@ Later phases of #342: the bridges between streams and state (`hold`,
 ## Design record
 
 The package's
-[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/atum.md)
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/design/atum.md)
 keeps the owner's decisions, the choices made while prototyping, and what is
 deferred.
 

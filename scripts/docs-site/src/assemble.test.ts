@@ -757,33 +757,34 @@ Deno.test("readmeLinks points a link to the root glossary at its page", () => {
 	);
 });
 
-Deno.test("rootLinks points the glossary at its page and a decision log at the repository", () => {
-	// Given: the root README linking the glossary and a decision log
-	const text = "[g](docs/glossary.md) [d](docs/decisions/vow.md)";
+Deno.test("rootLinks points the glossary at its page and a decision record at the repository", () => {
+	// Given: the root README linking the glossary and a decision record
+	const text =
+		"[g](docs/glossary.md) [d](docs/decisions/D0001-nun-stays-purely-the-events-layer.md)";
 
 	// When: rewriting it for the site
 	const rewritten = rootLinks({ text, offSite: new Set() });
 
-	// Then: the glossary is a site page, and the decision log stays off the site
+	// Then: the glossary is a site page, and the decision record stays off the site
 	assertEquals(
 		rewritten,
-		`[g](/glossary) [d](${REPOSITORY_BLOB}docs/decisions/vow.md)`,
+		`[g](/glossary) [d](${REPOSITORY_BLOB}docs/decisions/D0001-nun-stays-purely-the-events-layer.md)`,
 		"only the glossary should become a site page",
 	);
 });
 
 Deno.test("glossaryLinks resolves the root glossary's links from docs/", () => {
-	// Given: the root glossary linking the README, a package, a decision log, an anchor and a URL
+	// Given: the root glossary linking the README, a package, a decision record, an anchor and a URL
 	const text =
-		"[home](../README.md) [enum](../packages/enum/README.md) [d](decisions/vow.md) [t](#vow) [jsr](https://jsr.io/@sekhmet)";
+		"[home](../README.md) [enum](../packages/enum/README.md) [d](decisions/D0001-nun-stays-purely-the-events-layer.md) [t](#vow) [jsr](https://jsr.io/@sekhmet)";
 
 	// When: rewriting it for the site
 	const rewritten = glossaryLinks({ text, offSite: new Set() });
 
-	// Then: the README is home, the package its section, the log in the repository, and the rest untouched
+	// Then: the README is home, the package its section, the record in the repository, and the rest untouched
 	assertEquals(
 		rewritten,
-		`[home](/) [enum](/enum/) [d](${REPOSITORY_BLOB}docs/decisions/vow.md) [t](#vow) [jsr](https://jsr.io/@sekhmet)`,
+		`[home](/) [enum](/enum/) [d](${REPOSITORY_BLOB}docs/decisions/D0001-nun-stays-purely-the-events-layer.md) [t](#vow) [jsr](https://jsr.io/@sekhmet)`,
 		"each glossary link should resolve from docs/ to its site page or file",
 	);
 });

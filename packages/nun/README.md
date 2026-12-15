@@ -577,7 +577,7 @@ nun only calls a tracer; it never keeps a log. `@sekhmet/thoth`'s
 ## Design record
 
 The package's
-[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/nun.md)
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/design/nun.md)
 keeps the owner's decisions, the choices made while prototyping, and what is
 deferred.
 

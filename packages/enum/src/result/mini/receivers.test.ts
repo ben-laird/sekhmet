@@ -3,7 +3,7 @@
  * one plain `Result`: a union that disagrees on a type the function doesn't
  * use, and one a predicate narrowed, which is read as holding its variant's
  * type in both places. That falsely rejects some calls; it is accepted, and
- * pinned here (docs/decisions/enum.md).
+ * pinned here (enum decision 6, D110 in docs/decisions/).
  */
 
 import { assert, assertEquals } from "@std/assert";

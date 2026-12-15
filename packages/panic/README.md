@@ -145,7 +145,7 @@ assertThrows(
   counterpart.
 
 For the design and its history, see the
-[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/panic.md).
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/design/panic.md).
 
 The guides are also on the
 [docs site](https://ben-laird.github.io/sekhmet/panic/).

@@ -199,7 +199,7 @@ assertEquals(
   `Panic`, `panic` and `panicWithoutCause`.
 
 For the design and its history, see the
-[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/primordials.md).
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/design/primordials.md).
 
 The guide is also on the
 [docs site](https://ben-laird.github.io/sekhmet/primordials/).

@@ -105,7 +105,7 @@ The guides are also on the
 ## Design record
 
 The
-[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/issue.md)
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/design/issue.md)
 keeps the history of the package's design decisions and the alternatives they
 replaced.
 

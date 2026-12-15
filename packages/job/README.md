@@ -109,7 +109,7 @@ The guides are also on the
 ## Design record
 
 The
-[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/job.md)
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/design/job.md)
 keeps the history of the package's design decisions and the alternatives they
 replaced.
 

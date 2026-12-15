@@ -17,7 +17,7 @@ on: `@sekhmet/machine`'s rejection (see its
 [glossary](https://github.com/ben-laird/sekhmet/blob/main/packages/machine/docs/glossary.md); a breaker's snapshot, event and
 generation are that machine's), and `@sekhmet/enum`'s `FailureMode`, which an open-state policy answers
 with. The
-[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/breaker.md)
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/design/breaker.md)
 says why each term is shaped the way it is.
 
 ## The breaker and its states

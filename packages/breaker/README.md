@@ -120,7 +120,7 @@ main forms.
 ## Design record
 
 The open questions and the first choice made on each are in the
-[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/decisions/breaker.md).
+[decision record](https://github.com/ben-laird/sekhmet/blob/main/docs/design/breaker.md).
 
 ## License
 
