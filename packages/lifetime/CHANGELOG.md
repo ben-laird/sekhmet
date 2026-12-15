@@ -4,6 +4,16 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] - 2026-12-15
+
+### Added
+
+- Lifetime's type parameters default to void: Lifetime<T = void, C = void>. A plain Lifetime holds no value and ends with end(), with no argument, where a Lifetime<undefined, undefined> needed end(undefined); a Lifetime<Db> holds a Db and ends the same way. A lifetime with a real cause type still requires it. (#327)
+
+### Fixed
+
+- Making and ending a child no longer gets slower the deeper its parent sits: adopt walked the parent's whole owner chain for its cycle check, even for a new child. A lifetime that has never adopted owns nothing, so it is let in without the walk, and child() costs the same at any depth. (#366)
+
 ## [0.10.0] - 2026-12-14
 
 ### Changed

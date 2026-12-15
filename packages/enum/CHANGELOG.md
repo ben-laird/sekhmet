@@ -4,6 +4,12 @@ All notable changes to this Package are documented in this file. The
 format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this Package adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.16.0] - 2026-12-15
+
+### Added
+
+- match takes a union of one enum family whose members disagree on their type parameters, and reads it as one enum: match(r)({ Ok, Err }) on a Result<X, A> | Result<X, B> types the Err arm's error as A | B, where it was a type error. One family means one set of kinds: a union of a Result and an Option is still rejected. New type: OneFamily<S>, which is S for one enum or a union of one family and never otherwise. Matching one enum, and generic receivers, are unchanged. (#316)
+
 ## [0.15.0] - 2026-12-04
 
 ### Added
