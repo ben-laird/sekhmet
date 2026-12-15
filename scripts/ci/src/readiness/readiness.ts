@@ -62,6 +62,14 @@ function testSuite({
  */
 export const DOC_LINT_ROOTS: readonly string[] = [PACKAGES_ROOT, "scripts"];
 
+/**
+ * Vendored copies kept byte-identical to their outside source, which no
+ * readiness check reads, as the root `deno.json` `exclude` hides them from
+ * Deno and `biome.json` from Biome: the `.claude/` layout checker
+ * (CONTRIBUTING.md, "The vendored `.claude/` layout checker").
+ */
+export const VENDORED_ROOTS: readonly string[] = ["scripts/claude-layout/"];
+
 /** The checks {@linkcode staticFindings} runs. */
 export const STATIC_CHECKS: ReadonlySet<CheckId> = new Set<CheckId>([
 	"package-files",
@@ -157,6 +165,8 @@ export function docLintMembers(workspace: Workspace): Member[] {
  * - non-test source of every package but `@sekhmet/workflow`: `todo`
  * - every `.ts` and `.md` file but release history, scratch and the
  *   assembled docs site: `american-english`
+ *
+ * No check reads the {@linkcode VENDORED_ROOTS}.
  */
 export function staticFindings(files: WorkspaceFiles): Finding[] {
 	const workspace = readWorkspace(files);
@@ -186,6 +196,7 @@ export function staticFindings(files: WorkspaceFiles): Finding[] {
 	}
 
 	for (const [path, text] of files) {
+		if (VENDORED_ROOTS.some((vendored) => path.startsWith(vendored))) continue;
 		if (isAmericanEnglishCheckedPath(path)) {
 			findings.push(...checkAmericanEnglish({ path, text }));
 		}
