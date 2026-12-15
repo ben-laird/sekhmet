@@ -5,48 +5,19 @@ code in this repository.
 
 ## Essential Commands
 
-### Running Tests
-
 ```bash
-# Run all tests
-deno test --no-prompt --parallel --allow-env --allow-read --allow-write --allow-run
-
-# Run tests with coverage analysis
-deno task gaps
-
-# Run tests for specific package (packages/workflow/ also needs
-# --allow-write --allow-run)
-deno test packages/enum/
-
-# Run a single test file
-deno test packages/enum/src/core/mini/eliminate.test.ts
+deno test --no-prompt --parallel --allow-env --allow-read --allow-write --allow-run  # all tests
+deno test packages/enum/   # one package (packages/workflow/ also needs --allow-write --allow-run)
+deno task gaps             # tests with coverage analysis
+deno task fmt              # format only (the pinned Biome from deno.json)
+deno task add              # scaffold a new workspace/package
 ```
 
-### Code Quality
-
-```bash
-# **ALWAYS run this after making changes to verify your work**
-CI_AI=true deno task ci
-
-# This runs ALL quality checks (full list: scripts/ci/main.ts and
-# CONTRIBUTING.md, "Documenting your change" and "Testing Guidelines"):
-# Biome format and lint, deno lint (sekhmet/room-to-breathe, scripts/ci/src/lint/;
-# deno lint --fix), type check, one doc lint over every package's export set,
-# publish readiness (scripts/ci/src/readiness/: package files, module docs,
-# README examples, imports and specifiers, Given/When/Then, test-forms,
-# assertion-messages, glossary, american-english, module-state, todo,
-# as-casts; known failures in allowlisted.ts, dropped after a migration by
-# `deno task readiness:ratchet`), the docs-site dead-link check
-# (`deno task docs:assemble --check`), the JSR publish dry run (slow types),
-# and all tests with coverage
-
-# For manual formatting only (the pinned Biome from deno.json):
-deno task fmt
-```
-
-**IMPORTANT**: After implementing any feature, fix, or refactor, you MUST run
-`CI_AI=true deno task ci` to verify your work passes all checks before
-considering the task complete.
+**ALWAYS run `CI_AI=true deno task ci` after any feature, fix or refactor,**
+and don't call the work done until it passes. It runs Biome and deno lint,
+type checks, doc lint, the publish-readiness checks, the docs-site link check,
+the JSR publish dry run and every test with coverage (the full list:
+`scripts/ci/main.ts` and `scripts/ci/src/readiness/`).
 
 **Commit gate**: with the hooks on (`deno task hooks`, which installs shims in
 the shared `.git/hooks/` and unsets `core.hooksPath`), each worktree's
@@ -63,27 +34,7 @@ programmatic parsing. Every local run (AI or not) allows a dirty worktree: the
 JSR publish dry run passes `--allow-dirty`, so staged changes can be gated
 before they are committed; only CI (`CI=true`) requires a clean tree.
 
-**Handling CI Failures**: If CI fails:
-
-- **Analyze the failure**: Test failures, type errors, or lint issues may reveal
-  bugs in your implementation OR in existing code
-- **Don't assume you're wrong**: CI failures might catch mistakes in the
-  original codebase that your changes exposed
-- **Fix the root cause**: Whether it's your new code or a pre-existing bug,
-  address the actual issue rather than working around it
-- **Communicate findings**: If CI reveals issues in existing code, explain what
-  you found and what you're fixing
-
-### Package Management
-
-```bash
-# Add a new workspace/package
-deno task add
-```
-
 ## Architecture Overview
-
-### Monorepo Structure
 
 This is a **Deno workspace monorepo** for the Sekhmet TypeScript framework
 collection. The workspace is defined in the root `deno.json` with packages under
@@ -91,71 +42,59 @@ collection. The workspace is defined in the root `deno.json` with packages under
 
 Packages (`packages/`) and scripts (`scripts/`, all unpublished), each named
 `@sekhmet/<name>`. Details live in each package's `README.md`,
-`docs/glossary.md` and decision record, `docs/decisions/<pkg>.md` (scripts:
-their `README.md` and CONTRIBUTING.md), so read those before working in a
-package. A prototype has `"publish": false`.
+`docs/glossary.md` and decision record (scripts: their `README.md` and
+CONTRIBUTING.md), so read those before working in a package. A package's
+decision record is `docs/decisions/<pkg>.md`, except `matrix` and the scripts,
+which have none. A prototype has `"publish": false`.
 
-| Package        | Status    | Purpose                                                               | Decision record  |
-| -------------- | --------- | --------------------------------------------------------------------- | ---------------- |
-| `atum`         | prototype | Solid-style reactivity (signals, memos, effects, stores) on nun       | `atum.md`        |
-| `breaker`      | prototype | a circuit breaker on `machine`, guarding a `Recovery`                 | `breaker.md`     |
-| `dispatch`     | published | a typed one-shot signal: `AbortController` with a value               | `dispatch.md`    |
-| `effect`       | published | effects, fibers, continuations, runtime and scheduler                 | `effect.md`      |
-| `enum`         | published | the enum framework, `Option`, `Result`, `Poll` and the rest, slots    | `enum.md`        |
-| `issue`        | published | `Issue`, a coded description of a problem; a panic's cause            | `issue.md`       |
-| `job`          | published | named jobs run as a dependency graph                                  | `job.md`         |
-| `lifetime`     | published | RAII: a `Resource` starts a `Lifetime`, torn down in reverse          | `lifetime.md`    |
-| `machine`      | prototype | state machines over enums                                             | `machine.md`     |
-| `matrix`       | published | `matrix()`, a Cartesian product for parameterized tests               | none             |
-| `nun`          | prototype | synchronous push streams: channels, combinators, graph, tracing       | `nun.md`         |
-| `panic`        | published | `Panic`, the panic runtime and boundary, `Outcome`                    | `panic.md`       |
-| `primordials`  | published | foundation primitives (`Struct`, `sealer`); depends on no package     | `primordials.md` |
-| `schema`       | published | typed validation and transformation; Standard Schema bridge           | `schema.md`      |
-| `seshat`       | prototype | synchronous in-memory transactions any resource joins                 | `seshat.md`      |
-| `thoth`        | prototype | a debug layer for nun: a tracer and a JSON-safe trace                 | `thoth.md`       |
-| `vow`          | published | `Vow`, a synchronous promise-like value                               | `vow.md`         |
-| `workflow`     | published | `todo`, `unreachable` and invariant checks that panic with an issue   | `workflow.md`    |
-| `add`          | script    | scaffolds a workspace from `scripts/add/templates/` (`deno task add`) | none             |
-| `ci`           | script    | the gate (`deno task ci`) and the commit-gate hooks                   | none             |
-| `compat`       | script    | package tests on other runtimes (`deno task compat:test`), not in ci  | none             |
-| `compat-smoke` | script    | smoke-tests what's on JSR (`compat:smoke`, by `compat-smoke.yml`)     | none             |
-| `docs-site`    | script    | the VitePress docs site, deployed with each release run               | none             |
-| `dv`           | script    | the pinned dv release CLI, run frozen (`deno task dv <args>`)         | none             |
-| `dv-plugin`    | script    | the dv plugin that versions and publishes `packages/*` to JSR         | none             |
-| `gen-main`     | script    | generates each main `main/mod.ts` from mini (`deno task gen:main`)    | none             |
-| `playground`   | script    | `deno task play:notebook` and `play:link` (CONTRIBUTING.md)           | none             |
-| `release`      | script    | the daily or manual release run (`release.yml`), never on a merge     | none             |
+| Package        | Status    | Purpose                                                   |
+| -------------- | --------- | --------------------------------------------------------- |
+| `atum`         | prototype | Solid-style reactivity on nun: signals, memos, stores     |
+| `breaker`      | prototype | a circuit breaker on `machine`, guarding a `Recovery`     |
+| `dispatch`     | published | a typed one-shot signal: `AbortController` with a value   |
+| `effect`       | published | effects, fibers, continuations, runtime, scheduler        |
+| `enum`         | published | the enum framework, `Option`, `Result`, slots and more    |
+| `issue`        | published | `Issue`, a coded problem description; a panic's cause     |
+| `job`          | published | named jobs run as a dependency graph                      |
+| `lifetime`     | published | RAII: a `Resource` starts a `Lifetime`                    |
+| `machine`      | prototype | state machines over enums                                 |
+| `matrix`       | published | `matrix()`, a Cartesian product for parameterized tests   |
+| `nun`          | prototype | synchronous push streams, their graph and tracing         |
+| `panic`        | published | `Panic`, the panic runtime and boundary, `Outcome`        |
+| `primordials`  | published | foundation primitives; depends on no other package        |
+| `schema`       | published | typed validation and transformation                       |
+| `seshat`       | prototype | synchronous in-memory transactions                        |
+| `thoth`        | prototype | a debug layer for nun: a tracer and a JSON-safe trace     |
+| `vow`          | published | `Vow`, a synchronous promise-like value                   |
+| `workflow`     | published | `todo`, `unreachable` and invariant checks                |
+| `add`          | script    | scaffolds from `scripts/add/templates/` (`deno task add`) |
+| `ci`           | script    | the gate (`deno task ci`) and the commit-gate hooks       |
+| `compat`       | script    | package tests on other runtimes (`compat:test`)           |
+| `compat-smoke` | script    | smoke-tests what's on JSR (`compat:smoke`)                |
+| `docs-site`    | script    | the VitePress docs site, deployed with each release       |
+| `dv`           | script    | the pinned dv release CLI (`deno task dv <args>`)         |
+| `dv-plugin`    | script    | the dv plugin that publishes `packages/*` to JSR          |
+| `gen-main`     | script    | generates each main from mini (`deno task gen:main`)      |
+| `playground`   | script    | `play:notebook` and `play:link` (CONTRIBUTING.md)         |
+| `release`      | script    | the daily or manual release run, never on a merge         |
 
-### Core Design Principles
+**Core design principles**: primitives that compose into complex systems; no
+external dependencies, only `@std/*` and monorepo code; tree-shakable, with
+`main`/`mini` export paths for large features and a flat structure for small
+ones ([patterns.md](patterns.md)); runs in any JavaScript runtime (Deno, Node,
+browser); ES modules only.
 
-1. **Primitive-driven development**: Start with simple primitives that compose
-   into complex systems
-2. **Zero external dependencies**: Only uses Deno standard library (`@std/*`)
-   and internal monorepo code
-3. **Tree-shakable architecture**: Packages use `main`/`mini` export paths for
-   large features; small features use a flat structure (see [patterns.md](patterns.md))
-4. **Environment-agnostic**: Code runs in any JavaScript runtime (Deno, Node,
-   browser)
-5. **ESM-native**: Exclusively uses ES modules
-
-### Path Aliases
-
-- `@~/`: Repository root (globally available)
-- `@/`: Package-local root (within each package's `deno.json`)
+**Path aliases**: `@~/` is the repository root (globally available); `@/` is
+the package-local root (within each package's `deno.json`).
 
 ## Code Style
 
-- **Indentation**: Tabs (configured in Biome and `deno.json`)
-- **Quotes**: Double quotes for strings
-- **Naming**:
-  - `camelCase` for variables and functions
-  - `PascalCase` for types and interfaces
-  - `SCREAMING_SNAKE_CASE` for constants
-- **Spelling**: American English everywhere: docs, comments, identifiers,
-  tests and commit messages (readiness `american-english`; CONTRIBUTING.md,
-  "American English")
-- **Prefer functions over classes** except when needed (like `Struct` or `Enum`)
-- **Pure functions over stateful logic**
+Tabs and double quotes (Biome and `deno.json`); `camelCase` variables and
+functions, `PascalCase` types and interfaces, `SCREAMING_SNAKE_CASE`
+constants; functions over classes except where needed (`Struct`, `Enum`), and
+pure functions over stateful logic. **American English everywhere**: docs,
+comments, identifiers, tests and commit messages (readiness
+`american-english`; CONTRIBUTING.md, "American English").
 
 ## Branches and Pull Requests
 
@@ -191,12 +130,15 @@ fix(@sekhmet/primordials): correct Struct type inference
   matching, access tiers, struct storage, error handling, main/mini vs. flat)
 - **[templates.md](templates.md)**: code templates for features, tests, enums,
   Struct wrappers, JSDoc and packages
-- **[rules/testing.md](rules/testing.md)**: the testing rules, loaded with any
-  `*.test.ts` file or file under `tests/`
-- **[rules/packages.md](rules/packages.md)**: package structure, export paths,
-  key primitives, TypeScript strictness, adding features and enums, loaded
-  with any file under `packages/`
-- **[rules/scripts.md](rules/scripts.md)**: infrastructure conventions, loaded
-  with any file under `scripts/` or `.github/`
+- **Rules in [rules/](rules/)**, loaded by Claude Code: `lessons.md` always;
+  the rest only when Claude reads a matching file (their `paths`
+  frontmatter):
+  - `testing.md`: the testing rules, for `**/*.test.ts` and `tests/**`
+  - `packages.md`: package structure, export paths, key primitives,
+    TypeScript strictness, adding features and enums, for `packages/**`
+  - `scripts.md`: infrastructure conventions, for `scripts/**` and
+    `.github/**`
+  - `legacy.md`: retired patterns and their replacements, for `packages/**`,
+    `scripts/**` and `tests/**`
 - **[CONTRIBUTING.md](../CONTRIBUTING.md)**: the contributor guide (structure,
   standards, testing, PR process, releasing)
