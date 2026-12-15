@@ -962,7 +962,7 @@ in "Parsing to a Vow of an Outcome (#84)"; those are kept as history.
 
 _2026-11-30._ `ParseSyncError` moved out of `core` into a feature of its
 own, `src/parse-sync-error/` (`@sekhmet/schema/parse-sync-error` and its
-`/mini`), and took the shape every enum has (`.claude/patterns.md`, "Every
+`/mini`), and took the shape every enum has (`.claude/skills/patterns/reference.md`, "Every
 enum is structured like `Option` and `Result`"): an exported
 `ParseSyncErrorVariants`, the mini class, the constructors
 `UnexpectedAsyncParse()` and `ParseError(error)`, the predicates

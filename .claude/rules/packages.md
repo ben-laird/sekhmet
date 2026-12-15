@@ -11,7 +11,7 @@ when it reads a file under `packages/`.
 ## Package Structure Pattern
 
 Large features use a dual-export `main`/`mini` structure. Small features (one or
-two files) use a flat structure with no split. See [patterns.md](../patterns.md) for
+two files) use a flat structure with no split. See [the patterns skill](../skills/patterns/reference.md) for
 the full decision guide.
 
 **Large feature (main/mini split):**
@@ -54,8 +54,8 @@ package-name/
 
 ## Key Primitives
 
-Detail and examples: [patterns.md](../patterns.md) ("Access tiers", struct
-storage, enum narrowing) and [templates.md](../templates.md).
+Detail and examples: [the patterns skill](../skills/patterns/reference.md) ("Access tiers", struct
+storage, enum narrowing) and [the templates skill](../skills/templates/reference.md).
 
 - `Struct<T>` (`@sekhmet/primordials/struct`): tier-2 storage, one value's params
   under the registered struct key, read with `getStructParams`. Its params are
@@ -98,7 +98,7 @@ means:
 ## Adding New Features
 
 When adding new functionality to a package, first decide the structure (see
-[patterns.md](../patterns.md) — "When to use main/mini split vs. flat structure").
+[the patterns skill](../skills/patterns/reference.md) — "When to use main/mini split vs. flat structure").
 
 **For features using a main/mini split:**
 
@@ -128,9 +128,9 @@ When adding new functionality to a package, first decide the structure (see
 
 ## Working with Enums
 
-`@sekhmet/enum` is central: see [patterns.md](../patterns.md) for narrowing
+`@sekhmet/enum` is central: see [the patterns skill](../skills/patterns/reference.md) for narrowing
 (`isolate`, `eliminate`, `exit`, `assertIsolated`), matching and the
 `Option`/`Result` shape every enum follows.
 
 - An enum never changes; hold it in a slot (`OptionSlot`, `LatchSlot`) to
-  replace it ([patterns.md](../patterns.md), "Enums are immutable; slots change")
+  replace it ([the patterns skill](../skills/patterns/reference.md), "Enums are immutable; slots change")

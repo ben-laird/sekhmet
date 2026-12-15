@@ -1,6 +1,7 @@
 {
 	"exclude": [
 		".claude/worktrees/",
+		"scripts/claude-layout/",
 		"scripts/docs-site/content/",
 		"scripts/docs-site/.vitepress/cache/",
 		"scripts/docs-site/.vitepress/dist/"
@@ -71,6 +72,10 @@
 		"play:notebook": {
 			"description": "Create playground/start.ipynb from the starter notebook (never overwrites)",
 			"command": "deno run --no-prompt --allow-read --allow-write=playground @sekhmet/playground/notebook"
+		},
+		"claude:check": {
+			"description": "Check .claude/ against the documented Claude Code layout with the vendored checker (scripts/claude-layout, a pinned copy: never edit it)",
+			"command": "deno run --no-config --no-prompt --allow-read --allow-run=git scripts/claude-layout/claude-layout.ts ."
 		},
 		"add": {
 			"description": "Add a workspace to the repository",

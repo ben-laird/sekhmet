@@ -265,3 +265,26 @@ Deno.test("docLintMembers covers packages and scripts but not the add templates"
 		["packages/a", "packages/b", "scripts/ci"],
 	);
 });
+
+Deno.test("staticFindings reads nothing under a vendored root", () => {
+	// Given: a vendored test with no Given/When/Then comments and a vendored
+	// module with a British spelling, beside a script test missing them too
+	// The word is split so that this file passes the check it tests
+	const prose = ["Its default behavi", "our."].join("");
+	const bare = 'Deno.test("bare", () => {});';
+	const files = cleanRepo();
+	files.set("scripts/claude-layout/claude-layout.test.ts", bare);
+	files.set("scripts/claude-layout/claude-layout.ts", `/** ${prose} */`);
+	files.set("scripts/ci/bare.test.ts", bare);
+
+	// When: running the static checks
+	const findings = staticFindings(files);
+
+	// Then: only the script test outside the vendored root is reported
+	assertEquals(
+		findings.map(({ check, file }) => [check, file]),
+		// {}
+		[["given-when-then", "scripts/ci/bare.test.ts"]],
+		"a vendored root should be skipped by every check, and nothing else",
+	);
+});

@@ -222,7 +222,7 @@ _Decided by the owner on 2026-11-30._
 
 - **The rule:** a variant's kind and constructor share one PascalCase name,
   and its accessor, predicates and unwraps carry that name
-  (`.claude/patterns.md`, "A variant has one name"). By it, `Vow` would have
+  (`.claude/skills/patterns/reference.md`, "A variant has one name"). By it, `Vow` would have
   a `Resolved(value)` constructor, a `Pending` constructor and a
   `resolved(vow)` accessor.
 - **`Vow` is exotic: its constructors don't take one payload per variant.**

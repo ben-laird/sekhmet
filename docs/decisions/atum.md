@@ -611,7 +611,7 @@ very object unchanged, as an `Outcome`'s `unwrap` would. So:
   validating the memo recomputes it once, the panic is cached, and the
   reader's own read meets the cache.
 
-Why a boundary at all: caching a throw is catching it, and patterns.md's
+Why a boundary at all: caching a throw is catching it, and the patterns skill's
 rule 3 forbids catching without reporting; and the readers served from the
 cache are not the caller the compute threw to, the case rule 2 gives a
 boundary to. The boundary is entered only on a throw (a `catch` that
@@ -970,7 +970,7 @@ built, a private overload did it without an `as`. The owner's decision
 type guard, which assert the same thing where no one can grep for it. So
 `described<T>(value: object): T` in `src/store/kernel.ts` is
 `return value as T`, with a why comment, the one place a store asserts a
-type. It is the one sanctioned kind of `as` (`.claude/patterns.md`, "The
+type. It is the one sanctioned kind of `as` (`.claude/skills/patterns/reference.md`, "The
 one sanctioned `as`"), listed in `SANCTIONED_CASTS` in
 `scripts/ci/src/readiness/as-casts.ts`, whose readiness check `as-casts`
 fails a new cast anywhere in package source.

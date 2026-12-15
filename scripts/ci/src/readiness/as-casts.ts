@@ -1,7 +1,7 @@
 /**
  * The `as-casts` check: package source adds no `as` cast. A cast asserts a
  * type the compiler couldn't prove, so code narrows, parses or fixes the
- * type instead (`.claude/patterns.md`, "The one sanctioned `as`"). Each
+ * type instead (`.claude/skills/patterns/reference.md`, "The one sanctioned `as`"). Each
  * file may keep the casts its allowance lists, exactly: one more fails,
  * one fewer makes the allowance stale, so the count only goes down.
  *
@@ -32,7 +32,7 @@ export interface CastAllowance {
 /**
  * The sanctioned kind of `as`, the only one new code may add: the static
  * type of a Proxy whose target can't be related to the type it stands for
- * (`.claude/patterns.md`, "The one sanctioned `as`").
+ * (`.claude/skills/patterns/reference.md`, "The one sanctioned `as`").
  */
 export const SANCTIONED_CASTS: readonly CastAllowance[] = [
 	{

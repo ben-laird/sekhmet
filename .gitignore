@@ -229,6 +229,10 @@ $RECYCLE.BIN/
 # Agent worktrees (git worktree checkouts of this repo)
 .claude/worktrees/
 
+# Claude Code's personal settings and instructions, never shared
+.claude/settings.local.json
+CLAUDE.local.md
+
 # Docs site pages assembled by `deno task docs:assemble`
 scripts/docs-site/content/
 

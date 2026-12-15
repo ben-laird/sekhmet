@@ -462,7 +462,7 @@ two flat enums.
 ### 18. `JobEnd`'s accessors are named after their variant (owner decided, 2026-11-30)
 
 Each accessor is the camelCase of the variant it reads, as `Result`'s
-`ok` and `err` are and as `JobEvent`'s already were (patterns.md, "Every
+`ok` and `err` are and as `JobEvent`'s already were (the patterns skill, "Every
 enum is structured like `Option` and `Result`", #110): `value`, `error` and
 `blockedBy` become `succeeded`, `failed` and `blocked`, with no aliases
 (pre-1.0). They are methods on the main `JobEnd`, so they never meet the
@@ -475,7 +475,7 @@ Per #110's "Decided: unwraps", every variant of `JobEnd` that holds a
 payload gets the `expect…`/`unwrap…` set. `Succeeded` is the primary
 variant, as `Result`'s `Ok` is, so its forms are bare and pair with the
 bare `map`: `expect`, `unwrap`, `unwrapOr` and `unwrapOrElse`. `Failed` and
-`Blocked` take their variant's name (patterns.md, "A variant has one
+`Blocked` take their variant's name (the patterns skill, "A variant has one
 name"): `expectFailed`, `unwrapFailed`, `unwrapFailedOr`,
 `unwrapFailedOrElse`, and the same for `Blocked`, as `Result` has
 `expectErr`/`unwrapErr`. `Skipped` and `Canceled` hold nothing, so they

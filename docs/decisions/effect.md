@@ -19,7 +19,7 @@ stays, marked _superseded_ with a link to its successor.
 `EffectError`, `FiberError`, `FiberState`, `SchedulerState` and
 `Continuation` were flat: a class extending `Enum`, with at most a
 constructor per variant, no predicates, accessors or unwraps, and no main
-class. Each now has the shape of `Option` and `Result` (`.claude/patterns.md`,
+class. Each now has the shape of `Option` and `Result` (`.claude/skills/patterns/reference.md`,
 "Every enum is structured like `Option` and `Result`"): a `…Variants` type,
 a mini class, a constructor per variant, `self`-first predicates
 (`isX`, and `isXAnd` for a variant with a payload), accessors and the
@@ -357,7 +357,7 @@ owner, 2026-12-01 (#277)._
 It is the first case of a rule for every package: main and mini behave the same,
 except for the values they hand out, which is the documented difference, since
 any observable behavior will be depended on by someone (Hyrum's law). _Decided by
-the owner, 2026-12-01 (#281)._ `.claude/patterns.md`, "What a package hands out",
+the owner, 2026-12-01 (#281)._ `.claude/skills/patterns/reference.md`, "What a package hands out",
 says how it applies; #281 tracks comparing the other packages' mains, and enum's
 `promiseResult` and `fallibleAsync`, which break it today.
 

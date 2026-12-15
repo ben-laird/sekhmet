@@ -118,7 +118,7 @@ function update({
  * the one place a store asserts a type.
  */
 function described<T>(value: object): T {
-	// The one sanctioned kind of `as` (.claude/patterns.md): a clone or a Proxy
+	// The one sanctioned kind of `as` (.claude/skills/patterns/reference.md): a clone or a Proxy
 	// over an empty shell is a `T` at runtime, which TypeScript can't relate
 	return value as T;
 }

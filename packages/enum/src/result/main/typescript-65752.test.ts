@@ -6,7 +6,7 @@
  * annotating each step or the function's result doesn't catch it
  * (microsoft/TypeScript#65752, sekhmet #285). Mini's functions accept it too.
  * When `deno check` rejects the steps below, the bug is fixed: delete this
- * file, and the bug's passages in `docs/decisions/enum.md`, `.claude/patterns.md`
+ * file, and the bug's passages in `docs/decisions/enum.md`, `.claude/skills/patterns/reference.md`
  * and the package's `docs/concepts.md`.
  */
 

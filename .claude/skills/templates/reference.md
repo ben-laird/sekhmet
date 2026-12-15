@@ -144,7 +144,7 @@ Deno.test("function throws on invalid input", () => {
 ## Enum Definition
 
 Every enum has the shape of `Option` and `Result`, whether or not its package
-has a main/mini split and whether or not it is exported (#110; patterns.md,
+has a main/mini split and whether or not it is exported (#110; the patterns skill,
 "Every enum is structured like `Option` and `Result`").
 
 ### Mini core
@@ -221,7 +221,7 @@ export * from "./unwrap.ts";
 ```
 
 Then add the enum to `FEATURES` in `scripts/gen-main/src/config.ts` (the
-optional fields are in patterns.md, "Main is generated from mini"):
+optional fields are in the patterns skill, "Main is generated from mini"):
 
 ```ts ignore
 {
@@ -269,7 +269,7 @@ console.log(data.field1); // "hello"
 ## Sealing intrinsics
 
 `Subtle`/`useSubtle` are slated for retirement (#357); don't use them. For
-state no caller may reach, keep a box from a private sealer (patterns.md,
+state no caller may reach, keep a box from a private sealer (the patterns skill,
 "Access tiers"):
 
 ```ts ignore

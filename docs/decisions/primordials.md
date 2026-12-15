@@ -147,7 +147,7 @@ doesn't export, by URL or file path, or patching JavaScript's built-ins before
   evaluates, so the carve-out is sharpened to patches made before
   `@sekhmet/primordials/seal` evaluates. That holds for the seal itself; a
   package that calls a built-in with an intrinsic in hand captures that
-  built-in the same way (patterns.md, "Access tiers", rule 7), and makes its
+  built-in the same way (the patterns skill, "Access tiers", rule 7), and makes its
   sealers at module load.
   A `Struct`'s params are tier 2, so a prototype setter planted after load
   may see them as a constructor assigns them. Defining them instead was tried
@@ -168,7 +168,7 @@ doesn't export, by URL or file path, or patching JavaScript's built-ins before
   surface but seal nothing (the spike below).
 
 **The rules that follow** (the full list, with the rules the review added, is
-in `.claude/patterns.md`, "Access tiers"):
+in `.claude/skills/patterns/reference.md`, "Access tiers"):
 
 1. Anything read across copies isn't tier 3: sharing needs a key both copies
    can name, and then a user can name it too.
@@ -288,7 +288,7 @@ by the owner (2026-12-14, #373), Q8 reworded to match R32 and R33._
   suite's helpers. How a package's own tests import it (the `@~/` root
   alias, or a move) is settled in phase 1, the first to need it. _Settled
   in phase 1 (nun, #357): the `@~/` alias, as nun's
-  `src/kernel/seal.test.ts` imports it, and as patterns.md says._
+  `src/kernel/seal.test.ts` imports it, and as the patterns skill says._
 - **Identity side channels (Q13):** out of scope. Handle identity may reveal
   which views share a node; that is information, not a capability.
 

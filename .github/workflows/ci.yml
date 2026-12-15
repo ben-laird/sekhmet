@@ -33,6 +33,15 @@ jobs:
           deno-version: v2.9.8
           cache: true
 
+      # .claude/ follows the documented Claude Code layout. The checker is a
+      # pinned copy in scripts/claude-layout (CONTRIBUTING.md, "The vendored
+      # .claude/ layout checker"); it shells out to git, which the runner has.
+      - name: claude-layout test
+        run: deno test --no-config --no-prompt --allow-read scripts/claude-layout/claude-layout.test.ts
+
+      - name: deno task claude:check
+        run: deno task claude:check
+
       # Actions sets CI=true and GITHUB_ACTIONS=true, which scripts/ci detects:
       # CI output mode, coverage kept on disk (no cleanup step).
       - name: deno task ci

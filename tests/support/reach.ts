@@ -3,7 +3,7 @@
  * by the routes {@linkcode reach} lists, which cover the usual ways a value
  * leaks but not every one (its blind spots are listed there too). A package's
  * test walks from its public values and asserts that none of its intrinsics
- * is among what was reached or handed to a probe (see `.claude/patterns.md`,
+ * is among what was reached or handed to a probe (see `.claude/skills/patterns/reference.md`,
  * "Access tiers").
  *
  * It runs on every compat runtime: it uses only the language's own
