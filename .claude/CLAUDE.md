@@ -11,6 +11,7 @@ deno test packages/enum/   # one package (packages/workflow/ also needs --allow-
 deno task gaps             # tests with coverage analysis
 deno task fmt              # format only (the pinned Biome from deno.json)
 deno task add              # scaffold a new workspace/package
+deno task claude:check     # .claude/ layout check (vendored, scripts/claude-layout)
 ```
 
 **ALWAYS run `CI_AI=true deno task ci` after any feature, fix or refactor,**

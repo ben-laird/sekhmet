@@ -244,6 +244,7 @@ sekhmet/
 ├── scripts/          # Build and development scripts
 │   ├── add/          # Package scaffolding tool (deno task add)
 │   ├── ci/           # CI workflow runner (deno task ci)
+│   ├── claude-layout/ # Vendored .claude/ layout checker (deno task claude:check)
 │   ├── dv-plugin/    # dv plugin: versions and publishes packages/* to JSR
 │   └── release/      # Release driver run by .github/workflows/release.yml
 ├── .dv/              # dv config and pending Records
@@ -631,6 +632,19 @@ infrastructure has **relaxed conventions** compared to published packages:
 
 Infrastructure exists to support package development; optimize for
 maintainability and developer experience over architectural purity.
+
+#### The vendored `.claude/` layout checker
+
+`scripts/claude-layout/` holds a pinned copy of a shared checker that keeps
+`.claude/` to the documented Claude Code layout
+(<https://code.claude.com/docs/en/claude-directory>): only known entries,
+skills as `skills/<name>/SKILL.md` with documented frontmatter, a `CLAUDE.md`
+under 200 lines, and local files gitignored. Run it with
+`deno task claude:check`; CI runs it and its test in the `ci` job. It is not
+a workspace member, and the root `deno.json` `exclude`, `biome.json` and the
+readiness checks' `VENDORED_ROOTS` (`scripts/ci/src/readiness/readiness.ts`)
+keep the gate off it, because the copy must stay byte-identical to its source:
+never edit or format it, recopy it instead.
 
 ## Testing
 
