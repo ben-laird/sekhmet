@@ -1,3 +1,10 @@
+---
+paths:
+  - "packages/**"
+  - "scripts/**"
+  - "tests/**"
+---
+
 # Retired patterns
 
 Sekhmet's older code uses patterns the current standards have retired. Code
