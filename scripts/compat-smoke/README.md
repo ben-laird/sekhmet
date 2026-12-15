@@ -3,7 +3,8 @@
 Smoke-tests the **published** `@sekhmet` packages on the runtimes JSR lists
 them for. Unpublished; the second layer of the compatibility checks in
 [#20](https://github.com/ben-laird/sekhmet/issues/20). The first layer, the
-unit suite on each runtime, is `deno task compat:test`.
+unit suite on each runtime, is `deno task compat:test`. CI runs it from
+`.github/workflows/compat-smoke.yml`, never from `deno task ci`.
 
 ```sh
 deno task compat:smoke <node|bun|chromium|firefox|webkit|workerd> [options]
