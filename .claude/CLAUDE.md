@@ -81,7 +81,7 @@ which have none. A prototype has `"publish": false`.
 **Core design principles**: primitives that compose into complex systems; no
 external dependencies, only `@std/*` and monorepo code; tree-shakable, with
 `main`/`mini` export paths for large features and a flat structure for small
-ones ([patterns.md](patterns.md)); runs in any JavaScript runtime (Deno, Node,
+ones (the `patterns` skill, [skills/patterns/](skills/patterns/SKILL.md)); runs in any JavaScript runtime (Deno, Node,
 browser); ES modules only.
 
 **Path aliases**: `@~/` is the repository root (globally available); `@/` is
@@ -126,10 +126,13 @@ fix(@sekhmet/primordials): correct Struct type inference
 
 ## Additional Resources
 
-- **[patterns.md](patterns.md)**: implementation patterns (enum narrowing,
-  matching, access tiers, struct storage, error handling, main/mini vs. flat)
-- **[templates.md](templates.md)**: code templates for features, tests, enums,
-  Struct wrappers, JSDoc and packages
+- **Skills in [skills/](skills/)**, which Claude Code loads on demand when a
+  task matches their description (each `SKILL.md` is a table of contents for
+  its `reference.md`):
+  - `patterns`: implementation patterns (enum narrowing, matching, access
+    tiers, struct storage, error handling, main/mini vs. flat)
+  - `templates`: code templates for features, tests, enums, Struct wrappers,
+    JSDoc and packages
 - **Rules in [rules/](rules/)**, loaded by Claude Code: `lessons.md` always;
   the rest only when Claude reads a matching file (their `paths`
   frontmatter):

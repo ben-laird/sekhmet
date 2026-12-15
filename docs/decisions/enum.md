@@ -21,7 +21,7 @@ _Decided by the owner on 2026-11-30._
 
 - **The rule:** a variant's kind and constructor share one PascalCase name,
   its accessor is that name in camelCase, and its predicates and unwraps
-  carry the name too (`.claude/patterns.md`, "A variant has one name").
+  carry the name too (`.claude/skills/patterns/reference.md`, "A variant has one name").
 - **`ControlFlow` is an exception.** Its accessors stay `breakValue` and
   `continueValue`, as Rust's `ControlFlow::break_value` and
   `ControlFlow::continue_value`. The rule's names, `break` and `continue`,
@@ -63,7 +63,7 @@ still hold._
 - **The rule:** a type parameter that both the receiver and the argument
   supply is inferred from the two together, in main as in mini. Main declares
   it as the method's own and the receiver as a typed `this`, through
-  gen-main's `joint` list (`.claude/patterns.md`, "Joint type parameters"):
+  gen-main's `joint` list (`.claude/skills/patterns/reference.md`, "Joint type parameters"):
   `or<SelfT = T>(this: Option<SelfT>, optionB: mini.Option<SelfT>): Option<SelfT>`.
   So `None().or(Some(1))` is an `Option<number>` with no annotation, as in
   Rust.

@@ -389,7 +389,7 @@ mini.Recovery<T, R, F>): Recovery<T, R, F>`. `firstOf` stays an eager list.
 _Superseded by [25](#25-an-issue-has-no-state-owner-2026-12-02) (2026-12-02, #164): the API it names is removed._
 
 An enum's accessor is the camelCase of the variant it reads, as
-`Result`'s `ok` and `err` are (patterns.md, "Every enum is structured like
+`Result`'s `ok` and `err` are (the patterns skill, "Every enum is structured like
 `Option` and `Result`", #110). `IssueState`'s `value` and `residue` become
 `unhandled` and `handled`, and `Attempt`'s `error` becomes `failed`, with no
 aliases (pre-1.0). The unwraps keep their forms (`expectResidue`,
@@ -405,7 +405,7 @@ the same day, and `Issue`'s own names by
 _Superseded by [25](#25-an-issue-has-no-state-owner-2026-12-02) (2026-12-02, #164): the API it names is removed._
 
 The variant-name rule now covers predicates, unwraps and transforms too
-(patterns.md, "A variant has one name", #110), with no aliases (pre-1.0):
+(the patterns skill, "A variant has one name", #110), with no aliases (pre-1.0):
 
 - **`IssueState`'s unwraps:** `expectResidue`, `unwrapResidue`,
   `residueOr` and `residueOrElse` become `expectHandled`, `unwrapHandled`,
@@ -452,7 +452,7 @@ two names for one reading made the pair harder to learn. So `Issue` takes
 - **Unchanged:** the `value` field of `issue({ value, … })`, which names
   what the issue is built from rather than reading a variant, and
   `handle(issue, residue)`, an operation. `Attempt`'s `residue()` stays: it
-  spans both handled variants (patterns.md, "A helper may span variants").
+  spans both handled variants (the patterns skill, "A helper may span variants").
 
 ## Descriptive only (owner, 2026-12-02 and 2026-12-03, #164)
 
@@ -600,7 +600,7 @@ unless the caller gives one, and whose cause is the issue itself. It returns
   the description becomes the throw.
 - **Shape of the call:** the issue is the receiver, as in `wrap(issue,
   wording)`, so it is first, and the rest is one options object
-  (patterns.md, "Parameters: one object, except the receiver").
+  (the patterns skill, "Parameters: one object, except the receiver").
 - **`toPanic` (owner, 2026-12-04, #164's wave-2 review):** `toPanic(issue,
   { message? })` returns the `Panic` without throwing it, exactly the one
   `raiseToPanic` throws (the same name, message and cause, from the same
@@ -664,7 +664,7 @@ above; it changed how they are built:
   message for both of its sides.
 - **`recoverWith` takes one object, `{ result, recovery }`.** Its first
   parameter is a `Result`, not the issue, so it never becomes a method, and
-  the rule that a multi-parameter function takes one object (patterns.md,
+  the rule that a multi-parameter function takes one object (the patterns skill,
   "Parameters: one object, except the receiver", confirmed 2026-11-16)
   applies. Its semantics are decision 18's, unchanged.
 

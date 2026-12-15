@@ -345,7 +345,7 @@ as they are: cancellation, round trip, realistic, toward and towards.
 `deno task ci` checks spelling with the readiness check `american-english`
 (`scripts/ci/src/readiness/american-english.ts`). It reads every `.ts` and
 `.md` file the gate reads, the agent docs' markdown in `.claude/` included
-(`CLAUDE.md`, `patterns.md`, `templates.md`, `rules/`), and flags each British spelling from its word
+(`CLAUDE.md`, `skills/`, `rules/`), and flags each British spelling from its word
 list, matched whole and case-insensitively, with the American form to write
 instead. It splits identifiers into words first, so a British word inside
 `camelCase` or `SCREAMING_SNAKE_CASE` is caught, while a longer word that
@@ -423,11 +423,11 @@ order, steps, call counts, laziness, throws, reporting and the types a call
 infers are all the same, because of Hyrum's law: any observable behavior will be
 depended on by someone. A main method that shares a type parameter with its
 argument is mini's own signature with `self` as `this` (gen-main's `joint`;
-patterns.md, "Joint type parameters"), and an `infers-as-mini.test.ts` writes its
+the patterns skill, "Joint type parameters"), and an `infers-as-mini.test.ts` writes its
 calls through both forms.
 Converting may take time. Where the generator's conversion would add more than
 that, write the main function by hand and borrow it, and test the two forms side
-by side (effect's `joinEffect`). See [patterns.md](.claude/patterns.md), "What a
+by side (effect's `joinEffect`). See [the patterns skill](.claude/skills/patterns/reference.md), "What a
 package hands out", for what still breaks the rule (#281). _Decided by the owner,
 2026-12-01 (#281, #277); types included (#237)._
 
@@ -449,7 +449,7 @@ Functions whose first parameter is typed as a _different_ class (e.g. `fork`
 takes `self: Runtime`, not `self: Fiber`) are not methods. When such a
 function, or a method, returns the primary type, main returns the main class
 (converted with its static `fromMini`), so calls keep chaining. See
-[patterns.md](.claude/patterns.md) for the full contract.
+[the patterns skill](.claude/skills/patterns/reference.md) for the full contract.
 
 A class feature can also take methods from another feature's mini barrel
 with `borrows` in its config entry, for a function that belongs to that
@@ -490,7 +490,7 @@ A package with no main/mini split hands out main values, and so does a split
 package's main: return the main `Option`, `Result`, `Poll`, `Vow` or
 `Outcome`, never the mini one, so a main user never reaches for mini.
 Parameters keep their mini types, which accept both. See
-[patterns.md](.claude/patterns.md), "What a package hands out" (#109).
+[the patterns skill](.claude/skills/patterns/reference.md), "What a package hands out" (#109).
 
 #### Every enum is structured like `Option` and `Result`
 
@@ -533,7 +533,7 @@ a variant name, the package's root barrel leaves the colliding constructors
 out and exports the classes; import the constructors from each enum's
 subpath (job's event constructors come from `@sekhmet/job/event`, since
 `JobEnd` has a `Skipped`, `Blocked` and `Canceled` too). See
-[patterns.md](.claude/patterns.md), "Every enum is structured like `Option`
+[the patterns skill](.claude/skills/patterns/reference.md), "Every enum is structured like `Option`
 and `Result`" (#110).
 
 #### Enums are immutable; slots change
@@ -548,13 +548,13 @@ predicates return booleans that don't narrow. Never write to an enum's
 which only goes from pending to resolved, is the recorded exception: its
 `isPending` returns a boolean, so no narrowing of one goes stale. Effect's
 `FiberState` and `SchedulerState` are tracked by #209. See
-[patterns.md](.claude/patterns.md), "Enums are immutable; slots change" (#98),
+[the patterns skill](.claude/skills/patterns/reference.md), "Enums are immutable; slots change" (#98),
 for a slot's shape and its type tests.
 
 ### Panics and panic boundaries
 
 `throw` means panic. The protocol is in
-[`.claude/patterns.md`, "Panics"](.claude/patterns.md#panics); in short, a
+[`.claude/skills/patterns/reference.md`, "Panics"](.claude/skills/patterns/reference.md#panics); in short, a
 panic propagates unless your code runs on a stack nobody's waiting on, and
 then the API takes a `PanicBoundary`. When you write an API:
 
@@ -563,7 +563,7 @@ then the API takes a `PanicBoundary`. When you write an API:
   `<package>/<PascalCase>`, with stable issue wording, runtime values in the
   panic's message via `describeThrown`, and the facts in a `<Code>Info`
   record; guards read the cause issue's code. See
-  [`.claude/patterns.md`, "Raising a panic: an issue as the cause"](.claude/patterns.md#raising-a-panic-an-issue-as-the-cause).
+  [`.claude/skills/patterns/reference.md`, "Raising a panic: an issue as the cause"](.claude/skills/patterns/reference.md#raising-a-panic-an-issue-as-the-cause).
 
 - **Take a boundary only where no caller waits.** Running a callback inside
   your caller's call (a combinator, a resolved vow's `map`) takes no runtime
@@ -1351,7 +1351,7 @@ No approval is required. Repository admins can bypass the ruleset.
 
   The doc lint skips one diagnostic: a `private-type-ref` from a value's
   sealed slot, `readonly [sealed]: Sealed<Kernel>`, whose kernel is tier 3
-  by design (`.claude/patterns.md`, "Access tiers"). It matches only that
+  by design (`.claude/skills/patterns/reference.md`, "Access tiers"). It matches only that
   member's own line, declared with the `sealed` key and a `Sealed<…>` type;
   a private type named anywhere else is still flagged.
 

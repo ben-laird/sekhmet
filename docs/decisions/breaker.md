@@ -379,7 +379,7 @@ caller is waiting").
 ### 18. Accessors are named after their variant (owner decided, 2026-11-30)
 
 Supersedes decision 14's accessor names. An accessor is the camelCase of
-the variant it reads, as `Result`'s `ok` and `err` are (patterns.md, "Every
+the variant it reads, as `Result`'s `ok` and `err` are (the patterns skill, "Every
 enum is structured like `Option` and `Result`", #110): `BreakerState`'s
 `count`, `since` and `trials` become `closed`, `open` and `halfOpen`, and
 `GuardError`'s `error` and `details` become `failed` and `blocked`, with no
@@ -399,7 +399,7 @@ aliases (pre-1.0). The unwraps already used the variant's name
 
 Supersedes the lowercase event kinds of the [Given](#given-owner-2026-11-21)
 (2026-11-21) and decision 18's `BreakerEvent` bullet. The variant-name rule
-(patterns.md, "A variant has one name", #110) now covers predicates and
+(the patterns skill, "A variant has one name", #110) now covers predicates and
 unwraps too, and the owner renamed the kinds so the event conforms, with
 no aliases (the breaker is unpublished):
 

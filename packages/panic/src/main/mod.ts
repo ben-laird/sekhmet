@@ -5,7 +5,7 @@
  *
  * Hand-written, not generated: the runtime is a record of functions, not a
  * class, and its `catchUnwind` is a generic function type, which
- * `scripts/gen-main` can't convert (see `.claude/patterns.md`, "Main is
+ * `scripts/gen-main` can't convert (see `.claude/skills/patterns/reference.md`, "Main is
  * generated from mini"). Everything but the runtime is mini's, re-exported:
  * `Panic` has no methods to add. `hookFailureInfo` is hand-written too: it
  * hands out a main `Option`.

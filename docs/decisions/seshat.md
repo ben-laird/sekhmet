@@ -77,7 +77,7 @@ _Decided by the owner on 2026-12-12 (#345, OQ-2). Implemented 2026-12-12._
   as its return type, so a body may return either form.
 - **A panic rolls back and is rethrown untouched.** seshat takes no panic
   boundary: its body runs inside its caller's own call, so the panic
-  propagates (`.claude/patterns.md`, "Panics", rule 1). Catching, undoing
+  propagates (`.claude/skills/patterns/reference.md`, "Panics", rule 1). Catching, undoing
   and rethrowing the same payload still propagates, and seshat reports
   nothing. Only the saga layer, which runs off the caller's stack, will take
   `panics`.

@@ -37,7 +37,7 @@ _Decided by the owner on 2026-12-13 (#356, design question 9)._
 
 _Decided by the owner on 2026-12-13 (#356, design question 1)._ The
 design recommended plain `{ kind, … }` objects, as an exception to
-patterns.md's enum rule. The owner chose enums: each record family is an
+the patterns skill's enum rule. The owner chose enums: each record family is an
 enum structured like `Option` and `Result` (an exported `…Variants` type,
 a mini class, a constructor per variant, predicates, accessors and the
 unwrap set, and a main generated with `construct: "variant"`), with a
@@ -176,7 +176,7 @@ _Built 2026-12-13 (#356, phase 1), settling T2's open part; confirmed by the own
 - **The trace hands out main records.** The tracer takes mini
   `NunRecord`s, as nun's kernel builds them, and the recorder converts
   each once, as it records it (`NunRecord.fromMini`), so `trace.events()`
-  holds main values only (patterns.md, "What a package hands out").
+  holds main values only (the patterns skill, "What a package hands out").
 
 ## T7. The recorder
 

@@ -414,7 +414,7 @@ set for every package:
 ### 19. `refusal` is dropped (owner decided, 2026-11-30)
 
 `refusal()` read one variant, `Refused`, under its payload's name, which the
-variant-name rule (#110; patterns.md, "Every enum is structured like
+variant-name rule (#110; the patterns skill, "Every enum is structured like
 `Option` and `Result`") retires. `refused()` already covers it:
 `rejection.refused().map(({ refusal }) => refusal)` reads the same `Option`.
 It is removed from mini and main with no alias (pre-1.0). `rejectedState`

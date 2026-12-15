@@ -17,7 +17,7 @@ CONTRIBUTING.md, "Integration tests").
   every pending `FakeTime` timer with the microtasks between them; and
   `reach` and `reachSettled`, the reach walk a package's access test runs
   from factories of its public values to show none of its intrinsics is
-  reached or handed to a probe (#357; `.claude/patterns.md`, "Access tiers";
+  reached or handed to a probe (#357; `.claude/skills/patterns/reference.md`, "Access tiers";
   a package's test imports it as `@~/tests/support/reach.ts`). They are plain modules with
   TSDoc and a co-located `*.test.ts` each, and import only `@sekhmet/*` main
   forms and `@std/*`, like the tests that use them. For a deferred promise,

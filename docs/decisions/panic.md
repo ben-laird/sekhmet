@@ -564,7 +564,7 @@ alias (pre-1.0).
 - **What it hands out:** a package with no main/mini split hands out the
   main `Option` (workflow, lifetime); a split package puts the accessor in
   mini, returning the mini `Option`, and main returns the main one
-  ([patterns.md](../../.claude/patterns.md), "What a package hands out").
+  ([the patterns skill](../../.claude/skills/patterns/reference.md), "What a package hands out").
   Panic's root is hand-written, so its main `hookFailureInfo` is
   `Option.fromMini(mini.hookFailureInfo(thrown))`.
 - **Every guard had typed info,** so the fork the issue raised (an accessor

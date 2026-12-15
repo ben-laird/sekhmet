@@ -44,7 +44,7 @@ export function docLintArgs(members: readonly Member[]): string[] {
  * One diagnostic is skipped: a `private-type-ref` whose public type is a
  * value's sealed slot, declared `readonly [sealed]: Sealed<Kernel>`. The
  * slot names what its box holds so the package opens it with no cast
- * (`.claude/patterns.md`, "Access tiers"), and that kernel is tier 3 by
+ * (`.claude/skills/patterns/reference.md`, "Access tiers"), and that kernel is tier 3 by
  * design: no entrypoint exports it, and no value reaches it. Only that
  * member's own line counts; a private type named anywhere else is still
  * flagged.
